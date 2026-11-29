@@ -655,6 +655,13 @@ public sealed class FairBotState
                     foreach (var branch in kept.ChooseOnePlayables ?? Array.Empty<IPlayable>())
                         if (branch != null) visibleOffboard.Add(branch.Id);
                 }
+        // A run's loadout (passive treasures, StartOfGameRules.AddLoadout) is shown to both players; dropping one left its aura
+        // behind, so every search copy failed (Game clone: aura owner missing) and a run boss facing a passive treasure fell
+        // back on each decision. Only marked loadout cards: other set-aside Start of Game cards (an unchosen Discover option)
+        // stay hidden.
+        foreach (var actor in copy.IdEntityDic.Values.Where(c => c.Zone?.Type == EngineZone.SETASIDE
+            && c[SabberStoneCore.Actions.StartOfGameRules.Loadout] == 1))
+            visibleOffboard.Add(actor.Id);
         // C'Thun's set-aside proxy (RitualTask) carries the buffs from rituals both players saw played; masked, the next ritual
         // found no ongoing effect on it and the search copy failed.
         foreach (var player in new[] { copy.Player1, copy.Player2 })
@@ -806,7 +813,7 @@ public sealed class FairBotState
         foreach (var actor in copy.IdEntityDic.Values) actor.NativeTags.Remove(SabberStoneCore.Actions.DiscoverRealRules.CorrectAnswer);
         SabberStoneCore.Actions.DiscoverRealRules.RedactSuspiciousOffers(copy);
         foreach (var actor in copy.IdEntityDic.Values.Where(e => e.Controller.PlayerId != owner))
-            foreach (var tag in actor.NativeTags.Keys.Where(tag => SabberStoneCore.Actions.DiscoverRealRules.IsInternalTag(tag) || SabberStoneCore.Actions.StartOfGameRules.IsInternalTag(tag)).ToArray())
+            foreach (var tag in actor.NativeTags.Keys.Where(tag => SabberStoneCore.Actions.DiscoverRealRules.IsInternalTag(tag) || SabberStoneCore.Actions.StartOfGameRules.IsInternalTag(tag) || SabberStoneCore.CardSets.Client.Sets.DragonSoulShattered.IsInternalTag(tag)).ToArray())
                 actor.NativeTags.Remove(tag);
         RedactHiddenTargetEnchantments(copy);
 #endif

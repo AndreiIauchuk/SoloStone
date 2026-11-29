@@ -39,7 +39,7 @@ internal static class WildY0bM4BProof
         WildSetsProof.Case("LOE_113", EveryfinIsAwesome);
         WildSetsProof.Held("LOE_116", "held: FX-MISSING live (play)", ReliquarySeeker);
         WildSetsProof.Held("LOE_118", "apply hero damage multipliers after damage redirection", CursedBlade);
-        WildSetsProof.Held("LOE_119", "apply the damage cap after damage redirection", AnimatedArmor);
+        WildSetsProof.Held("LOE_119", "run proof covers damage redirection and Armor; the last assertion requires Cursed Blade's held multiplier", AnimatedArmor);
         // HELD: the client stores SPELLPOWER 1 for this Spell Damage +2 card, so its identity row would break the effect.
         // Proof kept, not registered; it runs against the base card, which still carries +2.
         Held("LOE_051", "export tag 192 = 1 for Spell Damage +2 (generator fix pending)", JungleMoonkin);

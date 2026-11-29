@@ -1375,7 +1375,8 @@ foreach(var (owner,field,type) in new[]{
     ("PackOpeningDirector","m_hiddenCards","HiddenCards"), ("PackOpeningDirector","m_doneButton","NormalButton"),
     ("HiddenCards","m_cards","List`1<PackOpeningCard>"), ("PackOpeningCard","m_revealButton","PegUIElement"), ("PackOpeningCard","m_cardNumber","Int32"), ("PackOpeningCard","m_boosterCard","BoosterCard"),
     ("RewardBoxesDisplay","m_rewardPackageInstances","List`1<GameObject>"),
-    ("RewardPackage","m_RewardIndex","Int32"), ("RewardBoxesDisplay","m_doneButtonFinishedShown","Boolean")
+    ("RewardPackage","m_RewardIndex","Int32"), ("RewardBoxesDisplay","m_doneButtonFinishedShown","Boolean"),
+    ("GameModeDisplay","m_playButton","PlayButton"), ("GameModeDisplay","m_backButton","UIBButton")
 })
     try {
         var nativeOwner=gameMetadata.TypeDefinitions.Select(gameMetadata.GetTypeDefinition).Single(t=>gameMetadata.GetString(t.Name)==owner
@@ -1394,7 +1395,8 @@ foreach(var contract in new[]{
     ("CraftingButton","GetCraftingState",Array.Empty<string>(),"CraftingState"),
     ("CraftingManager","GetShownActor",Array.Empty<string>(),"Actor"),
     ("WidgetBehavior","GetDataModel",new[]{"Int32","IDataModel&"},"Boolean"),
-    ("StateAction","GetString",new[]{"Int32"},"String")
+    ("StateAction","GetString",new[]{"Int32"},"String"),
+    ("GameModeButton","GetGameModeButtonDataModel",Array.Empty<string>(),"GameModeButtonDataModel")
 })
     try {
         gameMetadata.TypeDefinitions.Select(gameMetadata.GetTypeDefinition).Where(t=>gameMetadata.GetString(t.Name)==contract.Item1)

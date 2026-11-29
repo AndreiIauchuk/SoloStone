@@ -132,6 +132,9 @@ internal static partial class Program
         if (args.Contains("--hero-power-contract-only")) { NativeMatch.ClockFreeBot = true; HeroPowerReplacementContract(args.Contains("--dump-hero-replacement")); return; }
         if (args.Contains("--hero-replacement-only")) { NativeMatch.ClockFreeBot = true; HeroReplacementHistory(args.Contains("--dump-hero-replacement")); HeroPowerReplacementContract(args.Contains("--dump-hero-replacement")); return; }
         if (args.Length == 2 && args[0] == "--admission-card") { NativeMatch.ClockFreeBot = true; NativeAdmissionSweep(args[1]); return; }
+        if (args.Contains("--powered-up-inventory-only")) { PoweredUpInventory.ValidateClassifications(); return; }
+        if (args.Contains("--run-staging-only")) { NativeMatch.ClockFreeBot = true; RunEncounterMatch(); RejectedScenarioDropsItsEncounter(); return; }
+        if (args.Contains("--run-admission-only")) { NativeMatch.ClockFreeBot = true; RunTreasureAdmission(); FinishAdmissionSweep(); return; }
         if (args.Contains("--admission-only")) { NativeMatch.ClockFreeBot = true; NativeAdmissionSweep(); return; }
         if (args.Contains("--empty-triggers-only")) { EmptyTriggerPresentation(); return; }
         if (args.Contains("--conditional-deathrattle-only")) { ConditionalDeathrattlePresentation(); return; }
@@ -168,6 +171,8 @@ internal static partial class Program
         RewindPresentationTags();
         CoinFlipTests();
         DebugScenarioTests();
+        RunTreasureAdmission();
+        Check(admissionResults.All(result => result.Faults.Count == 0), "run treasure native admission");
         HeroSkinPresentationTests();
         BoardIdentityHistory();
         CosmeticsRuntimeTests.Run();

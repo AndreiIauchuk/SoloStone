@@ -434,6 +434,8 @@ public sealed class NativeMatch
 #endif
     private NpcProfile npcProfile;
     private IGoldenPilot npcPilot;
+    // A run boss's search options (BotDriver.ForBoss), kept for the match.
+    private DriverOptions bossDriverOptions;
     private NpcTurnRunner npcRunner;
     private NpcPresentation npcPresentation;
     private bool npcConcessionPending;
@@ -556,6 +558,16 @@ public sealed class NativeMatch
 
     // One-shot debug scenario: opening overrides before offers; remaining settings after both mulligans.
     internal DebugScenario DebugScenario { get; set; }
+    // A run mode's boss fight (set before Start). A debug scenario's boss keys stage the same thing when this is null.
+    internal EncounterSpec Encounter { get; set; }
+    private EncounterSpec activeEncounter;
+    // The encounter this match is built from: before Start the one it will use (the client is told its mission before the
+    // game exists), after Start the one it did use (a rejected debug scenario's is dropped).
+    internal EncounterSpec ActiveEncounter => Game != null ? activeEncounter : Encounter ?? DebugScenario?.Encounter;
+    // The NPC plays an encounter's own deck (a boss), not the ladder opponent's.
+    private bool BossDeck => activeEncounter != null && activeEncounter.ReplacesNpcDeck;
+    // The NPC's deck list as dealt: the encounter's deck when it replaced one, else the ladder deck.
+    private List<string> BotDeckIds => activeEncounter != null && activeEncounter.ReplacesNpcDeck ? activeEncounter.NpcDeck.ToList() : opponentDeck.CardIds;
     internal Action<string> DebugScenarioLog { get; set; }
     internal string DebugScenarioApplied { get; private set; }
 #if ENGINE_SOURCE
@@ -724,13 +736,24 @@ public sealed class NativeMatch
     private readonly Dictionary<int, int> derivedPremiums = new Dictionary<int, int>();
     private readonly Stack<KeyValuePair<int, int>> premiumBlocks = new Stack<KeyValuePair<int, int>>();
 
+    private bool started;
+
     public void Start()
     {
-        if (Game != null)
-            throw new InvalidOperationException("Match already started.");
+        if (started) throw new InvalidOperationException("Match already started.");
+        PrepareStart();
+        started = true;
+        SendOpening();
+    }
+
+    // Debug missions are validated before the client picks a mission entity. Preparation sends no packets.
+    internal void PrepareStart()
+    {
+        if (Game != null) return;
 
         if (StartingPlayer.HasValue && StartingPlayer != 1 && StartingPlayer != 2)
             throw new InvalidOperationException("Starting player must be 1 or 2.");
+        activeEncounter = Encounter ?? DebugScenario?.Encounter;
         var cosmetics = CosmeticsProfile?.Invoke();
         if (cosmetics != null && playerDeck != null)
         {
@@ -753,7 +776,7 @@ public sealed class NativeMatch
                 : cosmeticCoin == 1 ? null : NativeCoinCard?.Invoke(cosmeticCoin);
             if (string.IsNullOrEmpty(cosmeticCoinCardId) || cosmeticCoinCardId == "GAME_005") cosmeticCoinCardId = null;
             if (pendingCosmetics != null) cosmetics.SnapshotMatchCoin(cosmeticCoin, cosmeticCoinCardId);
-            cosmeticBaseHero = playerDeck.Hero;
+            cosmeticBaseHero = activeEncounter?.PlayerHero ?? playerDeck.Hero;
             cosmeticHero = cosmetics.DeckHero(CosmeticDeckId, cosmeticBaseHero);
             if (CosmeticDeckId is long deckId)
             {
@@ -783,52 +806,82 @@ public sealed class NativeMatch
             if (variant > 0 && family > 0) { opponentPetVariant = variant; opponentPetFamilyId = family; opponentPetEntityId = nextDeckChoiceId--; }
             else OpponentPetCard = null;
         }
-        npcProfile = NpcCatalog.ForDeck(opponentDeck?.Id);
-        if (npcProfile != null) npcPilot = NpcPilots.Create(npcProfile, line => BotTrace?.Invoke(line));
-        EngineCard hero = playerHero ?? ResolveHero("HERO_08");
-        EngineCard ordinaryBotHero = ResolveHero(opponentDeck == null ? "HERO_08" : opponentDeck.Hero);
-        EngineCard botHero = ResolveHero(DebugScenario?.NpcSkin != null ? HeroSkinData.All[DebugScenario.NpcSkin].BaseHero
-            : ordinaryBotHero.Id);
-        var humanCards = playerCards == null ? BuildDeck() : new List<EngineCard>(playerCards);
-        var botCards = opponentDeck == null ? BuildDeck() : opponentDeck.Build();
-        int firstPlayer = StartingPlayer ?? StableSeed.MatchFirstPlayer(seed);
-#if MATCH_TESTS
-        // Preserve legacy fixtures' exact raw StartPlayer; production-path seat tests clear the fixture override.
-        if (!StableSeed.TestFirstPlayer.HasValue)
-#endif
-            firstPlayer = StableSeed.ApplyFirstPlayerRules(firstPlayer, humanCards.Select(card => card.Id), botCards.Select(card => card.Id));
-        var config = new GameConfig
+        // The mission presents the boss. The pilot uses the boss's own deck and the saved difficulty.
+        void ResolveNpcProfile()
         {
-            Player1Name = "Player",
-            Player2Name = OpponentName = opponentDeck == null ? "Innkeeper" : OpponentDisplayName(npcProfile, opponentDeck),
-            Player1HeroClass = hero.Class,
-            Player1HeroCard = hero,
-            Player1Deck = humanCards,
-            Player2HeroClass = botHero.Class,
-            Player2HeroCard = botHero,
-            Player2Deck = botCards,
-            FormatType = FormatType.FT_WILD,
-            StartPlayer = firstPlayer,
-            Shuffle = true,
-            RandomSeed = seed,
-            SkipMulligan = false,
-            History = true,
 #if ENGINE_SOURCE
-            EnableCorpses = true,
-            // The live match is FT_WILD (the client shows the format), but random effects play the Standard pool.
-            // The pool policy is set explicitly; the Wild mode will set it from the deck's format.
-            PoolFormat = SabberStoneCore.Config.GenerationFormat.Standard,
-            Player1Sideboards = playerDeck?.Sideboards,
-            Player2Sideboards = opponentDeck?.Sideboards,
+            if (BossDeck && Encounter != null)
+            {
+                npcPilot = RunBossPilot.Create(activeEncounter, seed, cosmetics?.NpcDifficulty, NpcWorldRuntime.World?.Catalogs.Skills, out npcProfile);
+                return;
+            }
 #endif
-            Logging = false
-        };
+            npcProfile = BossDeck ? null : NpcCatalog.ForDeck(opponentDeck?.Id);
+            npcPilot = npcProfile != null ? NpcPilots.Create(npcProfile, line => BotTrace?.Invoke(line)) : null;
+        }
+        ResolveNpcProfile();
+        EngineCard ordinaryBotHero = ResolveHero(opponentDeck == null ? "HERO_08" : opponentDeck.Hero);
+        // The game's setup: the ordinary match, with whatever the encounter (a run's boss fight or a debug scenario's boss keys)
+        // replaces. Replaced decks follow no deckbuilding rules and carry no sideboards.
+        GameConfig Configure(EncounterSpec setup)
+        {
+            EngineCard hero = setup?.PlayerHero != null ? ResolveHero(setup.PlayerHero) : playerHero ?? ResolveHero("HERO_08");
+            EngineCard botHero = ResolveHero(setup?.NpcHero ?? (DebugScenario?.NpcSkin != null ? HeroSkinData.All[DebugScenario.NpcSkin].BaseHero
+                : ordinaryBotHero.Id));
+            var humanCards = setup != null && setup.ReplacesPlayerDeck ? setup.PlayerDeck.Select(EngineCards.FromId).ToList()
+                : playerCards == null ? BuildDeck() : new List<EngineCard>(playerCards);
+            var botCards = setup != null && setup.ReplacesNpcDeck ? setup.NpcDeck.Select(EngineCards.FromId).ToList()
+                : opponentDeck == null ? BuildDeck() : opponentDeck.Build();
+            int firstPlayer = setup?.FirstPlayer ?? StartingPlayer ?? StableSeed.MatchFirstPlayer(seed);
+#if MATCH_TESTS
+            // Preserve legacy fixtures' exact raw StartPlayer; production-path seat tests clear the fixture override.
+            if (!StableSeed.TestFirstPlayer.HasValue)
+#endif
+                firstPlayer = StableSeed.ApplyFirstPlayerRules(firstPlayer, humanCards.Select(card => card.Id), botCards.Select(card => card.Id));
+            return new GameConfig
+            {
+                Player1Name = "Player",
+                // An encounter's boss goes by its hero's name (Dungeon Run: "Overseer Mogark"), never a ladder opponent's.
+                Player2Name = OpponentName = setup?.NpcName ?? (setup?.NpcHero != null ? botHero.Name
+                    : opponentDeck == null ? "Innkeeper" : OpponentDisplayName(npcProfile, opponentDeck)),
+                Player1HeroClass = hero.Class,
+                Player1HeroCard = hero,
+                Player1Deck = humanCards,
+                Player2HeroClass = botHero.Class,
+                Player2HeroCard = botHero,
+                Player2Deck = botCards,
+                FormatType = FormatType.FT_WILD,
+                StartPlayer = firstPlayer,
+                Shuffle = true,
+                RandomSeed = seed,
+                SkipMulligan = false,
+                History = true,
+#if ENGINE_SOURCE
+                EnableCorpses = true,
+                // The live match is FT_WILD (the client shows the format), but random effects play the Standard pool; an
+                // encounter (a run's boss fight, a debug scenario's boss keys) plays the Wild pool its legacy cards come from.
+                PoolFormat = setup != null ? SabberStoneCore.Config.GenerationFormat.Wild : SabberStoneCore.Config.GenerationFormat.Standard,
+                Player1Sideboards = setup != null && setup.ReplacesPlayerDeck ? null : playerDeck?.Sideboards,
+                Player2Sideboards = setup != null && setup.ReplacesNpcDeck ? null : opponentDeck?.Sideboards,
+                Player1StartingHealth = setup?.PlayerStartingHealth ?? 0,
+                Player2StartingHealth = setup?.NpcStartingHealth ?? 0,
+                Player2StartingMana = setup?.NpcStartingMana ?? 0,
+                SkipCoin = setup != null && !setup.NpcCoin,
+                Player1Loadout = setup?.PlayerLoadout,
+                Player2StartingBoard = setup?.NpcBoard,
+                Player1StartingHand = setup?.PlayerHand,
+                Player1RunBossesDefeated = setup?.PlayerBossesDefeated ?? 0,
+#endif
+                Logging = false
+            };
+        }
+        var config = Configure(activeEncounter);
         Game = new EngineGame(config);
 #if ENGINE_SOURCE
         Game.RewindBoundaryDiagnostic = message => BotTrace?.Invoke("REWIND_BOUNDARY " + message);
         Game.CycleBudgetExhaustedDiagnostic = message => BotTrace?.Invoke("CLEANUP_CYCLE_LIMIT " + message + " (the game ends)");
 #endif
-        OpponentPlateName = NpcMemoryText.Plate(OpponentName, npcProfile != null ? NpcMemory : null);
+        OpponentPlateName = NpcMemoryText.Plate(OpponentName, !BossDeck && npcProfile != null ? NpcMemory : null);
 
         if (premiumDeckCards != null)
         {
@@ -855,21 +908,30 @@ public sealed class NativeMatch
         }
         Game.StartGame();
 #if ENGINE_SOURCE
+        bool scenarioSet = DebugScenario != null;
         ValidateDebugScenario();
         DebugScenario?.ApplyOpening(Game);
-        if (DebugScenario == null && botHero.Id != ordinaryBotHero.Id)
+        if (scenarioSet && DebugScenario == null)
         {
-            // Rejected scenarios must not leave an NPC class override behind. Nothing has been sent/recorded yet;
-            // recreate from the same seed/decks, whose original entity IDs also preserve the premium assignments.
-            config.Player2HeroCard = ordinaryBotHero; config.Player2HeroClass = ordinaryBotHero.Class;
-            Game = new EngineGame(config);
-            Game.RewindBoundaryDiagnostic = message => BotTrace?.Invoke("REWIND_BOUNDARY " + message);
-            Game.CycleBudgetExhaustedDiagnostic = message => BotTrace?.Invoke("CLEANUP_CYCLE_LIMIT " + message + " (the game ends)");
-            Game.StartGame();
+            // A rejected scenario must not leave its NPC hero, skin or deck behind (a run's own encounter stays). Nothing has
+            // been sent or recorded yet: recreate from the same seed; the player's deck entities keep their ids, and with
+            // them their premium assignments.
+            if (Encounter == null) activeEncounter = null;
+            ResolveNpcProfile();
+            var ordinary = Configure(activeEncounter);
+            if (ordinary.Player2HeroCard.Id != config.Player2HeroCard.Id || !ordinary.Player2Deck.SequenceEqual(config.Player2Deck)
+                || ordinary.PoolFormat != config.PoolFormat)
+            {
+                config = ordinary;
+                Game = new EngineGame(config);
+                Game.RewindBoundaryDiagnostic = message => BotTrace?.Invoke("REWIND_BOUNDARY " + message);
+                Game.CycleBudgetExhaustedDiagnostic = message => BotTrace?.Invoke("CLEANUP_CYCLE_LIMIT " + message + " (the game ends)");
+                Game.StartGame();
+            }
         }
 #endif
         IdentifyStartingCoin();
-        if (npcProfile != null)
+        if (!BossDeck && npcProfile != null)
             npcPresentation = new NpcPresentation(npcProfile, PresentationSettings, MatchId, Game.Player2.PlayerId,
                 () => NpcClock(), () => NpcEmotesSquelched, SendNpcPresentation, NpcMemory);
         CaptureCosmeticPowerCards();
@@ -879,6 +941,10 @@ public sealed class NativeMatch
             .Where(card => card.Card.Id != "GAME_005").Select(card => card.Card.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
         EngineStartCards = string.Join(",", initialCards);
         EngineStartCount = initialCards.Length;
+    }
+
+    private void SendOpening()
+    {
         ObserveRewardHistory(Game.PowerHistory.Last);
         SendHistory(Game.PowerHistory.Last);
 
@@ -888,12 +954,13 @@ public sealed class NativeMatch
 #if ENGINE_SOURCE
         var botDecision = Game.GetPendingDecisions().Single(d => d.ControllerId == Game.Player2.Id);
 #endif
-        var npc = NpcCatalog.ForDeck(opponentDeck?.Id);
-        // A world profile whose plan does not resolve keeps an empty mulligan (and the legacy search).
-        var botKeeps = npc == null || DeckPlans.ForId(npc.PlanId) == null ? new List<int>() : new List<int>(BotDriver.Mulligan(
+        var npc = BossDeck ? null : NpcCatalog.ForDeck(opponentDeck?.Id);
+        // A world profile whose plan does not resolve keeps an empty mulligan (and the legacy search). A boss keeps its hand.
+        var botKeeps = BossDeck ? Game.Player2.Choice.Choices.ToList()
+            : npc == null || DeckPlans.ForId(npc.PlanId) == null ? new List<int>() : new List<int>(BotDriver.Mulligan(
             new MulliganView(Game.Player2.Choice.Choices.Select(id => new MulliganCard(id,
                 Game.IdEntityDic[id].Card.Id, Game.IdEntityDic[id].Card.Cost)), Game.FirstPlayer == Game.Player1,
-                opponentDeck.CardIds, Game.Player1.Hero.Card.Class), BotMulliganPolicy(npc)));
+                BotDeckIds, Game.Player1.Hero.Card.Class), BotMulliganPolicy(npc)));
         send(17, ToNativeChoice(botChoices));
 #if ENGINE_SOURCE
         AnswerDecision(botDecision.Id, botDecision.ControllerId, botKeeps);
@@ -2153,11 +2220,12 @@ public sealed class NativeMatch
                 if (choice.ChoiceType == ChoiceType.MULLIGAN)
                 {
                     mulliganChoice = PowerChoicesBuilder.EntityChoices(Game, choice);
-                    var npc = NpcCatalog.ForDeck(opponentDeck?.Id);
-                    var keeps = npc == null || DeckPlans.ForId(npc.PlanId) == null ? new List<int>() : new List<int>(BotDriver.Mulligan(
+                    var npc = BossDeck ? null : NpcCatalog.ForDeck(opponentDeck?.Id);
+                    var keeps = BossDeck ? choice.Choices.ToList()
+                        : npc == null || DeckPlans.ForId(npc.PlanId) == null ? new List<int>() : new List<int>(BotDriver.Mulligan(
                         new MulliganView(choice.Choices.Select(id => new MulliganCard(id,
                             Game.IdEntityDic[id].Card.Id, Game.IdEntityDic[id].Card.Cost)), Game.FirstPlayer == Game.Player1,
-                            opponentDeck.CardIds, Game.Player1.Hero.Card.Class), BotMulliganPolicy(npc)));
+                            BotDeckIds, Game.Player1.Hero.Card.Class), BotMulliganPolicy(npc)));
                     send(17, ToNativeChoice(mulliganChoice));
                     task = ChooseTask.Mulligan(Game.Player2, keeps);
                 }
@@ -2265,7 +2333,7 @@ public sealed class NativeMatch
         var options = (npcPilot as IGoldenPilotHost)?.Options;
         var view = options?.FairViewFactory == null
             ? FairBotState.Create(Game, BotPlayerId, context.ArtificialSeed, opponentDeck.Style)
-            : options.FairViewFactory(Game, BotPlayerId, context.ArtificialSeed, opponentDeck.Style);
+            : options.FairViewFactory(Game, BotPlayerId, context.ArtificialSeed, BossDeck ? DeckStyle.Value : opponentDeck.Style);
         view.FaultReporter = line => BotTrace?.Invoke(line);
         var publicContext = new GoldenContext(context.Turn, context.DecisionIndex, context.ArtificialSeed,
             context.NpcProfile, (npcPilot as IGoldenPilotHost)?.PublicInputs);
@@ -2288,7 +2356,7 @@ public sealed class NativeMatch
                 int seed = unchecked(997 * Game.Turn + decisionIndex * 31);
                 var options = (npcPilot as IGoldenPilotHost)?.Options;
                 var view = options?.FairViewFactory == null ? FairBotState.Create(Game, BotPlayerId, seed, opponentDeck.Style)
-                    : options.FairViewFactory(Game, BotPlayerId, seed, opponentDeck.Style);
+                    : options.FairViewFactory(Game, BotPlayerId, seed, BossDeck ? DeckStyle.Value : opponentDeck.Style);
                 view.FaultReporter = line => BotTrace?.Invoke(line);
                 // Turn budget exhausted (clock cut, no planner line): never pass with free useful actions left because the
                 // one-ply fallback had no time to look at them (FastFinish.Fallback; other reasons keep the bounded fallback).
@@ -2320,7 +2388,7 @@ public sealed class NativeMatch
             matchRecorder.Write(r => (r as PlaytestRecord)?.CorrectDecision(decision));
             BotTrace?.Invoke("npc=" + npcProfile.Id + " resolve-fallback=" + decision.FallbackReason);
         }
-        if (task.PlayerTaskType == PlayerTaskType.END_TURN && decision.DriverKind == "search"
+        if (!BossDeck && task.PlayerTaskType == PlayerTaskType.END_TURN && decision.DriverKind == "search"
             && string.IsNullOrEmpty(decision.FallbackReason) && decision.Stop != "Clock" && npcRunner?.ClockCut != true
             && NpcConcession.ShouldConcede(Game, BotPlayerId, npcProfile, MatchId, publicEventIndex, true))
         {
@@ -2604,7 +2672,8 @@ public sealed class NativeMatch
             try
             {
                 var result = BotDriver.Decide(Game, BotPlayerId, opponentDeck.Style,
-                    state => PilotDecision.From(BotSearch.Choose(state, budget)), ref decisionIndex, tasks: tasks);
+                    state => PilotDecision.From(BotSearch.Choose(state, budget)), ref decisionIndex,
+                    BossDeck ? bossDriverOptions ?? (bossDriverOptions = BotDriver.ForBoss()) : null, tasks: tasks);
                 npcDiagnosticDecision = new ReadyNpcDecision(result.Trace).Result;
                 matchRecorder.OnDecision(new GoldenContext(Game.Turn, decisionIndex,
                     unchecked(997 * Game.Turn + decisionIndex * 31), npcProfile), npcDiagnosticDecision,
@@ -6081,6 +6150,11 @@ public sealed class NativeMatch
             {
                 Controller controller = player.PlayerId == Game.Player1.PlayerId ? Game.Player1 : Game.Player2;
                 NativeEntity entity = ToNativeEntity(player.PowerEntity);
+                // A mission's game entity reads the AI player's HERO_ENTITY from CreateGame itself (retail sends it there) and
+                // throws without it (GenericDungeonMissionEntity.GetOpposingHeroCardID). Only staged missions add it.
+                if (player.PlayerId == BotPlayerId && activeEncounter != null && activeEncounter.IsMission && controller.Hero != null
+                    && !entity.Tags.Any(tag => tag.Name == (int)GameTag.HERO_ENTITY))
+                    entity.Tags.Add(new NativeTag { Name = (int)GameTag.HERO_ENTITY, Value = WireReturnId(controller.Hero.Id) });
                 var mana = (Used: TagValue(player.PowerEntity.Tags, GameTag.RESOURCES_USED),
                     Locked: TagValue(player.PowerEntity.Tags, GameTag.OVERLOAD_LOCKED));
                 historicalMana[entity.Id] = mana;
@@ -6108,7 +6182,10 @@ public sealed class NativeMatch
                 return new NativePlayer
                 {
                     Id = player.PlayerId,
-                    GameAccountId = new NativeBnetId { Hi = 0, Lo = (ulong)(index + 1) },
+                    // A mission's game entity (e.g. Dungeon Run's per-boss entity) finds its AI opponent as the player with an empty
+                    // game account (GenericDungeonMissionEntity.GetOpposingHeroCardID), as retail AI opponents have.
+                    GameAccountId = new NativeBnetId { Hi = 0,
+                        Lo = player.PlayerId == BotPlayerId && activeEncounter != null && activeEncounter.IsMission ? 0UL : (ulong)(index + 1) },
                     CardBack = player.PlayerId == HumanPlayerId && cosmeticCardBack.HasValue ? cosmeticCardBack.Value : npcPresentation?.CardBack(player.PlayerId, player.CardBack) ?? player.CardBack,
                     Entity = entity
                 };
@@ -7586,11 +7663,11 @@ public sealed class NativeMatch
         // Infinite turn, Defile wave trackers and companion roster are private on every transport path.
         if ((int)tag == 31020 || (int)tag == 31143 || ((int)tag >= 31060 && (int)tag <= 31073)) return true;
 #if ENGINE_SOURCE
-        return SabberStoneCore.Actions.CompanionRules.IsInternalTag(tag) || SabberStoneCore.Actions.NativeTailRules.IsInternalTag(tag) || SabberStoneCore.Actions.ObjectiveRules.IsInternalTag(tag) || SabberStoneCore.Actions.DeathContextRules.IsInternalTag(tag) || SabberStoneCore.Actions.StartOfGameRules.IsInternalTag(tag) || SabberStoneCore.Actions.CombatRules.IsInternalTag(tag) || SabberStoneCore.Actions.BasicHeroPowerRules.IsInternalTag(tag) || SabberStoneCore.Actions.QuestRules.IsInternalTag(tag) || SabberStoneCore.Actions.CostRules.IsInternalTag(tag) || SabberStoneCore.Actions.Generic.IsDecisionInternalTag(tag) || SabberStoneCore.Actions.LeylineRules.IsInternalTag(tag)
+        return SabberStoneCore.Actions.CompanionRules.IsInternalTag(tag) || SabberStoneCore.Actions.NativeTailRules.IsInternalTag(tag) || SabberStoneCore.Actions.ObjectiveRules.IsInternalTag(tag) || SabberStoneCore.Actions.DeathContextRules.IsInternalTag(tag) || SabberStoneCore.Actions.StartOfGameRules.IsInternalTag(tag) || SabberStoneCore.CardSets.Client.Sets.DragonSoulShattered.IsInternalTag(tag) || SabberStoneCore.Actions.CombatRules.IsInternalTag(tag) || SabberStoneCore.Actions.BasicHeroPowerRules.IsInternalTag(tag) || SabberStoneCore.Actions.QuestRules.IsInternalTag(tag) || SabberStoneCore.Actions.CostRules.IsInternalTag(tag) || SabberStoneCore.Actions.Generic.IsDecisionInternalTag(tag) || SabberStoneCore.Actions.LeylineRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.StatGainRules.IsInternalTag(tag) || SabberStoneCore.Actions.SwapRules.IsInternalTag(tag)
             || tag == SabberStoneCore.Actions.ColossalRules.RealizedFactor
             || SabberStoneCore.Actions.DormantRules.IsPrivateTag(tag) || SabberStoneCore.Actions.TemporaryRules.IsPrivateTag(tag)
-            || SabberStoneCore.Actions.PlayLockRules.IsPrivateTag(tag)
+            || SabberStoneCore.Actions.PlayLockRules.IsPrivateTag(tag) || SabberStoneCore.Actions.BossRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.PayloadRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.AuraSpellRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.HealingRules.IsInternalTag(tag) || SabberStoneCore.Actions.ShatterRules.IsInternalTag(tag) || SabberStoneCore.Actions.HandProgressRules.IsInternalTag(tag)

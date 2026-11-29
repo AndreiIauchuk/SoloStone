@@ -9,13 +9,18 @@ using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using SabberStoneCore.Tasks.SimpleTasks;
 
-internal static partial class PoweredUpGlowTests
+internal static class PoweredUpInventory
 {
+    private static void Check(bool valid, string message)
+    {
+        if (!valid) throw new InvalidOperationException(message);
+    }
+
     // Every live card registration must be classified in the powered-up-inventory TSVs, so a conditional card cannot
     // silently lack its hand glow (2026-10-21 playtest: CORE_KAR_062, Netherspite Historian, never glowed; legacy Core,
     // RebalancedCore2026 and Reprints were not inventoried). G = glow predicate in PoweredUp, K = Kindred (4028), O =
     // Outcast, C = Combo, N = no pre-play condition. Each G needs a true/false outcome scenario.
-    private static void InventoryIsComplete()
+    internal static string[] ValidateClassifications()
     {
         var policy = OfflinePoolPolicy.Load();
         var live = LocalCardCatalog.Supported.Select(c => c.Id)
@@ -48,11 +53,18 @@ internal static partial class PoweredUpGlowTests
             };
             Check(valid, "inventory classification disagrees with engine: " + row[0] + "=" + row[1]);
         }
-        var glowIds = rows.Where(row => row[1] == "G").Select(row => row[0]).ToArray();
+        Console.WriteLine("PASS PoweredUp inventory: " + rows.Length + " live identities classified");
+        return rows.Where(row => row[1] == "G").Select(row => row[0]).ToArray();
+    }
+}
+
+internal static partial class PoweredUpGlowTests
+{
+    private static void InventoryIsComplete()
+    {
+        string[] glowIds = PoweredUpInventory.ValidateClassifications();
         Check(glowIds.All(OutcomeCases.Contains), "each G classification needs a true/false outcome scenario: "
             + string.Join(", ", glowIds.Except(OutcomeCases)));
-        Console.WriteLine("PASS PoweredUp inventory: " + rows.Length + " live identities classified; "
-            + glowIds.Length + " conditional outcomes covered");
     }
 
     // The first conditional legacy, Core 2026 and reprint cards fixed after that playtest (see InventoryIsComplete

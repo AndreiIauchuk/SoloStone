@@ -415,6 +415,9 @@ namespace SabberStoneCore.Model
 		public IPlayable EventSource { get; set; }
 		public IPlayable EventTarget { get; set; }
 		public int EventNumber { get; set; }
+		// A single attack uses this flag to recheck Secrets before combat. It never spans a decision boundary.
+		[field: NonSerialized]
+		internal bool ForgetfulRedirected { get; set; }
 
 		public EventMetaData(IPlayable source, IPlayable target, int number = 0)
 		{

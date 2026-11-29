@@ -31,6 +31,7 @@ internal static partial class Program
         StandardBatchLoanerTransport(admissionOnly: true, admissionCard: onlyCard);
         AutomaticAdmissionFixtures(onlyCard);
         if (onlyCard == null || onlyCard == "EX1_323") LegacyHeroAdmission();
+        RunTreasureAdmission(onlyCard);
         FinishAdmissionSweep();
         if (onlyCard == null) ChaosStrikeHistory();
     }
