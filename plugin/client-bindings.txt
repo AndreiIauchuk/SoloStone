@@ -810,6 +810,8 @@ M	Assembly-CSharp	AdventureConfig	OnAdventureSceneAwake	*
 M	Assembly-CSharp	AdventureConfig	ResetSubScene	System.Void()
 M	Assembly-CSharp	AdventureConfig	SetSelectedAdventureMode	System.Void(AdventureDbId,AdventureModeDbId)
 M	Assembly-CSharp	AdventureConfig	get_CurrentSubScene	Assets.AdventureData+Adventuresubscene()
+M	Assembly-CSharp	AdventureDataDbfRecord	get_AdventureId	System.Int32()
+M	Assembly-CSharp	AdventureDataDbfRecord	get_ModeId	System.Int32()
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	EnablePlayButton	System.Void()
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	Get	AdventureDungeonCrawlDisplay()
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	HandleRetireSuccessOrFail	*
@@ -2014,15 +2016,9 @@ M	Assembly-CSharp	NetCache+DelFavoritePetChangedListener	Invoke	System.Void(Syst
 M	Assembly-CSharp	NetCache+DelFavoritePetVariantChangedListener	Invoke	System.Void(System.Int32,System.Boolean,System.Boolean)
 M	Assembly-CSharp	NetCache+DelPetsXpLevelChanged	Invoke	System.Void(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)
 M	Assembly-CSharp	NetCache+HeroLevel	get_Class	TAG_CLASS()
-M	Assembly-CSharp	NetCache+HeroLevel	get_CurrentLevel	NetCache+HeroLevel+LevelInfo()
-M	Assembly-CSharp	NetCache+HeroLevel	get_PrevLevel	NetCache+HeroLevel+LevelInfo()
 M	Assembly-CSharp	NetCache+HeroLevel	set_Class	System.Void(TAG_CLASS)
 M	Assembly-CSharp	NetCache+HeroLevel	set_CurrentLevel	System.Void(NetCache+HeroLevel+LevelInfo)
 M	Assembly-CSharp	NetCache+HeroLevel	set_PrevLevel	System.Void(NetCache+HeroLevel+LevelInfo)
-M	Assembly-CSharp	NetCache+HeroLevel+LevelInfo	get_Level	System.Int32()
-M	Assembly-CSharp	NetCache+HeroLevel+LevelInfo	get_MaxLevel	System.Int32()
-M	Assembly-CSharp	NetCache+HeroLevel+LevelInfo	get_MaxXP	System.Int64()
-M	Assembly-CSharp	NetCache+HeroLevel+LevelInfo	get_XP	System.Int64()
 M	Assembly-CSharp	NetCache+HeroLevel+LevelInfo	set_Level	System.Void(System.Int32)
 M	Assembly-CSharp	NetCache+HeroLevel+LevelInfo	set_MaxLevel	System.Void(System.Int32)
 M	Assembly-CSharp	NetCache+HeroLevel+LevelInfo	set_MaxXP	System.Void(System.Int64)
@@ -3223,6 +3219,7 @@ P	*	UberText	TextColor	*
 P	*	UberText	Width	*
 P	*	UberText	WordWrap	*
 P	*	UnityEngine.AudioListener	volume	*
+P	Assembly-CSharp	AdventureDataDbfRecord	DungeonCrawlIsRetireSupported	*
 P	Assembly-CSharp	CardSetDbfRecord	IsCoreCardSet	*
 P	Assembly-CSharp	CardSetDbfRecord	IsFeaturedCardSet	*
 P	Assembly-CSharp	CraftingManager	IsInCraftingMode	*
@@ -3251,6 +3248,7 @@ T	Assembly-CSharp	AchievementSubcategoryDbfRecord
 T	Assembly-CSharp	Actor		
 T	Assembly-CSharp	AdjustBuyingAmount		
 T	Assembly-CSharp	AdventureConfig		
+T	Assembly-CSharp	AdventureDataDbfRecord		
 T	Assembly-CSharp	AdventureDbId		
 T	Assembly-CSharp	AdventureDeckDbfRecord		
 T	Assembly-CSharp	AdventureDungeonCrawlDeckTray		

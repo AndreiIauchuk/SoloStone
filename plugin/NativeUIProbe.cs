@@ -1046,28 +1046,29 @@ internal static partial class NativeUIProbe
     internal static bool PublishResultsHeroLevels(LocalResultsReceipt receipt, LocalResultsFlow results)
     {
         results.RetireScoop();
-        Publish(ProfileHeroLevels());
-        if (receipt?.HasXpBar != true) return false;
-        var card = SabberStoneCore.Model.Cards.FromId(receipt.HeroClass);
-        if (card == null) return false;
-        var playedClass = (TAG_CLASS)(int)card.Class;
-        if (!cache.TryGetValue(typeof(NetCache.NetCacheHeroLevels), out object current)) return false;
-        var previous = (NetCache.NetCacheHeroLevels)current;
-        var levels = CopyHeroLevels(previous);
-        levels.Levels.RemoveAll(level => level.Class == playedClass);
-        levels.Levels.Add(new NetCache.HeroLevel { Class = playedClass,
-            PrevLevel = ResultsLevel(receipt.ClassXpBefore.Value), CurrentLevel = ResultsLevel(receipt.ClassXpAfter.Value) });
-        results.PublishHeroLevels(() => Publish(levels), () => Publish(ProfileHeroLevels()));
-        return true;
+        if (receipt?.HasXpBar == true)
+            return PublishHeroXp(receipt.HeroClass, receipt.ClassXpBefore.Value, receipt.ClassXpAfter.Value, results);
+        PublishProfileHeroLevels();
+        return false;
     }
 
-    private static NetCache.NetCacheHeroLevels CopyHeroLevels(NetCache.NetCacheHeroLevels source) =>
-        new NetCache.NetCacheHeroLevels { Levels = source.Levels.Select(level => new NetCache.HeroLevel {
-            Class = level.Class, PrevLevel = CopyHeroLevel(level.PrevLevel), CurrentLevel = CopyHeroLevel(level.CurrentLevel)
-        }).ToList() };
+    internal static void PublishProfileHeroLevels() => Publish(ProfileHeroLevels());
 
-    private static NetCache.HeroLevel.LevelInfo CopyHeroLevel(NetCache.HeroLevel.LevelInfo source) => source == null ? null
-        : new NetCache.HeroLevel.LevelInfo { Level = source.Level, MaxLevel = source.MaxLevel, XP = source.XP, MaxXP = source.MaxXP };
+    internal static bool PublishHeroXp(string heroClass, int xpBefore, int xpAfter, LocalResultsFlow results = null)
+    {
+        if (xpAfter <= xpBefore) return false;
+        var card = SabberStoneCore.Model.Cards.FromId(heroClass);
+        if (card == null) return false;
+        var playedClass = (TAG_CLASS)(int)card.Class;
+        var levels = ProfileHeroLevels();
+        var level = levels.Levels.SingleOrDefault(row => row.Class == playedClass);
+        if (level == null) return false;
+        level.PrevLevel = ResultsLevel(xpBefore);
+        level.CurrentLevel = ResultsLevel(xpAfter);
+        if (results == null) Publish(levels);
+        else results.PublishHeroLevels(() => Publish(levels), PublishProfileHeroLevels);
+        return true;
+    }
 
     private static NetCache.HeroLevel.LevelInfo ResultsLevel(int total)
     {

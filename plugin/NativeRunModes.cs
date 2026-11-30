@@ -65,6 +65,8 @@ internal static class NativeRunModes
         harmony.Patch(AccessTools.Method(typeof(AdventureConfig), "OnAdventureSceneAwake"), postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(AdventureSceneAwake)));
         harmony.Patch(AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), "OnBackButtonPress"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(DisplayBack)));
         harmony.Patch(AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), "OnNavigateBack"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(NavigateBack)));
+        harmony.Patch(AccessTools.PropertyGetter(typeof(AdventureDataDbfRecord), nameof(AdventureDataDbfRecord.DungeonCrawlIsRetireSupported)),
+            postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireSupported)));
         harmony.Patch(AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), "OnRetirePopupResponse"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireAnswered)));
         harmony.Patch(AccessTools.Method(typeof(RewardPopups), "ShowRewardsForAdventureUnlocks"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(AdventureUnlocks)));
         harmony.Patch(AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), "OnRewardOptionSelected"), postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(RewardChosen)));
@@ -96,6 +98,13 @@ internal static class NativeRunModes
         NativeModesMenu.Open();
         __result = true;
         return false;
+    }
+
+    // The client always loads the Retire widget and shows it only on the active run screen.
+    private static void RetireSupported(AdventureDataDbfRecord __instance, ref bool __result)
+    {
+        if (__result || !Enabled || Current is not { } definition) return;
+        __result = __instance.AdventureId == definition.Client.Adventure && __instance.ModeId == definition.Client.Mode;
     }
 
     // The screen's Retire, confirmed. The client's own answer leaves the screen first (its Back) and saves after, so a save
@@ -165,9 +174,9 @@ internal static class NativeRunModes
     // A run fight ends on the client's own victory or defeat screen: its banner, then "Click to continue". A click goes back to
     // the run mode's adventure screen, which shows the run as it now stands.
     // Before the screen shows anything, it waits for its rewards, achievements and cache to be ready. None of them load for a
-    // run fight (the result is already in the run and UpdateRewards is skipped), so they are marked ready here; without that
+    // run fight (UpdateRewards is skipped), so they are marked ready here; without that
     // the screen waited for good, and only the hitbox listener below answered a click. The player's pet does not frame the
-    // screen either: HasPetEndgame is what turns the end screen towards the pet, and a run fight pays no pet XP.
+    // screen either: HasPetEndgame turns the end screen towards the pet. Boss pet XP is published silently after leaving.
     private static void EndScreenShowing(EndGameScreen __instance)
     {
         if (!OwnsMatch) return;
@@ -182,6 +191,17 @@ internal static class NativeRunModes
         if (!OwnsMatch) return true;
         __result = false;
         return false;
+    }
+
+    internal static string FightXpHero => phase == FightPhase.Ended && fightXp is { } xp
+        && xp.ClassXpAfter > xp.ClassXpBefore ? xp.Hero : null;
+
+    // The scoop may show before the frame observer settles. Publish only the XP returned by a successful commit.
+    internal static bool PresentFightXp()
+    {
+        if (!TrySettleFight() || !(fightXp is { } xp)) return false;
+        try { return NativeUIProbe.PublishHeroXp(xp.Hero, xp.ClassXpBefore, xp.ClassXpAfter); }
+        catch (Exception error) { log?.LogWarning("RUNMODE hero XP display: " + error.Message); return false; }
     }
 
     // A way out even if the client's flow stalls before it registers its own continue handler.
@@ -210,7 +230,8 @@ internal static class NativeRunModes
         if (!OwnsMatch) return true;
         if (continued == Time.frameCount) return false;
         continued = Time.frameCount;
-        if (phase == FightPhase.Settling && !TrySettleFight())
+        if (phase == FightPhase.Staged && fightMatch.Game?.State != SabberStoneCore.Enums.State.COMPLETE) return false;
+        if (!TrySettleFight())
         {
             if (++saveRefusals < SaveAttempts) Notice("The fight result could not be saved. Select Continue again to retry.");
             else
@@ -298,6 +319,7 @@ internal static class NativeRunModes
     private static string fightId;
     private static RunEngine fightEngine;
     private static NativeMatch fightMatch;
+    private static RunFightXp? fightXp;
     // The marker of a fight that did not settle, still on the save because its rollback was refused. Null once it is saved.
     private static (RunDefinition Definition, string Id)? failedStart;
 
@@ -435,15 +457,19 @@ internal static class NativeRunModes
     // ClientBridge.Update, every frame: a finished fight settles into its run once (Won, Lost, or a tie).
     internal static void Observe(NativeMatch match)
     {
-        if (phase != FightPhase.Staged || match == null || !ReferenceEquals(match, fightMatch) || match.Game?.State != SabberStoneCore.Enums.State.COMPLETE) return;
-        phase = FightPhase.Settling;
-        saveRefusals = 0;
-        TrySettleFight();
+        if (phase == FightPhase.Staged && ReferenceEquals(match, fightMatch)) TrySettleFight();
     }
 
     private static bool TrySettleFight()
     {
+        if (phase == FightPhase.Ended) return true;
         var match = fightMatch;
+        if (match?.Game?.State != SabberStoneCore.Enums.State.COMPLETE) return false;
+        if (phase == FightPhase.Staged)
+        {
+            phase = FightPhase.Settling;
+            saveRefusals = 0;
+        }
         LocalProfile profile = LocalLadder.Profile;
         RunFightResult result;
         RunState run;
@@ -456,7 +482,8 @@ internal static class NativeRunModes
 #if ENGINE_SOURCE
             additions = SabberStoneCore.Actions.RunDeckRules.Of(match.Game.Player1);
 #endif
-            run = profile.ResolveRunFight(fightEngine, fightId, result, additions);
+            run = profile.ResolveRunFight(fightEngine, fightId, result, out RunFightXp xp, additions, conceded: outcome.Conceded);
+            fightXp = xp;
         }
         catch (Exception error)
         {
@@ -509,6 +536,17 @@ internal static class NativeRunModes
         if (phase != FightPhase.Ended) return;
         Trace("fight " + fightId + " left its game scene for " + scene.GetMode());
         phase = FightPhase.None; fightId = null; fightEngine = null; fightMatch = null; leaving = false;
+        var xp = fightXp;
+        fightXp = null;
+        if (!(xp is { } settled)) return;
+        bool heroChanged = settled.ClassXpAfter > settled.ClassXpBefore;
+        bool petChanged = settled.PetXpAfter > settled.PetXpBefore;
+        if (!heroChanged && !petChanged) return;
+        try { NativeUIProbe.PublishProfileHeroLevels(); }
+        catch (Exception error) { log?.LogWarning("RUNMODE hero levels refresh: " + error.Message); }
+        if (petChanged) NativeUIProbe.PendingSilentPets = true;
+        try { NativeUIProbe.RefreshCoreProgression(); }
+        catch (Exception error) { log?.LogWarning("RUNMODE collection refresh: " + error.Message); }
     }
 
     internal static void Open()

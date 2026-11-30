@@ -437,21 +437,35 @@ internal static class Program
     private static void RewardTable(IReadOnlyList<RunDefinition> shipped)
     {
         RunRewardTable table = RunRewardTable.Parse(Read("data", "runs", "rewards-v1.json"));
-        Check(RunRewardTable.Rewards(1).Version == 1, "rewards: the embedded table loads as version 1");
+        RunRewardTable embedded = RunRewardTable.Rewards(1);
+        Check(embedded.Version == 1, "rewards: the embedded table loads as version 1");
         Check(table.MaxBosses == 8, "rewards: a row per boss 0..8");
         table.Pay(0, out int zeroGold, out int zeroDust, out int zeroPacks);
         Check(zeroGold == 0 && zeroDust == 0 && zeroPacks == 0, "rewards: a run that defeated no boss pays nothing");
         // The shipped curve (issue #27): gold/dust strictly rise per boss, packs never fall, a full clear pays 350/160/3.
         int gold = 0, dust = 0, packs = 0;
+        (int Hero, int Pet) previousXp = (0, 0);
+        int[] heroWins = { 30, 45, 60, 80, 100, 125, 150, 200 };
+        int[] petWins = { 15, 25, 35, 50, 65, 80, 100, 140 };
         for (int bosses = 1; bosses <= 8; bosses++)
         {
             table.Pay(bosses, out int rowGold, out int rowDust, out int rowPacks);
             Check(rowGold > gold && rowDust > dust && rowPacks >= packs, "rewards: row " + bosses + " rises over row " + (bosses - 1));
             gold = rowGold; dust = rowDust; packs = rowPacks;
+            var win = table.FightXp(bosses, RunFightResult.Won);
+            var half = ((win.Hero + 1) / 2, (win.Pet + 1) / 2);
+            Check(win == (heroWins[bosses - 1], petWins[bosses - 1]) && win == embedded.FightXp(bosses, RunFightResult.Won)
+                && win.Hero > previousXp.Hero && win.Pet > previousXp.Pet, "fight XP: shipped and embedded win curve at round " + bosses);
+            Check(table.FightXp(bosses, RunFightResult.Lost) == half && table.FightXp(bosses, RunFightResult.Tied) == half
+                && table.FightXp(bosses, RunFightResult.Lost, conceded: true) == (0, 0)
+                && table.FightXp(bosses, RunFightResult.Interrupted) == (0, 0), "fight XP: outcome multipliers at round " + bosses);
+            previousXp = win;
         }
         Check(gold == 350 && dust == 160 && packs == 3, "rewards: a full clear pays 350 gold, 160 dust, 3 packs");
         Throws<InvalidOperationException>(() => RunRewardTable.Rewards(2), "rewards: an unknown table version");
         Throws<InvalidOperationException>(() => table.Pay(9, out _, out _, out _), "rewards: no row past the last boss");
+        Throws<InvalidOperationException>(() => table.FightXp(0, RunFightResult.Won), "fight XP: no round zero");
+        Throws<InvalidOperationException>(() => table.FightXp(9, RunFightResult.Won), "fight XP: no round after eight");
         string json = Read("data", "runs", "rewards-v1.json");
         void Rejects(string from, string to, string why)
         {
@@ -464,6 +478,15 @@ internal static class Program
         Rejects("{\"bosses\": 1, \"gold\": 20", "{\"bosses\": 1, \"gold\": -20", "a negative amount");
         Rejects("{\"bosses\": 1, \"gold\": 20, \"dust\": 10, \"packs\": 0}", "{\"bosses\": 1, \"gold\": 20, \"dust\": 10}", "a missing field");
         Rejects("\"rewards\": [", "\"rewards\": [1, ", "a row that is not an object");
+        Rejects("\"round\": 2", "\"round\": 1", "duplicate XP round");
+        Rejects("\"round\": 2", "\"round\": 3", "skipped XP round");
+        Rejects("\"heroXp\": 45", "\"heroXp\": 30", "Hero XP must increase");
+        Rejects("\"petXp\": 25", "\"petXp\": 14", "Pet XP must increase");
+        Rejects("\"petXp\": 15", "\"petXp\": -15", "negative Pet XP");
+        Rejects("\"heroXp\": 200", "\"heroXp\": 10000001", "Hero XP over the table bound");
+        Rejects(", \"petXp\": 15", "", "missing Pet XP");
+        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace(",\n    {\"round\": 8, \"heroXp\": 200, \"petXp\": 140}", ""))
+            .CheckCoverage(8), "fight XP: missing round eight fails coverage");
         Throws<InvalidDataException>(() => RunRewardTable.Parse("{\"version\": 1, \"rewards\": []}"), "rewards: a table with no paying row");
         table.CheckPayoutBounds(GrindTiers.All, RunRewardTable.MaximumRowAmount);
         foreach (RunDefinition definition in shipped) table.CheckCoverage(definition.Rounds.Count);

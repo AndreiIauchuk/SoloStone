@@ -319,6 +319,7 @@ var hooks = new[] {
     ("AbsDeckPickerTrayDisplay", "OnPlayGameButtonReleased", "NativeRunModes", "PickerPlayReleased"),
     ("EndGameScreen", "Show", "NativeRunModes", "EndScreenShowing"),
     ("EndGameScreen", "Show", "NativeRunModes", "EndScreenShown"),
+    ("EndGameTwoScoop", "Show", "NativeResultsUI", "BeforeScoopShow"),
     ("EndGameScreen", "ContinueEvents", "NativeRunModes", "EndScreenContinueEvents"),
     ("EndGameScreen", "ContinueButtonPress_PrevMode", "NativeRunModes", "EndScreenContinue"),
     ("EndGameScreen", "ContinueButtonPress_Common", "NativeRunModes", "EndScreenContinue"),
@@ -326,6 +327,7 @@ var hooks = new[] {
     ("AdventureConfig", "OnAdventureSceneAwake", "NativeRunModes", "AdventureSceneAwake"),
     ("AdventureDungeonCrawlDisplay", "OnBackButtonPress", "NativeRunModes", "DisplayBack"),
     ("AdventureDungeonCrawlDisplay", "OnNavigateBack", "NativeRunModes", "NavigateBack"),
+    ("AdventureDataDbfRecord", "get_DungeonCrawlIsRetireSupported", "NativeRunModes", "RetireSupported"),
     ("AdventureDungeonCrawlDisplay", "OnRetirePopupResponse", "NativeRunModes", "RetireAnswered"),
     ("RewardPopups", "ShowRewardsForAdventureUnlocks", "NativeRunModes", "AdventureUnlocks"),
     ("AdventureDungeonCrawlDisplay", "OnRewardOptionSelected", "NativeRunModes", "RewardChosen")
@@ -1532,6 +1534,17 @@ foreach (var contract in new[] {
 }
 // Dungeon Run (plugin/NativeRunModes.cs): every client member the run mode's screen, its fights and its save data stand on.
 foreach (var contract in new[] {
+    ("EndGameTwoScoop", "Show", new[] { "Boolean" }, "Void"),
+    ("EndGameScreen", "ShowTwoScoop", Array.Empty<string>(), "Void"),
+    ("EndGameScreen", "ShowTwoScoopWhenReady", Array.Empty<string>(), "IEnumerator"),
+    ("GameUtils", "GetHeroLevel", new[] { "TAG_CLASS" }, "HeroLevel"),
+    ("NetCacheHeroLevels", "get_Levels", Array.Empty<string>(), "List`1<HeroLevel>"),
+    ("HeroLevel", "get_PrevLevel", Array.Empty<string>(), "LevelInfo"),
+    ("HeroLevel", "get_CurrentLevel", Array.Empty<string>(), "LevelInfo"),
+    ("LevelInfo", "get_Level", Array.Empty<string>(), "Int32"),
+    ("LevelInfo", "get_MaxLevel", Array.Empty<string>(), "Int32"),
+    ("LevelInfo", "get_XP", Array.Empty<string>(), "Int64"),
+    ("LevelInfo", "get_MaxXP", Array.Empty<string>(), "Int64"),
     // The scene's way onto the run screen, and the stack the client reads when a fight starts (IL checks below).
     ("AdventureConfig", "ResetSubScene", Array.Empty<string>(), "Void"),
     ("AdventureConfig", "ResetSubScene", new[] { "Adventuresubscene" }, "Void"),
@@ -1545,6 +1558,9 @@ foreach (var contract in new[] {
     ("AdventureDungeonCrawlDisplay", "Get", Array.Empty<string>(), "AdventureDungeonCrawlDisplay"),
     ("AdventureDungeonCrawlDisplay", "EnablePlayButton", Array.Empty<string>(), "Void"),
     ("AdventureDungeonCrawlPlayMat", "GetPlayMatState", Array.Empty<string>(), "PlayMatState"),
+    ("AdventureDataDbfRecord", "get_DungeonCrawlIsRetireSupported", Array.Empty<string>(), "Boolean"),
+    ("AdventureDataDbfRecord", "get_AdventureId", Array.Empty<string>(), "Int32"),
+    ("AdventureDataDbfRecord", "get_ModeId", Array.Empty<string>(), "Int32"),
     ("GameSaveDataManager", "SaveSubkey", new[] { "SubkeySaveRequest", "OnSaveDataResponseDelegate" }, "Boolean"),
     ("GameSaveDataManager", "ApplyGameSaveDataUpdate", new[] { "GameSaveDataUpdate" }, "Void"),
     ("BasePhoneDeckTray", "OnCardCountUpdated", new[] { "Int32", "Int32" }, "Void"),
@@ -1568,6 +1584,7 @@ foreach (var contract in new[] {
 }) try { MethodSignature(gameMetadata, contract.Item1, contract.Item2, contract.Item3, contract.Item4, signatures); }
 catch (Exception) { failures.Add("Dungeon Run: client contract changed: " + contract.Item1 + "." + contract.Item2); }
 foreach (var (owner, field, type) in new[] {
+    ("EndGameScreen", "m_twoScoop", "EndGameTwoScoop"),
     ("AdventureDungeonCrawlDisplay", "m_playMat", "AdventureDungeonCrawlPlayMat"),
     ("AdventureDungeonCrawlDisplay", "m_dungeonCrawlDeckTray", "AdventureDungeonCrawlDeckTray"),
     ("AdventureDungeonCrawlDeckTray", "m_deck", "CollectionDeck"),
@@ -1583,6 +1600,26 @@ try
 {
     List<string> Body(MethodDefinition method) => IlCalls.Calls(plugin.GetMethodBody(method.RelativeVirtualAddress).GetILBytes(), pluginMetadata).ToList();
     int At(List<string> calls, string call) => calls.FindIndex(one => one == call);
+    List<string> ClientCalls(MethodDefinition method) => IlCalls.Calls(game.GetMethodBody(method.RelativeVirtualAddress).GetILBytes(), gameMetadata);
+    var showWhenReady = MethodSignature(gameMetadata, gameMetadata.TypeDefinitions.Select(gameMetadata.GetTypeDefinition)
+        .Select(type => gameMetadata.GetString(type.Name)).Single(name => name.StartsWith("<ShowTwoScoopWhenReady>d__", StringComparison.Ordinal)),
+        "MoveNext", Array.Empty<string>(), "Boolean", signatures);
+    var nativeScoop = ClientCalls(Method(gameMetadata, "EndGameTwoScoop", "Show"));
+    if (!ClientCalls(Method(gameMetadata, "EndGameScreen", "ShowTwoScoop")).Contains("EndGameScreen.ShowTwoScoopWhenReady")
+        || !ClientCalls(showWhenReady).Contains("EndGameTwoScoop.Show")
+        || !nativeScoop.Contains("GameUtils.GetHeroLevel") || !nativeScoop.Contains("HeroXPBar.UpdateDisplay"))
+        failures.Add("Dungeon Run: the native end screen coroutine must reach scoop Show and drive the Hero XP bar");
+    var scoop = Body(Method(pluginMetadata, "NativeResultsUI", "BeforeScoopShow"));
+    var xp = Body(Method(pluginMetadata, "NativeRunModes", "PresentFightXp"));
+    int settle = At(xp, "NativeRunModes.TrySettleFight");
+    var rankedXp = Body(Method(pluginMetadata, "NativeUIProbe", "PublishResultsHeroLevels"));
+    if (!scoop.Contains("NativeRunModes.PresentFightXp") || settle < 0 || At(xp, "NativeUIProbe.PublishHeroXp") <= settle
+        || !rankedXp.Contains("NativeUIProbe.PublishHeroXp"))
+        failures.Add("Dungeon Run: the scoop must settle before publishing XP through the results cache projection");
+    var update = Body(Method(pluginMetadata, "NativeRunModes", "Update"));
+    int restore = At(update, "NativeUIProbe.PublishProfileHeroLevels");
+    if (restore < 0 || At(update, "NativeUIProbe.RefreshCoreProgression") <= restore)
+        failures.Add("Dungeon Run: restore the hero-level cache and refresh collection after the end screen");
     // A scene reset straight onto the run screen (ResetSubScene with a subscene) empties the client's subscene back stack, and the
     // client reads that stack's top without a count when the game starts: the fight of a resumed run would never start. The
     // scene takes the client's own step from its chooser instead: the parameterless ResetSubScene, then ChangeSubScene.
@@ -1598,6 +1635,14 @@ try
     int leave = At(back, "NativeModesMenu.Open");
     if (!back.Contains("AdventureDungeonCrawlDisplay.Get") || showing < 0 || mat < showing || leave < mat)
         failures.Add("Dungeon Run: the navigation Back handler must ask for the run screen and its play mat's state before it leaves for the Modes screen");
+    // The client reads Retire support once to wire the click and again when it shows the resumed run.
+    const string retireGetter = "AdventureDataDbfRecord.get_DungeonCrawlIsRetireSupported";
+    List<string> DisplayCalls(string name) => IlCalls.Calls(game.GetMethodBody(Method(gameMetadata, "AdventureDungeonCrawlDisplay", name).RelativeVirtualAddress).GetILBytes(), gameMetadata);
+    var initialize = DisplayCalls("InitializeFromGameSaveData");
+    int active = At(initialize, "DungeonCrawlUtil.IsDungeonRunActive"), showRetire = At(initialize, retireGetter);
+    if (!DisplayCalls("StartRun").Contains(retireGetter) || active < 0 || showRetire <= active
+        || initialize.ElementAtOrDefault(showRetire + 1) != "GameObject.SetActive")
+        failures.Add("Dungeon Run: Retire support must feed both the native click handler and the active run's button visibility");
     // Retire saves first: the screen is left only in the save's answer, so a refused save keeps it.
     MemberReferenceSignature(pluginMetadata, "GameSaveDataManager", "SaveSubkey", new[] { "SubkeySaveRequest", "OnSaveDataResponseDelegate" }, "Boolean", signatures);
     var retire = Body(Method(pluginMetadata, "NativeRunModes", "RetireAnswered"));

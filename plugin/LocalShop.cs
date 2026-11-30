@@ -9,7 +9,13 @@ using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using EngineCard = SabberStoneCore.Model.Card;
 
-public sealed class LocalPetProgress { public string Pet; public int Xp; }
+public sealed class LocalPetProgress
+{
+    public string Pet;
+    public int Xp;
+    public int RunXp;
+    public bool ShouldSerializeRunXp() => RunXp != 0;
+}
 public sealed class LocalPackCount { public string PackType; public int Count; }
 public sealed class LocalPackProgress { public string PackType; public FairPackCounters Counters = new FairPackCounters(); }
 public sealed class LocalHeroFavorite { public string Class; public string HeroCardId; }
@@ -477,13 +483,14 @@ public sealed class LocalShop
             + (long)Math.Max(0, match.PetLarge ?? 0) * rule.Large;
         if (rule.GameCap > 0) events = Math.Min(events, rule.GameCap);
         // Pacing multiplier hook (backlog #52): a percent, 100 today; whole XP, rounded down.
-        return (int)Math.Min(int.MaxValue, events * rule.Percent / 100);
+        return PetXpPolicy.ScaleXp(events, rule.Percent);
     }
     // XP after one settled match under the recorded rules. Never below the starting XP, so a lowered cap keeps progress.
     internal static int PetXpAfter(string rules, int before, LocalMatchRecord match) {
         var rule = ParsePetRules(rules);
-        return Math.Max(before, (int)Math.Min(rule.Cap, (long)before + PetRuleAward(rule, match)));
+        return PetXpAfter(before, PetRuleAward(rule, match), rule.Cap);
     }
+    internal static int PetXpAfter(int before, int gain, int cap) => Math.Max(before, (int)Math.Min(cap, (long)before + gain));
     internal struct ParsedPetRule { internal string Like, Treat; internal int Events; }
     internal static ParsedPetRule ParseRuleForValidation(string rules) {
         var rule = ParsePetRules(rules);
@@ -676,7 +683,9 @@ public sealed partial class LocalProfile
     public IReadOnlyList<string> OwnedPets => data.OwnedPets.Concat(profileOptions.AllCosmetics
         ? LocalShop.SupportedCheatPets : Array.Empty<string>()).Distinct(StringComparer.Ordinal).ToArray();
     public string SelectedPet => data.SelectedPet;
-    public IReadOnlyList<LocalPetProgress> PetProgress => data.PetProgress.Select(row => new LocalPetProgress { Pet = row.Pet, Xp = row.Xp }).ToArray();
+    public IReadOnlyList<LocalPetProgress> PetProgress => CopyPetProgress(data).ToArray();
+    private static IEnumerable<LocalPetProgress> CopyPetProgress(LocalProfileData profile) =>
+        profile.PetProgress.Select(row => new LocalPetProgress { Pet = row.Pet, Xp = row.Xp, RunXp = row.RunXp });
     public bool OwnsPet(string pet) {
         if (pet == null) return true;
         string family = LocalShop.Default.KnownPet(pet) ? pet : LocalShop.Default.PetFamily(pet);
@@ -1405,7 +1414,7 @@ public sealed partial class LocalProfile
             || !themes.SetEquals(p.OwnedHubThemes) || !boards.SetEquals(p.OwnedBoards) || !pets.SetEquals(p.OwnedPets))
             throw new InvalidOperationException("Ownership differs from purchase receipts.");
     }
-    // Pet XP comes only from committed match receipts, never native animations or favourite callbacks.
+    // Apply the match's pet XP from its committed rule and counters.
     private static void ApplyPetReceipt(LocalProfileData next, LocalMatchRecord match) {
         if (!match.PetXpBefore.HasValue) { match.PetSmall = match.PetMedium = match.PetLarge = null; return; }
         string family = LocalShop.Default.PetFamily(match.Pet);
@@ -1450,11 +1459,13 @@ public sealed partial class LocalProfile
     }
     private static void ValidatePetProgress(LocalProfileData p) {
         // XP above today's cap is legal history after a cap cut; levels clamp in PetLevel/PetLevelXp.
-        if (p.PetProgress == null || p.PetProgress.Any(row => row == null || !LocalShop.Default.KnownPet(row.Pet) || row.Xp < 0)
+        if (p.PetProgress == null || p.PetProgress.Any(row => row == null || !LocalShop.Default.KnownPet(row.Pet) || row.Xp < 0
+                || row.RunXp < 0 || row.RunXp > row.Xp)
             || p.PetProgress.Select(row => row.Pet).Distinct(StringComparer.Ordinal).Count() != p.PetProgress.Count
             || !new HashSet<string>(p.OwnedPets, StringComparer.Ordinal).SetEquals(p.PetProgress.Select(row => row.Pet)))
             throw new InvalidOperationException("Invalid pet progress ledger.");
         var earned = p.PetProgress.ToDictionary(row => row.Pet, row => 0, StringComparer.Ordinal);
+        var remainingRunXp = p.PetProgress.ToDictionary(row => row.Pet, row => row.RunXp, StringComparer.Ordinal);
         foreach (var match in p.Matches.Concat(p.Pending == null ? Enumerable.Empty<LocalMatchRecord>() : new[] { p.Pending })) {
             bool pending = ReferenceEquals(match, p.Pending);
             string family = LocalShop.Default.PetFamily(match.Pet);
@@ -1468,9 +1479,14 @@ public sealed partial class LocalProfile
                     || match.PetPacingPercent < PetPacingKnob.Min || match.PetPacingPercent > PetPacingKnob.Max))
                 throw new InvalidOperationException("Invalid match pet snapshot.");
             if (!match.PetXpBefore.HasValue) continue;
-            if (family == null || !earned.TryGetValue(family, out int before) || before != match.PetXpBefore.Value
+            if (family == null || !earned.TryGetValue(family, out int lastXp) || match.PetXpBefore.Value < lastXp
+                || match.PetXpBefore.Value - lastXp > remainingRunXp[family]
                 || pending && match.PetXpAfter.HasValue)
                 throw new InvalidOperationException("Invalid match pet XP before.");
+            // A gap between receipts must be covered by boss XP already credited to this family.
+            int before = match.PetXpBefore.Value;
+            remainingRunXp[family] -= before - lastXp;
+            earned[family] = before;
             if (pending) continue;
             // Event rules require the recorded counters (V15); flat rules record none. Counts are bounded by the event limit frozen in the rule string.
             bool counters = match.PetRules != null && LocalShop.PetRulesUseCounters(match.PetRules);
@@ -1482,7 +1498,8 @@ public sealed partial class LocalProfile
             if (match.PetXpAfter != after) throw new InvalidOperationException("Invalid match pet XP after.");
             earned[family] = after;
         }
-        if (p.PetProgress.Any(row => earned[row.Pet] != row.Xp)) throw new InvalidOperationException("Pet XP differs from match receipts.");
+        if (p.PetProgress.Any(row => (long)earned[row.Pet] + remainingRunXp[row.Pet] != row.Xp))
+            throw new InvalidOperationException("Pet XP differs from match receipts and run XP.");
     }
     // V12 theme/board ledger. Older profiles carry none of it. A selection must be owned (free ones always are).
     private static void ValidateHubCosmetics(LocalProfileData p, bool allCosmetics) {
@@ -1561,6 +1578,7 @@ internal sealed class PetXpPolicy
     // DBF PetXp row 1, shared by every enabled family (data/shop/client/pets-37.0.0.254477.json; checked by tests/test_shop_pets.py).
     internal const int SmallXp = 5, MediumXp = 10, LargeXp = 10;
     internal static int CounterXp(PetCounter counter) => counter == PetCounter.Small ? SmallXp : counter == PetCounter.Medium ? MediumXp : LargeXp;
+    internal static int ScaleXp(long xp, int percent) => (int)Math.Min(int.MaxValue, xp * percent / 100);
 
     internal PetCounter Like, Treat;      // which counter each like / each treat feed increments
     // Counter ticks one like / one feed adds. The DBF counters stay 5/10/10 so the native in-match display (count x 10) matches

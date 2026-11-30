@@ -383,7 +383,7 @@ public sealed class LocalProfileData
 
 // One run mode on this save (plugin/Runs; operations in LocalProfileRuns.cs): its run, in progress or the last one played,
 // whether a boss fight is under way, the per-class tallies, the end-of-run reward receipts (#27) and the client's own
-// flags for the mode. Run fights never become Matches rows and never move XP, ladder, quests or achievements; a run's
+// flags for the mode. Run fights never become Matches rows and never move ladder, quests or achievements; a run's
 // reward is paid once, at its end, through its receipt.
 public sealed class LocalRunSlot
 {
@@ -559,7 +559,8 @@ public sealed partial class LocalProfile : IDisposable
     // V16 (#87): Classic/Basic cards are Wild. The upgrade grants owned Classic cards' Core reprints, moves saved decks onto
     // them and stamps each deck's Format; decks still holding Wild cards stay as they are and cannot be queued until edited.
     private const int ClassicMigrationVersion = 16;
-    private const int CurrentVersion = 17;
+    // V18: Dungeon Run pet XP changes the totals the V17 reader validates against match receipts.
+    private const int CurrentVersion = 18;
     internal const int SaveVersion = CurrentVersion;
     internal const string StandardFormat = "Standard";
     // Personal decks only; loaners (NativeUIProjection.PlayerLoanerCapacity) sit above this cap. Raising it never
@@ -731,7 +732,7 @@ public sealed partial class LocalProfile : IDisposable
 
     // Versions the constructor loads (older ones are upgraded in place). The startup preflight shares this so the two cannot drift.
     internal static bool IsSupportedVersion(int version) =>
-        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == CurrentVersion;
+        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == CurrentVersion;
 
     public LocalProfile(string path) : this(path, false) { }
 
@@ -2071,7 +2072,7 @@ public sealed partial class LocalProfile : IDisposable
         OwnedHubThemes = data.OwnedHubThemes.ToList(), SelectedHubTheme = data.SelectedHubTheme,
         OwnedBoards = data.OwnedBoards.ToList(), SelectedBoard = data.SelectedBoard,
         OwnedPets = data.OwnedPets.ToList(), SelectedPet = data.SelectedPet,
-        PetProgress = data.PetProgress.Select(row => new LocalPetProgress { Pet = row.Pet, Xp = row.Xp }).ToList(),
+        PetProgress = CopyPetProgress(data).ToList(),
         PackSeed = data.PackSeed,
         PackSequence = data.PackSequence,
         Collection = data.Collection.Select(Copy).ToList(),

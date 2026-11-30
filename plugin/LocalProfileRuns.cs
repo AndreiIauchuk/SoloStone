@@ -9,9 +9,25 @@ public sealed class LocalRunFight
     public RunEncounter Encounter;
 }
 
+internal readonly struct RunFightXp
+{
+    internal readonly string Hero, PetFamily;
+    internal readonly int ClassXpBefore, ClassXpAfter, PetXpBefore, PetXpAfter;
+
+    internal RunFightXp(string hero, int classXpBefore, int classXpAfter, string petFamily, int petXpBefore, int petXpAfter)
+    {
+        Hero = hero;
+        ClassXpBefore = classXpBefore;
+        ClassXpAfter = classXpAfter;
+        PetFamily = petFamily;
+        PetXpBefore = petXpBefore;
+        PetXpAfter = petXpAfter;
+    }
+}
+
 // Run modes on the save (plugin/Runs drives the rules; LocalProfile.cs stores LocalRunSlot). Each operation is one commit:
-// the run, the fight marker, the class tallies and the run's end-of-run reward move together or not at all; run fights
-// never touch the match ledger, XP, ladder, quests or achievements. Plugin-only half, like LocalProfileNpcWorld.cs: the
+// the run, the fight marker, XP, the class tallies and the end-of-run reward move together or not at all. Run fights
+// never touch the match ledger, ladder, quests or achievements. Plugin-only half, like LocalProfileNpcWorld.cs: the
 // test projects that link LocalProfile.cs do not compile plugin/Runs.
 public sealed partial class LocalProfile
 {
@@ -65,32 +81,65 @@ public sealed partial class LocalProfile
     // The fight's result: the run moves on (or ends), the marker clears and a win counts for the run's class. A won run
     // that completes the mode's every-class set grants its card backs (owned at once, presented later in the client). A run
     // that ends here with at least one boss defeated pays its end-of-run reward in this same commit.
-    internal RunState ResolveRunFight(RunEngine engine, string fightId, RunFightResult result, IReadOnlyList<string> deckAdditions = null) => CommitChange(next =>
+    internal RunState ResolveRunFight(RunEngine engine, string fightId, RunFightResult result, IReadOnlyList<string> deckAdditions = null) =>
+        ResolveRunFight(engine, fightId, result, out _, deckAdditions);
+
+    internal RunState ResolveRunFight(RunEngine engine, string fightId, RunFightResult result, out RunFightXp xp,
+        IReadOnlyList<string> deckAdditions = null, bool conceded = false)
     {
-        LocalRunSlot slot = Slot(next, engine.Definition.Id, false);
-        if (slot == null || slot.FightId == null || slot.FightId != fightId) throw new InvalidOperationException("No matching run fight.");
-        RunState state = Usable(engine.Definition, slot.Run) ?? throw new InvalidOperationException("The run under way no longer fits its definition.");
-        engine.ResolveFight(state, result, deckAdditions);
-        if (result == RunFightResult.Won)
+        var settled = CommitChange(next =>
         {
-            LocalRunClassWins wins = slot.Wins.FirstOrDefault(w => w.Class == state.Class);
-            if (wins == null) slot.Wins.Add(wins = new LocalRunClassWins { Class = state.Class });
-            wins.Bosses++;
-            if (state.Status == RunStatus.Won) wins.Runs++;
-            if (state.Status == RunStatus.Won)
-                foreach (int back in engine.Definition.EarnedCardBacks(cls => slot.Wins.FirstOrDefault(w => w.Class == cls)?.Runs ?? 0))
-                    if (!slot.CardBacks.Contains(back))
-                    {
-                        slot.CardBacks.Add(back);
-                        slot.UnshownCardBacks.Add(back);
-                        if (!next.OwnedCardBacks.Contains(back)) next.OwnedCardBacks.Add(back);
-                    }
+            LocalRunSlot slot = Slot(next, engine.Definition.Id, false);
+            if (slot == null || slot.FightId == null || slot.FightId != fightId) throw new InvalidOperationException("No matching run fight.");
+            RunState state = Usable(engine.Definition, slot.Run) ?? throw new InvalidOperationException("The run under way no longer fits its definition.");
+            int round = state.Round;
+            engine.ResolveFight(state, result, deckAdditions);
+            if (result == RunFightResult.Won)
+            {
+                LocalRunClassWins wins = slot.Wins.FirstOrDefault(w => w.Class == state.Class);
+                if (wins == null) slot.Wins.Add(wins = new LocalRunClassWins { Class = state.Class });
+                wins.Bosses++;
+                if (state.Status == RunStatus.Won)
+                {
+                    wins.Runs++;
+                    foreach (int back in engine.Definition.EarnedCardBacks(cls => slot.Wins.FirstOrDefault(w => w.Class == cls)?.Runs ?? 0))
+                        if (!slot.CardBacks.Contains(back))
+                        {
+                            slot.CardBacks.Add(back);
+                            slot.UnshownCardBacks.Add(back);
+                            if (!next.OwnedCardBacks.Contains(back)) next.OwnedCardBacks.Add(back);
+                        }
+                }
+            }
+            slot.FightId = null;
+            slot.Run = ToRecord(state);
+            if (state.Status != RunStatus.Active) PayRunReward(next, slot, state, engine.Definition);
+            // Commit grants Core and class rewards from this updated snapshot before saving it.
+            return (State: state, Xp: AwardRunFightXp(next, state.Hero, round, result, conceded));
+        });
+        xp = settled.Xp;
+        return settled.State;
+    }
+
+    private static RunFightXp AwardRunFightXp(LocalProfileData next, string hero, int round, RunFightResult result, bool conceded)
+    {
+        var award = RunRewardTable.Rewards().FightXp(round, result, conceded);
+        GrindTier tier = GrindTiers.Find(next.GrindTier);
+        var progress = next.ClassXp.SingleOrDefault(row => row.Hero == hero);
+        int classBefore = progress?.Xp ?? 0;
+        if (progress != null) progress.Xp = checked(classBefore + tier.ClassXp(award.Hero));
+
+        string family = LocalShop.Default.PetFamily(next.SelectedPet);
+        var pet = next.PetProgress.SingleOrDefault(row => row.Pet == family);
+        int petBefore = pet?.Xp ?? 0;
+        if (pet != null)
+        {
+            int gain = PetXpPolicy.ScaleXp(GrindTiers.Scale(award.Pet, tier.ClassXpScale), PetXpPolicy.Current.PacingPercent);
+            pet.Xp = LocalShop.PetXpAfter(petBefore, gain, LocalShop.Default.PetXpCap(family));
+            pet.RunXp += pet.Xp - petBefore;
         }
-        slot.FightId = null;
-        slot.Run = ToRecord(state);
-        if (state.Status != RunStatus.Active) PayRunReward(next, slot, state, engine.Definition);
-        return state;
-    });
+        return new RunFightXp(hero, classBefore, progress?.Xp ?? 0, pet?.Pet, petBefore, pet?.Xp ?? 0);
+    }
 
     internal RunState ChooseRunReward(RunEngine engine, int index) => ChangeRun(engine, state => engine.Choose(state, index));
     internal RunState RetireRun(RunEngine engine) => ChangeRun(engine, engine.Retire, true);

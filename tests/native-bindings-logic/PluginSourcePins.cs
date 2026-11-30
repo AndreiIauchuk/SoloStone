@@ -122,6 +122,7 @@ internal static class PluginSourcePins
         string runs = File.ReadAllText(Path.Combine(root, "plugin/NativeRunModes.cs"));
         string probe = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
         string ladder = File.ReadAllText(Path.Combine(root, "plugin/LocalLadder.cs"));
+        string results = File.ReadAllText(Path.Combine(root, "plugin/NativeResultsUI.cs"));
         // One member's text, from its first line to the closing brace a class member ends with.
         string Body(string source, string opening)
         {
@@ -144,6 +145,12 @@ internal static class PluginSourcePins
         int leave = back.IndexOf("NativeModesMenu.Open();", StringComparison.Ordinal);
         if (!back.Contains("AdventureDungeonCrawlDisplay.Get() == null", StringComparison.Ordinal) || showing < 0 || mat < showing || leave < mat)
             failures.Add("Dungeon Run: the navigation Back handler must answer only on the run screen that is showing, and not while its play mat changes over");
+        string support = Body(runs, "private static void RetireSupported(");
+        if (!runs.Contains("AccessTools.PropertyGetter(typeof(AdventureDataDbfRecord), nameof(AdventureDataDbfRecord.DungeonCrawlIsRetireSupported))", StringComparison.Ordinal)
+            || !runs.Contains("postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireSupported))", StringComparison.Ordinal)
+            || !support.Contains("if (__result || !Enabled || Current is not { } definition) return;", StringComparison.Ordinal)
+            || !support.Contains("__result = __instance.AdventureId == definition.Client.Adventure && __instance.ModeId == definition.Client.Mode;", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: the Retire getter must preserve native support and enable it only for the enabled run's adventure and mode");
         // Retire saves first: the screen is left only once the save answered, so a refused save leaves Retire to be chosen again.
         string retire = Body(runs, "private static bool RetireAnswered(");
         if (!retire.Contains("SaveSubkey(", StringComparison.Ordinal)
@@ -168,6 +175,41 @@ internal static class PluginSourcePins
             || !Body(probe, "public static void Navigate(").Contains("NativeRunModes.FlushFailedStart();", StringComparison.Ordinal)
             || !Body(probe, "private static bool SavePreferences(").Contains("NativeRunModes.TryWrite(request)", StringComparison.Ordinal))
             failures.Add("Dungeon Run: every match start and every scene change must roll back a refused run fight marker first (FlushFailedStart), and a refused run write is answered as a failed save (TryWrite)");
+
+        string scoop = Body(results, "private static void BeforeScoopShow(");
+        string presentXp = Body(runs, "internal static bool PresentFightXp(");
+        string settle = Body(runs, "private static bool TrySettleFight(");
+        string continued = Body(runs, "private static bool EndScreenContinue(");
+        if (!results.Contains("typeof(EndGameTwoScoop), \"Show\", nameof(BeforeScoopShow)", StringComparison.Ordinal)
+            || !scoop.Contains("showXPBar = NativeRunModes.PresentFightXp();", StringComparison.Ordinal)
+            || !presentXp.Contains("if (!TrySettleFight() || !(fightXp is { } xp)) return false;", StringComparison.Ordinal)
+            || !presentXp.Contains("PublishHeroXp(xp.Hero, xp.ClassXpBefore, xp.ClassXpAfter)", StringComparison.Ordinal)
+            || !settle.Contains("out RunFightXp xp, additions, conceded: outcome.Conceded);\n            fightXp = xp;", StringComparison.Ordinal)
+            || !continued.Contains("if (!TrySettleFight())", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: the scoop needs committed XP and Continue must retry an unsaved result");
+
+        string heroXp = Body(probe, "internal static bool PublishHeroXp(");
+        if (!Body(probe, "internal static bool PublishResultsHeroLevels(").Contains("return PublishHeroXp(", StringComparison.Ordinal)
+            || !heroXp.Contains("if (xpAfter <= xpBefore) return false;", StringComparison.Ordinal)
+            || !heroXp.Contains("level.PrevLevel = ResultsLevel(xpBefore);", StringComparison.Ordinal)
+            || !heroXp.Contains("level.CurrentLevel = ResultsLevel(xpAfter);", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: both results paths must use the same positive XP cache projection");
+
+        string rewardText = Body(results, "private static bool BeforeHeroRewardText(");
+        if (!runs.Contains("FightXpHero => phase == FightPhase.Ended && fightXp is { } xp\n        && xp.ClassXpAfter > xp.ClassXpBefore", StringComparison.Ordinal)
+            || !rewardText.Contains("NativeRunModes.FightXpHero", StringComparison.Ordinal)
+            || !rewardText.Contains(".Class != __0", StringComparison.Ordinal)
+            || !rewardText.Contains("LocalResultsXp.NextCoreRewardText(hero, __1)", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: only the settled XP class uses the local Core reward tooltip");
+
+        string noPet = Body(runs, "private static bool NoPetEndgame(");
+        string exit = Body(runs, "internal static void Update(");
+        int refresh = exit.IndexOf("NativeUIProbe.PublishProfileHeroLevels();", StringComparison.Ordinal);
+        int gameplay = exit.IndexOf("scene.GetMode() == SceneMgr.Mode.GAMEPLAY", StringComparison.Ordinal);
+        if (!noPet.Contains("__result = false;\n        return false;", StringComparison.Ordinal) || gameplay < 0 || refresh <= gameplay
+            || !exit.Contains("NativeUIProbe.PendingSilentPets = true;", StringComparison.Ordinal)
+            || !exit.Contains("NativeUIProbe.RefreshCoreProgression();", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: keep the pet endgame suppressed and refresh hero levels, collection and pet progress on exit");
     }
     // Deck-code import (#140): the clipboard import is served, never granting and never touching the server or the format.
     private static void DeckImportPins(string root, List<string> failures)

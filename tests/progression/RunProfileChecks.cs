@@ -2,8 +2,8 @@ using System.Xml.Serialization;
 using EngineCards = SabberStoneCore.Model.Cards;
 
 // Run modes on the save (plugin/LocalProfileRuns.cs): a run starts, its boss fights are marked while under way, results move
-// the run and the class tallies in one commit, an interrupted fight is fought again, and nothing of it reaches the match
-// ledger, XP or ladder. A run that ends with at least one boss defeated pays its end-of-run reward (#27) in the same commit,
+// the run, XP and class tallies in one commit, interrupted fights are fought again, and the match ledger and ladder stay
+// unchanged. A run that ends with at least one boss defeated pays its end-of-run reward (#27) in the same commit,
 // through an immutable receipt that survives reloads until the client has presented it. Older saves stay byte-identical,
 // and run data that cannot be right is refused at load.
 internal static class RunProfileChecks
@@ -41,6 +41,7 @@ internal static class RunProfileChecks
         rewardTable.CheckCoverage(definition.Rounds.Count);
         rewardTable.CheckPayoutBounds(GrindTiers.All, LocalProfile.MaximumRunRewardAmount);
         Check(RunRewardTable.MaximumRowAmount == LocalProfile.MaximumRunRewardAmount, "the table's raw row bound is the save's receipt amount cap");
+        FightXpChecks(dir, engine);
         int Packs(LocalProfile profile) => profile.PackInventory.Sum(pack => pack.Count);
         // Drives a run of cls to a chosen end: bosses wins first (its offers drained), then a loss, a retire, or all eight.
         RunState EndRun(LocalProfile profile, string cls, string hero, long seed, int bosses, string end)
@@ -455,7 +456,131 @@ internal static class RunProfileChecks
         // scales it, are refused when the table is checked (RunCatalog does it at load in the plugin).
         Reject(() => rewardTable.CheckCoverage(rewardTable.MaxBosses + 1), "a round past the table's last row is refused");
         Reject(() => RunRewardTable.Parse("{\"version\": 1, \"rewards\": [{\"bosses\": 0, \"gold\": 0, \"dust\": 0, \"packs\": 0},"
-            + " {\"bosses\": 1, \"gold\": 10000000, \"dust\": 0, \"packs\": 0}]}").CheckPayoutBounds(GrindTiers.All, LocalProfile.MaximumRunRewardAmount),
+            + " {\"bosses\": 1, \"gold\": 10000000, \"dust\": 0, \"packs\": 0}],"
+            + " \"fightXp\": [{\"round\": 1, \"heroXp\": 30, \"petXp\": 15}]}").CheckPayoutBounds(GrindTiers.All, LocalProfile.MaximumRunRewardAmount),
             "a row that overflows the receipt cap at a pace is refused");
+    }
+
+    private static void FightXpChecks(string dir, RunEngine engine)
+    {
+        const string mage = "HERO_08", pet = "PET_3_1";
+        string path = Path.Combine(dir, "fight-xp.xml");
+        LocalMatchRecord Practice(LocalProfile profile, int seed, int ticks)
+        {
+            var match = profile.Begin("warrior", "priest", seed);
+            var receipt = profile.Settle(match.Id, "Lost", 8, false, petXp: new LocalPetXpCounts { Medium = ticks });
+            profile.AcknowledgeRewardPresentation(match.Id);
+            return receipt;
+        }
+        RunState ClearOffers(LocalProfile profile, RunState state)
+        {
+            while (state.Offer != null) state = profile.ChooseRunReward(engine, 0);
+            return state;
+        }
+
+        string firstFight;
+        int classXp, petXp, runPetXp;
+        using (var profile = new LocalProfile(path))
+        {
+            profile.CommitChange(next => { next.GoldBalance = 10000; return 0; });
+            profile.Purchase("pet-PET_3_1", 1, 5000, "run-pet");
+            profile.ArmPetPacing(7250);
+            Check(Practice(profile, 9000, 1).PetXpAfter == 725 && !profile.CanUsePetForm("PET_3_2"), "pet starts just below its first unlock");
+            Check(profile.ClassXp[mage] == 0 && profile.OwnedCount("CORE_EX1_287") == 0, "Mage starts below the Counterspell unlock");
+            profile.StartRun(engine, "MAGE", mage, 9001);
+            firstFight = profile.BeginRunFight(engine).Id;
+
+            profile.CommitFailure = step => { if (step == "replace") throw new IOException("injected XP save failure"); };
+            try { Reject(() => profile.ResolveRunFight(engine, firstFight, RunFightResult.Won, out _), "refused fight XP save"); }
+            finally { profile.CommitFailure = null; }
+            Check(profile.RunFightUnderway(engine.Definition) && profile.ClassXp[mage] == 0 && profile.PetXp(pet) == 725
+                && profile.OwnedCount("CORE_EX1_287") == 0 && !profile.CanUsePetForm("PET_3_2"), "failed commit changes neither XP nor unlocks");
+
+            var state = profile.ResolveRunFight(engine, firstFight, RunFightResult.Won, out var first);
+            Check(first.Hero == mage && first.ClassXpBefore == 0 && first.ClassXpAfter == 60
+                && profile.ClassXp[mage] == 60 && profile.ClassLevel(mage) == 2 && profile.OwnedCount("CORE_EX1_287") == 2,
+                "round-one win credits 2x Mage XP and unlocks Core in the same commit");
+            Check(first.PetFamily == pet && first.PetXpBefore == 725 && first.PetXpAfter == 755
+                && profile.PetLevel(pet) == 2 && profile.CanUsePetForm("PET_3_2"), "round-one win credits 2x equipped pet XP and unlocks its form");
+            Reject(() => profile.ResolveRunFight(engine, firstFight, RunFightResult.Won, out _), "duplicate fight id refuses another XP grant");
+            Check(profile.ClassXp[mage] == 60 && profile.PetXp(pet) == 755, "duplicate settlement leaves both XP totals intact");
+            profile.SelectPet("PET_3_2");
+            var between = Practice(profile, 9002, 1);
+            Check(between.PetXpBefore == 755 && between.PetXpAfter == 765, "ordinary receipt starts from combined pet XP");
+            int matches = profile.History.Count, stars = profile.Ladder.StarIndex;
+
+            ClearOffers(profile, state);
+            state = profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Tied, out var tie);
+            Check(state.Round == 2 && tie.ClassXpAfter - tie.ClassXpBefore == 46 && tie.PetXpAfter - tie.PetXpBefore == 26
+                && tie.PetFamily == pet, "round-two tie pays half rounded up before pace and credits the equipped form's family");
+            while (state.Status == RunStatus.Active)
+            {
+                state = ClearOffers(profile, state);
+                var fight = profile.BeginRunFight(engine);
+                state = profile.ResolveRunFight(engine, fight.Id, RunFightResult.Won, out var win);
+                if (fight.Encounter.Round == 8)
+                    Check(win.ClassXpAfter - win.ClassXpBefore == 400 && win.PetXpAfter - win.PetXpBefore == 280,
+                        "final boss win credits round eight XP");
+            }
+            Check(state.Status == RunStatus.Won && profile.ClassXp[mage] == 1626
+                && profile.ClassRewardGrants.Any(grant => grant.Hero == mage && grant.Level == 11)
+                && profile.OwnedCount("CORE_SW_108", 1) == 2, "boss XP crosses a class reward level and grants its golden cards");
+            Check(profile.History.Count == matches && profile.Ladder.StarIndex == stars, "boss XP leaves match history and ladder unchanged");
+
+            profile.SetGrindTier(GrindTiers.GrinderId);
+            var previousPolicy = PetXpPolicy.Current;
+            try
+            {
+                PetXpPolicy.Current = new PetXpPolicy { PacingPercent = 150 };
+                profile.StartRun(engine, "MAGE", mage, 9003);
+                var lost = profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Lost, out var loss);
+                Check(lost.Status == RunStatus.Lost && loss.ClassXpAfter - loss.ClassXpBefore == 11 && loss.PetXpAfter - loss.PetXpBefore == 9,
+                    "normal loss pays half with Grinder and pet-policy pacing");
+                profile.StartRun(engine, "MAGE", mage, 9004);
+                var conceded = profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Lost, out var zero, conceded: true);
+                Check(conceded.Status == RunStatus.Lost && zero.ClassXpAfter == zero.ClassXpBefore && zero.PetXpAfter == zero.PetXpBefore,
+                    "conceded boss fight ends the run with zero XP");
+            }
+            finally { PetXpPolicy.Current = previousPolicy; }
+
+            int cap = LocalShop.Default.PetXpCap(pet);
+            profile.ArmPetPacing(cap - 5 - profile.PetXp(pet));
+            Check(Practice(profile, 9005, 10).PetXpAfter == cap - 5, "ordinary match moves pet to just below cap after run XP");
+            profile.StartRun(engine, "MAGE", mage, 9006);
+            profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Won, out var capped);
+            Check(capped.PetXpAfter == cap && capped.PetXpBefore == cap - 5 && profile.PetLevelXp(pet) == 0,
+                "run award clips at pet XP cap");
+            profile.SelectPet(null);
+            ClearOffers(profile, profile.RunOf(engine.Definition));
+            profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Lost, out var unequipped);
+            Check(unequipped.PetFamily == null && unequipped.PetXpAfter == 0 && profile.PetXp(pet) == cap,
+                "owned pet gets no XP when unequipped");
+            classXp = profile.ClassXp[mage];
+            petXp = profile.PetXp(pet);
+            runPetXp = profile.PetProgress.Single().RunXp;
+        }
+        // A prerelease V17 save can already contain run XP. Keep it, and preserve its original bytes for recovery.
+        string currentVersion = $"<Version>{LocalProfile.SaveVersion}</Version>";
+        string currentXml = File.ReadAllText(path);
+        Check(LocalProfile.SaveVersion >= 18 && currentXml.Contains(currentVersion), "Dungeon Run XP writes a schema newer than V17");
+        File.WriteAllText(path, currentXml.Replace(currentVersion, "<Version>17</Version>"));
+        byte[] v17 = File.ReadAllBytes(path);
+        using (var profile = new LocalProfile(path))
+        {
+            Check(File.ReadAllBytes(path + ".v17.bak").SequenceEqual(v17)
+                && File.ReadAllText(path).Contains(currentVersion), "V17 upgrade preserves exact backup and persists the current schema");
+            Reject(() => profile.ResolveRunFight(engine, firstFight, RunFightResult.Won, out _), "settled fight id remains spent after reload");
+            Check(profile.ClassXp[mage] == classXp && profile.PetXp(pet) == petXp && profile.PetProgress.Single().RunXp == runPetXp
+                && profile.CanUsePetForm("PET_3_2") && profile.OwnedCount("CORE_SW_108", 1) == 2, "mixed match and boss XP and unlocks round-trip");
+            Reject(() => profile.CommitChange(next => --next.PetProgress.Single().RunXp), "pet validation refuses unaccounted XP");
+        }
+        using (var profile = new LocalProfile(Path.Combine(dir, "fight-xp-cheat-pet.xml"), new ProfileOptions { AllCosmetics = true }))
+        {
+            profile.SelectPet(pet);
+            profile.StartRun(engine, "MAGE", mage, 9007);
+            profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Won, out var unowned);
+            Check(unowned.PetFamily == null && unowned.PetXpAfter == 0 && profile.PetProgress.Count == 0,
+                "a pet that is equipped through All Cosmetics earns no XP without ownership");
+        }
     }
 }
