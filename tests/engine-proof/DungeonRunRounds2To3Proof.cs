@@ -1,4 +1,5 @@
 using System.Linq;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -26,6 +27,72 @@ internal static class DungeonRunRounds2To3Proof
     {
         var task = Power(game.Player2, target);
         Check(task != null && game.Process(task), "hero power accepted: " + game.Player2.Hero.HeroPower.Card.Id);
+    }
+
+    [GroupProof("armor-combat-freeze")]
+    internal static void ArmorCombatFreeze()
+    {
+        // Blizzard patch 1.0.0.4944 confirms that Water Elemental freezes armored heroes.
+        foreach (string heroId in new[] { "LOOTA_BOSS_11h", "HERO_01" })
+        {
+            Game game = DungeonRunRound1Proof.Fight(heroId);
+            var opponent = game.Player2;
+            var hero = opponent.Hero;
+            var elemental = Summon(game.Player1, "CS2_033");
+            hero.Armor = 6;
+            Attack(game, elemental, hero);
+            Check(hero.Armor == 3 && hero.Damage == 0 && hero.IsFrozen, heroId + ": armor-only hit freezes the hero");
+
+            End(game);
+            Play(game, opponent, "CS2_106");
+            Check(hero.IsFrozen && !opponent.Options().Any(t => t.PlayerTaskType == PlayerTaskType.HERO_ATTACK)
+                && !game.Process(HeroAttackTask.Any(opponent, game.Player1.Hero)), heroId + ": equipping a weapon leaves the attack blocked");
+            End(game);
+            Check(!hero.IsFrozen, heroId + ": thaws at the end of its missed attack turn");
+            End(game);
+
+            Check(game.Process(HeroAttackTask.Any(opponent, elemental)) && hero.Damage == 0 && hero.Armor == 0 && hero.IsFrozen,
+                heroId + ": armor-only retaliation also freezes the attacking hero");
+            End(game);
+            Check(hero.IsFrozen, heroId + ": thaw waits for a turn without an attack");
+            Console.WriteLine("PASS armor combat Freeze: " + heroId);
+        }
+
+        foreach (int armor in new[] { 0, 1 })
+        {
+            Game game = DungeonRunRound1Proof.Fight("HERO_01");
+            var hero = game.Player2.Hero;
+            hero.Armor = armor;
+            Attack(game, Summon(game.Player1, "CS2_033"), hero);
+            Check(hero.Armor == 0 && hero.Damage == 3 - armor && hero.IsFrozen, "Health damage still freezes with " + armor + " starting Armor");
+        }
+
+        foreach (string prevention in new[] { "Divine Shield", "Bulwark", "zero damage" })
+        {
+            Game game = BossTurn("HERO_01");
+            var hero = game.Player2.Hero;
+            hero.Armor = 6;
+            hero.HasDivineShield = prevention == "Divine Shield";
+            if (prevention == "Bulwark") Play(game, game.Player2, "CORE_BT_781");
+            End(game);
+            var elemental = Summon(game.Player1, "CS2_033");
+            if (prevention == "zero damage")
+            {
+                elemental.AttackDamage = 0;
+                Check(Generic.AttackBlock(game.Player1, elemental, hero, true, false), "forced zero-Attack hit resolves");
+            }
+            else Attack(game, elemental, hero);
+            Check(hero.Armor == 6 && hero.Damage == 0 && !hero.IsFrozen, prevention + " produces no Freeze");
+            Check(!hero.HasDivineShield && (hero.Weapon == null || hero.Weapon.Durability == 3), prevention + " resolves normally");
+        }
+
+        Game immune = BossTurn("HERO_01");
+        var attacker = immune.Player2.Hero;
+        attacker.Armor = 6;
+        attacker[GameTag.IMMUNE_WHILE_ATTACKING] = 1;
+        Play(immune, immune.Player2, "CS2_106");
+        Check(immune.Process(HeroAttackTask.Any(immune.Player2, Summon(immune.Player1, "CS2_033")))
+            && attacker.Armor == 6 && attacker.Damage == 0 && !attacker.IsFrozen, "immunity prevents the retaliation hit and its Freeze");
     }
 
     [GroupProof("dungeon-run-rounds2-3")]

@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using PegasusGame;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
+using SabberStoneCore.Tasks.PlayerTasks;
 using EngineZone = SabberStoneCore.Enums.Zone;
 using NativeOption = PegasusGame.Option;
 
@@ -38,6 +40,72 @@ internal static partial class Program
     private static string SortedIds(IEnumerable<string> ids) => string.Join(",", ids.OrderBy(id => id, StringComparer.Ordinal));
     private static IEnumerable<string> Dealt(SabberStoneCore.Model.Entities.Controller player) =>
         player.DeckZone.Select(card => card.Card.Id).Concat(player.HandZone.Select(card => card.Card.Id).Where(id => id != "GAME_005"));
+
+    [GroupProof("armor-combat-freeze", ProofKind.Native)]
+    private static void ArmorCombatFreezeHistory()
+    {
+        using var catalog = JsonDocument.Parse(File.ReadAllText("data/runs/loot-v1.json"));
+        var boss = catalog.RootElement.GetProperty("bosses").EnumerateArray()
+            .Single(row => row.GetProperty("id").GetString() == "overseer-mogark");
+        string bossHero = boss.GetProperty("hero").GetString();
+        string bossDeck = string.Join(",", boss.GetProperty("deck").EnumerateArray().SelectMany(row =>
+            Enumerable.Repeat(row.GetProperty("id").GetString(), row.GetProperty("count").GetInt32())));
+        int mission = catalog.RootElement.GetProperty("client").GetProperty("scenario").GetInt32();
+        string setup = "humanBoard=CS2_033\nheroAttack=human\nattackArmor=6\nnpcHand=CS2_106\nnpcMana=3";
+        foreach (bool isBoss in new[] { true, false })
+        {
+            var run = new Capture();
+            var match = new NativeMatch(run.Send, "mage", "warrior", 4242) {
+                StartingPlayer = 1,
+                DebugScenario = DebugScenario.Parse(isBoss ? setup + $"\nnpcHero={bossHero}\nnpcDeck={bossDeck}\nmissionId={mission}" : setup),
+            };
+            match.Start();
+            match.SendChoices(run.Last<EntityChoices>(17).Id, new List<int>());
+            var game = match.Game;
+            var hero = game.Player2.Hero;
+            var elemental = game.Player1.BoardZone.Single();
+            Check(hero.Card.Id == (isBoss ? bossHero : "HERO_01") && hero.Armor == 6 && hero.Weapon == null,
+                "armored hero starts without a weapon");
+            var openingHistory = run.HistorySnapshots().SelectMany(packet => packet.List).ToArray();
+            if (isBoss)
+            {
+                var create = openingHistory.First(entry => entry.HasCreateGame).CreateGame;
+                Check(create.Players.Single(player => player.Id == game.Player2.PlayerId).Entity.Tags
+                    .Any(tag => tag.Name == (int)GameTag.HERO_ENTITY && tag.Value == hero.Id), "mission links the NPC hero in CreateGame");
+            }
+            string portrait = match.PresentationCardId(hero.Id, hero.Card.Id, game.Player2.Id);
+            Check(openingHistory.Any(entry => entry.HasFullEntity && entry.FullEntity.Entity == hero.Id && entry.FullEntity.Name == portrait),
+                "NPC portrait is the attacked hero entity");
+
+            var options = run.Last<AllOptions>(14);
+            int option = options.Options.FindIndex(o => o.MainOption?.Id == elemental.Id && o.MainOption.Targets.Any(t => t.Id == hero.Id));
+            Check(option >= 0, "native Water Elemental attack offered");
+            int cursor = run.Packets.Count;
+            match.SendOption(options.Id, option, hero.Id, -1, 0);
+            var tags = run.HistorySnapshots(cursor).SelectMany(packet => packet.List)
+                .Where(entry => entry.HasTagChange && entry.TagChange.Entity == hero.Id).Select(entry => entry.TagChange).ToList();
+            Check(tags.Any(tag => tag.Tag == (int)GameTag.ARMOR && tag.Value == 3)
+                && tags.Count(tag => tag.Tag == (int)GameTag.FROZEN && tag.Value == 1) == 1
+                && !tags.Any(tag => tag.Tag == (int)GameTag.DAMAGE), hero.Card.Id + ": armor-only hit freezes the correct native actor");
+
+            InvokeProcess(match, EndTurnTask.Any(game.Player1));
+            FlushHistory(match);
+            var axe = game.Player2.Options().First(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source.Card.Id == "CS2_106");
+            InvokeProcess(match, axe);
+            FlushHistory(match);
+            Check(hero.Weapon?.Id == axe.Source.Id && hero.IsFrozen && !game.Player2.Options().Any(t => t.PlayerTaskType == PlayerTaskType.HERO_ATTACK),
+                "equipping Fiery War Axe preserves Freeze and prevents the attack");
+            Check(ReplayNativeEntityTags(run.HistorySnapshots().SelectMany(packet => packet.List), hero.Id)
+                .GetValueOrDefault((int)GameTag.FROZEN) == 1, "equipping preserves the native actor's Frozen tag");
+            cursor = run.Packets.Count;
+            InvokeProcess(match, EndTurnTask.Any(game.Player2));
+            FlushHistory(match);
+            Check(run.HistorySnapshots(cursor).SelectMany(packet => packet.List).Any(entry => entry.HasTagChange
+                && entry.TagChange.Entity == hero.Id && entry.TagChange.Tag == (int)GameTag.FROZEN && entry.TagChange.Value == 0),
+                "the hero thaws on the wire after its missed attack turn");
+            Console.WriteLine("PASS native armor combat Freeze: " + hero.Card.Id);
+        }
+    }
 
     // A run mode's boss fight, as Dungeon Run stages round 1: the player's run deck at 15 Health going first, the boss with its
     // own deck, no Coin and two early crystals (round 8's rule, here to see it applied), on the boss's mission.

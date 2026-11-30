@@ -63,7 +63,7 @@ namespace SabberStoneCore.Model.Entities
 		/// </summary>
 		/// <param name="source"></param>
 		/// <param name="damage"></param>
-		/// <returns></returns>
+		/// <returns>Resolved Health damage, plus Armor lost for direct combat hits.</returns>
 		int TakeDamage(IPlayable source, int damage, bool combat = false, bool outgoingApplied = false);
 
 		/// <summary>
@@ -340,7 +340,7 @@ namespace SabberStoneCore.Model.Entities
 		/// <param name="damage"></param>
 		/// <param name="combat">Only the two direct hits resolved by Attack.</param>
 		/// <param name="outgoingApplied">Redirected damage already passed the source modifiers.</param>
-		/// <returns></returns>
+		/// <returns>Resolved Health damage, plus Armor lost for direct combat hits.</returns>
 		public int TakeDamage(IPlayable source, int damage, bool combat = false, bool outgoingApplied = false)
 		{
 			Game game = Game;
@@ -521,7 +521,7 @@ namespace SabberStoneCore.Model.Entities
 			if (source.Card.Type == CardType.HERO_POWER)
 				source.Controller.NumHeroPowerDamageThisGame = Actions.DamageArithmetic.Add(source.Controller.NumHeroPowerDamageThisGame, amount);
 
-			return amount;
+			return combat ? dealt : amount;
 		}
 
         private static IPlayable PoisonousDamageSource(IPlayable source, bool combat)
