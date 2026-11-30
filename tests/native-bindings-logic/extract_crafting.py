@@ -19,7 +19,7 @@ names = ["TryReadBatch", "CanCraft", "Price", "CraftingEvent", "Permission", "Be
          "AllowAction", "AllowUpgrade", "BeforeCreate", "BeforeDisenchant", "BeforeUpgradeEvent", "PendingDisenchants", "ProtectPremiumButton",
          "CloseFailed", "CommitMass", "MassResponse", "MassUnblocked", "SafeStep", "TryMassTotals",
          "PreviewMass", "MassCompleted", "Synchronize", "RefreshDust", "RefreshPage", "ShowError",
-         "FinishClose", "HasMassExtras", "LedgerPreviewCard", "WarnMassRefresh", "ShowRefreshError", "SettlementDust",
+         "FinishClose", "HasMassExtras", "LedgerPreviewCard", "WarnMassRefresh", "ShowRefreshError", "SettlementDust", "RefreshProfileDust",
          "FeaturedCardSet", "CoreCardSet", "ShownCardIsCore", "AllowTokenCraft", "ShowTokenCraft", "TokenCraftLabel", "UiLabel", "UiText", "SetUiText"]
 ledger = (Path(__file__).parents[2] / "plugin/LocalCraftingLedger.cs").read_text()
 parts = [block(r"internal interface ICraftingLedger", ledger)]

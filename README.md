@@ -43,7 +43,8 @@ Something went wrong? Tell us on [Discord](https://discord.gg/e45QgKHmC2). The f
   treasures between fights, one loss ends the run. Bosses, loot and treasures follow the
   [Hearthstone Wiki](https://hearthstone.wiki.gg/wiki/Dungeon_Run). Zephrys the Great can appear in the Mage, Priest and
   Warlock "Unique" loot bundles. A win crowns the class, and wins with all nine classes earn the Candle King card
-  back. Runs pay no gold, dust or ladder progress, as in the original.
+  back. End-of-run rewards depend on bosses defeated. Runs that defeat at least one boss earn gold and dust, with
+  card packs starting at four bosses. Dungeon Run grants no ladder progress.
 - **One fixed card set.** The first release plays the Standard format as it stood just before the *Reign of the Black
   Empire* expansion (the "Violet Hold meta" in the files). It does not follow later balance changes.
 

@@ -269,9 +269,13 @@ internal static class NativeRunModes
         Notice("The fight could not start. Select Play to try again.");
     }
 
-    private static void Notice(string text) => DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
-        m_id = "solostone.run.notice", m_headerText = "Dungeon Run", m_text = text, m_responseDisplay = AlertPopup.ResponseDisplay.OK
-    });
+    private static void Notice(string text, Action dismissed = null)
+    {
+        var info = new AlertPopup.PopupInfo {
+            m_id = "solostone.run.notice", m_headerText = "Dungeon Run", m_text = text, m_responseDisplay = AlertPopup.ResponseDisplay.OK };
+        if (dismissed != null) info.m_responseCallback = (response, data) => dismissed();
+        DialogManager.Get()?.ShowPopup(info);
+    }
 
     // The run mode the adventure scene has selected (Open and SceneLoaded select the first shipped one), or null.
     private static RunDefinition Shown
@@ -440,6 +444,7 @@ internal static class NativeRunModes
     private static bool TrySettleFight()
     {
         var match = fightMatch;
+        LocalProfile profile = LocalLadder.Profile;
         RunFightResult result;
         RunState run;
         try
@@ -451,7 +456,7 @@ internal static class NativeRunModes
 #if ENGINE_SOURCE
             additions = SabberStoneCore.Actions.RunDeckRules.Of(match.Game.Player1);
 #endif
-            run = LocalLadder.Profile.ResolveRunFight(fightEngine, fightId, result, additions);
+            run = profile.ResolveRunFight(fightEngine, fightId, result, additions);
         }
         catch (Exception error)
         {
@@ -459,6 +464,7 @@ internal static class NativeRunModes
             return false;
         }
         phase = FightPhase.Ended;
+        if (run.Status != RunStatus.Active && run.BossesDefeated > 0) NativeCrafting.RefreshProfileDust(profile);
         Trace("fight " + fightId + " " + result + " -> run " + run.Status + " round=" + run.Round + " next=" + (run.NextBoss ?? "-")
             + " offer=" + (run.Offer?.Kind.ToString() ?? "-"));
         // The ladder's screen state follows every staged match; a run fight releases it here (it has no ladder receipt).
@@ -495,7 +501,7 @@ internal static class NativeRunModes
     // every navigation, for the rest of the session (the fight is given up).
     internal static void Update()
     {
-        PresentWaitingCardBacks();
+        PresentWaitingRunRewards();
         TraceSubscene();
         var scene = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
         if (scene == null || scene.GetMode() == SceneMgr.Mode.GAMEPLAY || scene.IsTransitioning()) return;
@@ -551,49 +557,221 @@ internal static class NativeRunModes
         if (config.GetSelectedAdventure() != (AdventureDbId)Current.Client.Adventure || config.GetSelectedMode() != (AdventureModeDbId)Current.Client.Mode)
             config.SetSelectedAdventureMode((AdventureDbId)Current.Client.Adventure, (AdventureModeDbId)Current.Client.Mode);
         if (config.CurrentSubScene != Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL) config.ChangeSubSceneToSelectedAdventure();
-        // A card back still unshown (the game closed before) shows now, unless a run-end sequence is about to show it.
+        // A card back or run reward still unshown (the game closed before) shows now, unless a run-end sequence is about
+        // to show it. A retired run has no run-end sequence (the client skips its end screen for one and never writes
+        // RunEndSeen), so it queues here like an already-seen run.
         RunState run = LocalLadder.Profile?.RunOf(Current);
-        if (run == null || run.Status == RunStatus.Active || run.RunEndSeen) QueueCardBacks(Current);
+        if (run == null || run.Status == RunStatus.Active || run.Status == RunStatus.Retired || run.RunEndSeen) QueueRunRewards(Current);
     }
 
     // ---- Rewards ----
-    // A card back the mode granted (Dungeon Run: Candle King) shows in the client's own reward display; the grant itself was
-    // committed with the fight's result (LocalProfile.ResolveRunFight). It waits until the adventure screen is settled and
-    // the run-end banner ("Dungeon cleared with ...") is closed. Dismissed, it counts as shown.
-    private static bool presentingCardBacks;
-    private static RunDefinition cardBacksWaiting;
+    // A run's end-of-run rewards (#27: gold, dust, packs) and the mode's card backs (Dungeon Run: Candle King) show in the
+    // client's own reward display; the grants themselves were committed with the run's end (LocalProfileRuns). They wait
+    // until the adventure screen is settled and the run-end banner ("Dungeon cleared with ...") is closed, then show
+    // together in one batch: the currencies and packs first, the card backs behind them, so neither can overlap or drop
+    // the other. Dismissed, they count as shown — and only then: closing the game with the popup up re-presents the same
+    // receipts next launch, never re-granting them. Retire can also show on the Modes screen it returns to.
+    private static (RunDefinition Definition, bool AfterRetire)? rewardsWaiting;
+    private static RunRewardPresentation presentingRewards;
 
-    private static void QueueCardBacks(RunDefinition definition)
+    private static void QueueRunRewards(RunDefinition definition, bool afterRetire = false)
     {
-        if (definition != null) cardBacksWaiting = definition;
+        if (definition != null) rewardsWaiting = (definition, afterRetire);
     }
 
-    private static void PresentWaitingCardBacks()
+    private static void PresentWaitingRunRewards()
     {
-        if (cardBacksWaiting == null || presentingCardBacks || !SceneMgr.IsInitialized() || SceneMgr.Get().IsTransitioning()
-            || SceneMgr.Get().GetMode() != SceneMgr.Mode.ADVENTURE || BannerManager.Get()?.IsShowing == true) return;
-        RunDefinition definition = cardBacksWaiting;
-        cardBacksWaiting = null;
+        if (presentingRewards != null)
+        {
+            presentingRewards.Update();
+            return;
+        }
+        if (!(rewardsWaiting is { } waiting) || !NativeUIProbe.SceneSettled) return;
+        var mode = SceneMgr.Get().GetMode();
+        if (mode != SceneMgr.Mode.ADVENTURE && !(waiting.AfterRetire && mode == SceneMgr.Mode.GAME_MODE)) return;
+        var popups = PopupDisplayManager.Get();
+        if (popups?.RewardPopups == null || popups.IsShowing || RewardBoxesDisplay.Get() != null
+            || BannerManager.Get()?.IsShowing == true || DialogManager.Get()?.ShowingDialog() == true) return;
+        RunDefinition definition = waiting.Definition;
+        rewardsWaiting = null;
         LocalProfile profile = LocalLadder.Profile;
         if (profile == null) return;
+        var receipts = profile.UnshownRunRewards(definition);
         var backs = profile.UnshownRunCardBacks(definition).Where(id => GameDbf.CardBack?.GetRecord(id) != null).ToList();
-        if (backs.Count == 0) return;
-        presentingCardBacks = true;
-        Trace("card backs shown: " + string.Join(",", backs));
-        try
+        var receiptIds = receipts.Select(receipt => receipt.Id).ToList();
+        int gold = receipts.Sum(receipt => receipt.Gold), dust = receipts.Sum(receipt => receipt.Dust);
+        var items = new List<RewardData>();
+        if (gold > 0) items.Add(new GoldRewardData(gold));
+        if (dust > 0) items.Add(new ArcaneDustRewardData(dust));
+        foreach (var packs in receipts.SelectMany(receipt => receipt.PackTypes).GroupBy(type => type, StringComparer.Ordinal))
+            items.Add(new BoosterPackRewardData(BoosterId(packs.Key), packs.Count()));
+        items.AddRange(backs.Select(id => (RewardData)new CardBackRewardData(id)));
+        if (items.Count == 0)
         {
-            RewardUtils.LoadAndDisplayRewards(backs.Select(id => (RewardData)new CardBackRewardData(id)).ToList(), () => {
-                presentingCardBacks = false;
-                try { profile.MarkRunCardBacksShown(definition); Trace("card backs dismissed"); }
-                catch (Exception error) { log?.LogError("RUNMODE card backs not marked shown: " + error.Message); }
-            });
+            // Nothing this client can display (pack art and card back records all missing): keep the receipts' own
+            // bookkeeping moving so they are not retried forever, but never clear backs that were not shown.
+            if (receipts.Count > 0) try { profile.MarkRunRewardsShown(definition, receiptIds); }
+                catch (Exception error) { log?.LogError("RUNMODE run rewards not marked shown: " + error.Message); }
+            return;
         }
-        catch (Exception error)
+        string summary = Summary(gold, dust, receipts.Sum(receipt => receipt.PackTypes.Count), backs);
+        presentingRewards = new RunRewardPresentation(waiting, items, receiptIds, backs, summary);
+        presentingRewards.LoadNext();
+    }
+
+    // LoadAndDisplayRewards gives callers only a final dismissal callback. Use the same native item UI with an explicit
+    // load callback so the watchdog runs only while the current prefab is loading, including between items.
+    private sealed class RunRewardPresentation
+    {
+        private const float LoadTimeoutSeconds = 60f;
+        private readonly (RunDefinition Definition, bool AfterRetire) request;
+        private readonly List<RewardData> items;
+        private readonly List<string> receiptIds;
+        private readonly List<int> backs;
+        private readonly string summary;
+        private readonly PegasusScene scene = SceneMgr.Get().GetScene();
+        private Reward reward;
+        private int next;
+        private float loadStarted;
+
+        internal RunRewardPresentation((RunDefinition Definition, bool AfterRetire) request, List<RewardData> items,
+            List<string> receiptIds, List<int> backs, string summary)
         {
-            presentingCardBacks = false;
-            log?.LogError("RUNMODE card backs not shown: " + error);
+            this.request = request;
+            this.items = items;
+            this.receiptIds = receiptIds;
+            this.backs = backs;
+            this.summary = summary;
+        }
+
+        private bool InScene => NativeUIProbe.SceneSettled && SceneMgr.Get().GetScene() == scene;
+
+        internal void Update()
+        {
+            if (!InScene || (reward is { } && reward == null))
+            {
+                presentingRewards = null;
+                ReleaseReward();
+                if (rewardsWaiting == null) rewardsWaiting = request;
+            }
+            else if (reward is null && Time.realtimeSinceStartup - loadStarted > LoadTimeoutSeconds)
+                FallBack("reward asset did not load within " + (int)LoadTimeoutSeconds + " s");
+        }
+
+        internal void LoadNext()
+        {
+            loadStarted = Time.realtimeSinceStartup;
+            try { items[next++].LoadRewardObject(Loaded); }
+            catch (Exception error) { FallBack(error.ToString()); }
+        }
+
+        private void Loaded(Reward loaded, object _)
+        {
+            if (loaded == null) return;
+            if (presentingRewards != this || !InScene)
+            {
+                UnityEngine.Object.Destroy(loaded.gameObject);
+                return;
+            }
+            reward = loaded;
+            try
+            {
+                if (!PopupDisplayManager.Get().RewardPopups.DisplayRewardObject(reward, OnShown))
+                {
+                    FallBack("native reward display refused the item");
+                    return;
+                }
+                reward.ScreenEffectsHandle.StartEffect(ScreenEffectParameters.BlurVignetteDesaturatePerspective);
+                Trace("run reward shown: " + next + "/" + items.Count + " (" + summary + ")");
+            }
+            catch (Exception error) { FallBack(error.ToString()); }
+        }
+
+        private void OnShown(object _)
+        {
+            if (presentingRewards != this || reward == null || !InScene) return;
+            reward.RegisterClickListener(Dismiss);
+            reward.EnableClickCatcher(true);
+        }
+
+        private void Dismiss(Reward clicked, object _)
+        {
+            clicked.RemoveClickListener(Dismiss);
+            clicked.EnableClickCatcher(false);
+            clicked.RegisterHideListener(OnHidden, null);
+            clicked.Hide(animate: true);
+        }
+
+        private void OnHidden(object _)
+        {
+            if (presentingRewards != this || !InScene) return;
+            ReleaseReward();
+            if (next < items.Count) LoadNext();
+            else
+            {
+                presentingRewards = null;
+                Trace("run rewards dismissed");
+                RunPresented(request.Definition, receiptIds, backs);
+            }
+        }
+
+        private void ReleaseReward()
+        {
+            if (reward != null)
+            {
+                reward.ScreenEffectsHandle.StopEffect();
+                UnityEngine.Object.Destroy(reward.gameObject);
+            }
+            reward = null;
+        }
+
+        private void FallBack(string reason)
+        {
+            presentingRewards = null;
+            ReleaseReward();
+            log?.LogWarning("RUNMODE run rewards not presented: " + reason + "; falling back to a notice");
+            FallbackNotice(request.Definition, receiptIds, backs, summary);
         }
     }
+
+    // A finished presentation — the display's own callback, or the dismissal of the notice a stalled or failed one fell
+    // back to — acknowledges exactly the receipts and card backs of its batch: one added while a popup was up (another run
+    // ended) stays unshown for its own presentation. Presentation bookkeeping only; nothing is granted again.
+    private static void RunPresented(RunDefinition definition, List<string> receiptIds, List<int> backs)
+    {
+        LocalProfile profile = LocalLadder.Profile;
+        if (definition == null || profile == null) return;
+        try
+        {
+            if (receiptIds != null && receiptIds.Count > 0) profile.MarkRunRewardsShown(definition, receiptIds);
+            if (backs != null && backs.Count > 0) profile.MarkRunCardBacksShown(definition, backs);
+        }
+        catch (Exception error) { log?.LogError("RUNMODE run rewards not marked shown: " + error.Message); }
+    }
+
+    // The fallback for a batch the client's display never showed (a load that stalled, or one that threw): a plain notice
+    // says what the run already credited, and the batch counts as shown only when the player closes it — until then it is
+    // still owed, exactly like a popup still on screen. If even the notice cannot show, the receipts stay unshown and are
+    // re-presented the next time the scene settles.
+    private static void FallbackNotice(RunDefinition definition, List<string> receiptIds, List<int> backs, string summary) =>
+        Notice("The run's rewards were already added to your profile: " + summary + ".",
+            () => RunPresented(definition, receiptIds, backs));
+
+    // What the fallback notice says the batch credited.
+    private static string Summary(int gold, int dust, int packs, List<int> backs)
+    {
+        var parts = new List<string>();
+        if (gold > 0) parts.Add(gold + " Gold");
+        if (dust > 0) parts.Add(dust + " Arcane Dust");
+        if (packs > 0) parts.Add(packs + (packs == 1 ? " card pack" : " card packs"));
+        if (backs.Count > 0) parts.Add(backs.Count == 1 ? "card back " + backs[0] : "card backs " + string.Join(",", backs));
+        return parts.Count == 0 ? "nothing" : string.Join(", ", parts);
+    }
+
+    // A pack type's native booster id with the same safety as the match reward boxes (LocalRewardSafety): a booster whose
+    // art this client cannot show falls back to the Classic booster rather than breaking the reward display.
+    private static int BoosterId(string packType) => LocalRewardSafety.BoosterId(LocalEconomy.RollRewardVersion, packType,
+        FairPackRules.NativeBoosterId, NativeRewardUI.BoosterActorAvailable);
 
     // ---- Save data ----
     // The save keys a shipped run mode owns (Dungeon Run: server 24, client 42).
@@ -670,11 +848,18 @@ internal static class NativeRunModes
                 break;
             case RunWriteKind.RunEndSeen:
                 if (run != null && run.Status != RunStatus.Active && !run.RunEndSeen) profile.MarkRunEndSeen(engine);
-                // The client writes this at the end of its run-end sequence (the banner may still be up; the card back waits).
-                QueueCardBacks(definition);
+                // The client writes this at the end of its run-end sequence (the banner may still be up; the rewards wait).
+                QueueRunRewards(definition);
                 break;
             case RunWriteKind.Retire:
-                if (run != null && run.Status == RunStatus.Active) profile.RetireRun(engine);
+                // The client skips its run-end screen for a retired run and never writes RunEndSeen, so the reward cannot
+                // wait on that marker: it queues the moment the retire itself is saved.
+                if (run != null && run.Status == RunStatus.Active)
+                {
+                    RunState retired = profile.RetireRun(engine);
+                    if (retired.BossesDefeated > 0) NativeCrafting.RefreshProfileDust(profile);
+                    QueueRunRewards(definition, afterRetire: true);
+                }
                 break;
         }
     }

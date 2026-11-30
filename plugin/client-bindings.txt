@@ -13,6 +13,7 @@ A	blizzard.bgsclient
 C	*	Blizzard.Commerce.TransactionData	.ctor	(Blizzard.Commerce.ProductId,System.String,System.UInt32,System.Boolean)
 C	Assembly-CSharp	AlertPopup+PopupInfo	.ctor	System.Void()
 C	Assembly-CSharp	AlertPopup+ResponseCallback	.ctor	System.Void(System.Object,System.IntPtr)
+C	Assembly-CSharp	AnimationUtil+DelOnShownWithPunch	.ctor	System.Void(System.Object,System.IntPtr)
 C	Assembly-CSharp	ArcaneDustRewardData	.ctor	System.Void(System.Int32)
 C	Assembly-CSharp	BoosterPackRewardData	.ctor	System.Void(System.Int32,System.Int32)
 C	Assembly-CSharp	Box+ButtonPressCallback	.ctor	System.Void(System.Object,System.IntPtr)
@@ -89,6 +90,9 @@ C	Assembly-CSharp	Network+UserUI+EmoteInfo	.ctor	System.Void()
 C	Assembly-CSharp	Network+UserUI+MouseInfo	.ctor	System.Void()
 C	Assembly-CSharp	PegasusPacket	.ctor	System.Void(System.Int32,System.Int32,System.Object)
 C	Assembly-CSharp	RandomCardRewardData	.ctor	System.Void(TAG_RARITY,TAG_PREMIUM,System.Int32)
+C	Assembly-CSharp	Reward+DelOnRewardLoaded	.ctor	System.Void(System.Object,System.IntPtr)
+C	Assembly-CSharp	Reward+OnClickedCallback	.ctor	System.Void(System.Object,System.IntPtr)
+C	Assembly-CSharp	Reward+OnHideCallback	.ctor	System.Void(System.Object,System.IntPtr)
 C	Assembly-CSharp	RuleInvalidReason	.ctor	System.Void(System.String,System.Int32,System.Boolean)
 C	Assembly-CSharp	SceneMgr+ScenePreLoadCallback	.ctor	System.Void(System.Object,System.IntPtr)
 C	Assembly-CSharp	ScreenEffectsHandle	.ctor	System.Void(System.Object)
@@ -628,6 +632,7 @@ F	Assembly-CSharp	RankedRewardDisplay	m_isAnimating	*
 F	Assembly-CSharp	RankedRewardDisplay	m_isHidePending	*
 F	Assembly-CSharp	RankedRewardDisplay	m_numAnimationsRemaining	*
 F	Assembly-CSharp	RankedRewardDisplay	m_screenEffectsHandle	*
+F	Assembly-CSharp	Reward	ScreenEffectsHandle	ScreenEffectsHandle
 F	Assembly-CSharp	RewardBoxesDisplay	m_ClickCatcher	UnityEngine.GameObject
 F	Assembly-CSharp	RewardBoxesDisplay	m_DoneButton	NormalButton
 F	Assembly-CSharp	RewardBoxesDisplay	m_RewardObjects	*
@@ -644,6 +649,7 @@ F	Assembly-CSharp	RewardBoxesDisplay+RewardSet	m_RewardPackage	UnityEngine.GameO
 F	Assembly-CSharp	RibbonButtonsUI	m_prtbButtonWidget	*
 F	Assembly-CSharp	RibbonButtonsUI	m_prtbRibbon	*
 F	Assembly-CSharp	SceneMgr	m_scene	*
+F	Assembly-CSharp	ScreenEffectParameters	BlurVignetteDesaturatePerspective	ScreenEffectParameters
 F	Assembly-CSharp	SellableDeckProductPage	m_firstVariant	*
 F	Assembly-CSharp	Shop	m_browser	*
 F	Assembly-CSharp	Shop	m_browserScroller	*
@@ -2363,6 +2369,7 @@ M	Assembly-CSharp	Player	UpdateName	*
 M	Assembly-CSharp	PopupDisplayManager	CanShowRankedIntroForNewPlayer	*
 M	Assembly-CSharp	PopupDisplayManager	Get	PopupDisplayManager()
 M	Assembly-CSharp	PopupDisplayManager	get_IsShowing	System.Boolean()
+M	Assembly-CSharp	PopupDisplayManager	get_RewardPopups	RewardPopups()
 M	Assembly-CSharp	PowerProcessor	DoCurrentTaskList	()
 M	Assembly-CSharp	PowerProcessor	DoTaskListWithSpellController	(GameState,PowerTaskList,Entity)
 M	Assembly-CSharp	PowerProcessor	EndCurrentTaskList	()
@@ -2437,6 +2444,11 @@ M	Assembly-CSharp	RemoteActionHandler	HandleAction	System.Void(Network+UserUI)
 M	Assembly-CSharp	RenderUtils	EnableColliders	System.Void(UnityEngine.GameObject,System.Boolean)
 M	Assembly-CSharp	ReplayableTutorialPopup	Awake	*
 M	Assembly-CSharp	ReplayableTutorialPopup	HandleEvent	*
+M	Assembly-CSharp	Reward	EnableClickCatcher	System.Void(System.Boolean)
+M	Assembly-CSharp	Reward	Hide	System.Void(System.Boolean)
+M	Assembly-CSharp	Reward	RegisterClickListener	System.Boolean(Reward+OnClickedCallback)
+M	Assembly-CSharp	Reward	RegisterHideListener	System.Boolean(Reward+OnHideCallback,System.Object)
+M	Assembly-CSharp	Reward	RemoveClickListener	System.Boolean(Reward+OnClickedCallback)
 M	Assembly-CSharp	RewardBoxesDisplay	AnimateRewards	System.Void()
 M	Assembly-CSharp	RewardBoxesDisplay	CreateRewardInstance	(RewardData,System.Int32,UnityEngine.Vector3,System.Boolean)
 M	Assembly-CSharp	RewardBoxesDisplay	CreateRewardInstance	*
@@ -2453,11 +2465,12 @@ M	Assembly-CSharp	RewardBoxesDisplay	RegisterDoneCallback	System.Void(System.Act
 M	Assembly-CSharp	RewardBoxesDisplay	SetLayer	*
 M	Assembly-CSharp	RewardBoxesDisplay	SetRewards	System.Void(System.Collections.Generic.List`1<RewardData>,System.Collections.Generic.List`1<RewardData>)
 M	Assembly-CSharp	RewardBoxesDisplay	UseDarkeningClickCatcher	System.Void(System.Boolean)
+M	Assembly-CSharp	RewardData	LoadRewardObject	System.Void(Reward+DelOnRewardLoaded)
 M	Assembly-CSharp	RewardData	get_RewardType	Reward+Type()
+M	Assembly-CSharp	RewardPopups	DisplayRewardObject	System.Boolean(Reward,AnimationUtil+DelOnShownWithPunch)
 M	Assembly-CSharp	RewardPopups	ShowRewardsForAdventureUnlocks	*
 M	Assembly-CSharp	RewardUtils	GetNextHeroLevelRewardText	*
 M	Assembly-CSharp	RewardUtils	InitializeRewardItemDataModel	System.Boolean(Hearthstone.DataModels.RewardItemDataModel,TAG_RARITY,TAG_PREMIUM,System.String&)
-M	Assembly-CSharp	RewardUtils	LoadAndDisplayRewards	System.Void(System.Collections.Generic.List`1<RewardData>,System.Action)
 M	Assembly-CSharp	RewardUtils	RewardItemTypeToCurrencyType	CurrencyType(RewardItemType)
 M	Assembly-CSharp	SPJEntryButton	Awake	*
 M	Assembly-CSharp	SPJEntryButton	ShowButton	*
@@ -2466,6 +2479,7 @@ M	Assembly-CSharp	SceneMgr	Get	SceneMgr()
 M	Assembly-CSharp	SceneMgr	GetMode	SceneMgr+Mode()
 M	Assembly-CSharp	SceneMgr	GetNextMode	SceneMgr+Mode()
 M	Assembly-CSharp	SceneMgr	GetPrevMode	SceneMgr+Mode()
+M	Assembly-CSharp	SceneMgr	GetScene	PegasusScene()
 M	Assembly-CSharp	SceneMgr	IsInitialized	System.Boolean()
 M	Assembly-CSharp	SceneMgr	IsModeRequested	System.Boolean(SceneMgr+Mode)
 M	Assembly-CSharp	SceneMgr	IsSceneLoaded	System.Boolean()
@@ -2475,6 +2489,7 @@ M	Assembly-CSharp	SceneMgr	NotifySceneLoaded	System.Void()
 M	Assembly-CSharp	SceneMgr	RegisterScenePreLoadEvent	System.Void(SceneMgr+ScenePreLoadCallback)
 M	Assembly-CSharp	SceneMgr	SetNextMode	System.Void(SceneMgr+Mode,SceneMgr+TransitionHandlerType,SceneMgr+OnSceneLoadCompleteForSceneDrivenTransition,System.Object,System.Boolean)
 M	Assembly-CSharp	SceneMgr	get_LoadingScreen	LoadingScreen()
+M	Assembly-CSharp	ScreenEffectsHandle	StartEffect	System.Void(ScreenEffectParameters,System.Action)
 M	Assembly-CSharp	ScreenEffectsHandle	StopEffect	System.Void(System.Action)
 M	Assembly-CSharp	SellableDeckProductPage	GetFirstVariantToDisplay	*
 M	Assembly-CSharp	ShareableDeck	ParseDataFromDeckString	*
@@ -3636,6 +3651,7 @@ T	Assembly-CSharp	PegUI
 T	Assembly-CSharp	PegUIElement		
 T	Assembly-CSharp	PegUIElementProxy		
 T	Assembly-CSharp	PegasusPacket		
+T	Assembly-CSharp	PegasusScene		
 T	Assembly-CSharp	PetDbfRecord		
 T	Assembly-CSharp	PetLevelDbfRecord		
 T	Assembly-CSharp	PetUtility		
@@ -3677,6 +3693,9 @@ T	Assembly-CSharp	RankedStarArray
 T	Assembly-CSharp	RemoteActionHandler		
 T	Assembly-CSharp	RenderUtils		
 T	Assembly-CSharp	Reward		
+T	Assembly-CSharp	Reward+DelOnRewardLoaded		
+T	Assembly-CSharp	Reward+OnClickedCallback		
+T	Assembly-CSharp	Reward+OnHideCallback		
 T	Assembly-CSharp	Reward+Type		
 T	Assembly-CSharp	RewardBoxesDisplay		
 T	Assembly-CSharp	RewardBoxesDisplay+BoxRewardData		
@@ -3693,6 +3712,7 @@ T	Assembly-CSharp	SceneMgr+Mode
 T	Assembly-CSharp	SceneMgr+OnSceneLoadCompleteForSceneDrivenTransition		
 T	Assembly-CSharp	SceneMgr+ScenePreLoadCallback		
 T	Assembly-CSharp	SceneMgr+TransitionHandlerType		
+T	Assembly-CSharp	ScreenEffectParameters		
 T	Assembly-CSharp	ScreenEffectsHandle		
 T	Assembly-CSharp	ScrollbarControl		
 T	Assembly-CSharp	SellableDeckDbfRecord		

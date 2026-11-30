@@ -1549,13 +1549,30 @@ foreach (var contract in new[] {
     ("GameSaveDataManager", "ApplyGameSaveDataUpdate", new[] { "GameSaveDataUpdate" }, "Void"),
     ("BasePhoneDeckTray", "OnCardCountUpdated", new[] { "Int32", "Int32" }, "Void"),
     ("CollectionDeck", "GetMaxCardCount", Array.Empty<string>(), "Int32"),
+    ("SceneMgr", "GetScene", Array.Empty<string>(), "PegasusScene"),
+    ("SceneMgr", "IsSceneLoaded", Array.Empty<string>(), "Boolean"),
+    ("SceneMgr", "IsTransitionNowOrPending", Array.Empty<string>(), "Boolean"),
+    ("PopupDisplayManager", "get_RewardPopups", Array.Empty<string>(), "RewardPopups"),
+    ("RewardData", "LoadRewardObject", new[] { "DelOnRewardLoaded" }, "Void"),
+    ("DelOnRewardLoaded", "Invoke", new[] { "Reward", "Object" }, "Void"),
+    ("RewardPopups", "DisplayRewardObject", new[] { "Reward", "DelOnShownWithPunch" }, "Boolean"),
+    ("DelOnShownWithPunch", "Invoke", new[] { "Object" }, "Void"),
+    ("Reward", "RegisterClickListener", new[] { "OnClickedCallback" }, "Boolean"),
+    ("Reward", "RemoveClickListener", new[] { "OnClickedCallback" }, "Boolean"),
+    ("Reward", "EnableClickCatcher", new[] { "Boolean" }, "Void"),
+    ("Reward", "RegisterHideListener", new[] { "OnHideCallback", "Object" }, "Boolean"),
+    ("Reward", "Hide", new[] { "Boolean" }, "Void"),
+    ("ScreenEffectsHandle", "StartEffect", new[] { "ScreenEffectParameters", "Action" }, "Void"),
+    ("ScreenEffectsHandle", "StopEffect", new[] { "Action" }, "Void"),
     ("DialogManager", "ShowPopup", new[] { "PopupInfo" }, "Void")
 }) try { MethodSignature(gameMetadata, contract.Item1, contract.Item2, contract.Item3, contract.Item4, signatures); }
 catch (Exception) { failures.Add("Dungeon Run: client contract changed: " + contract.Item1 + "." + contract.Item2); }
 foreach (var (owner, field, type) in new[] {
     ("AdventureDungeonCrawlDisplay", "m_playMat", "AdventureDungeonCrawlPlayMat"),
     ("AdventureDungeonCrawlDisplay", "m_dungeonCrawlDeckTray", "AdventureDungeonCrawlDeckTray"),
-    ("AdventureDungeonCrawlDeckTray", "m_deck", "CollectionDeck")
+    ("AdventureDungeonCrawlDeckTray", "m_deck", "CollectionDeck"),
+    ("Reward", "ScreenEffectsHandle", "ScreenEffectsHandle"),
+    ("ScreenEffectParameters", "BlurVignetteDesaturatePerspective", "ScreenEffectParameters")
 }) try { if (Field(gameMetadata, owner, field).DecodeSignature(signatures, (object)null) != type) failures.Add("Dungeon Run: field type changed: " + owner + "." + field); }
 catch (Exception) { failures.Add("Dungeon Run: field missing: " + owner + "." + field); }
 // The client's retired flag is the subkey the run projection reads (RunSaveData.IsRunRetired).
@@ -1586,6 +1603,13 @@ try
     var retire = Body(Method(pluginMetadata, "NativeRunModes", "RetireAnswered"));
     if (!retire.Contains("GameSaveDataManager.SaveSubkey") || retire.Contains("NativeModesMenu.Open"))
         failures.Add("Dungeon Run: Retire must save before it leaves the screen (a refused save leaves Retire to be chosen again)");
+    foreach (var (method, commit) in new[] { ("Write", "RetireRun"), ("TrySettleFight", "ResolveRunFight") })
+    {
+        var payout = Body(Method(pluginMetadata, "NativeRunModes", method));
+        int saved = At(payout, "LocalProfile." + commit);
+        if (saved < 0 || At(payout, "NativeCrafting.RefreshProfileDust") <= saved)
+            failures.Add("Dungeon Run: refresh crafting dust after a successful " + commit + " payout");
+    }
     // A run fight marker the save refused to roll back refuses every match start: each start and each scene change rolls it back first.
     if (!Body(MethodSignature(pluginMetadata, "LocalLadder", "StartSelected", new[] { "String", "LocalDeck", "Boolean", "Boolean", "Boolean", "Boolean", "Boolean" }, "Void", signatures))
             .Contains("NativeRunModes.FlushFailedStart")

@@ -2612,4 +2612,7 @@ internal static partial class NativeUIProbe
         });
 #endif
     }
+
+    internal static bool SceneSettled => ready && !sceneWaiting && SceneMgr.IsInitialized()
+        && SceneMgr.Get().IsSceneLoaded() && !SceneMgr.Get().IsTransitionNowOrPending() && SplashScreen.Get() == null;
 }

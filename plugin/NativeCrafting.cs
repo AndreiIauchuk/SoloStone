@@ -606,7 +606,12 @@ internal static class NativeCrafting
 
     private static void SettlementDust(LocalProfile __instance)
     {
-        if (Enabled && ReferenceEquals(__instance, NativeUIProbe.RewardProfile)) RefreshDust(CraftingLedgerRegistry.Current);
+        RefreshProfileDust(__instance);
+    }
+
+    internal static void RefreshProfileDust(LocalProfile profile)
+    {
+        if (Enabled && ReferenceEquals(profile, NativeUIProbe.RewardProfile)) RefreshDust(CraftingLedgerRegistry.Current);
     }
 
     private static bool RefreshDust(ICraftingLedger ledger)

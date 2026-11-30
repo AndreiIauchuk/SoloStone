@@ -113,6 +113,10 @@ internal static partial class NativeCrafting
         SettlementDust(settledProfile);
         Assert(PublishedDust == 1040 && Attempts.GetValueOrDefault("display") == 2,
             "settlement republishes full committed dust and refreshes displays");
+        settledLedger.DustBalance += 10;
+        RefreshProfileDust(settledProfile);
+        Assert(PublishedDust == 1050 && Attempts.GetValueOrDefault("display") == 4,
+            "a run payout refreshes the crafting balance in the same session");
         ResetHooks();
         foreach (var disabled in new[] { (false, (ICraftingLedger)null), (true, (ICraftingLedger)null), (false, new FakeCraftingLedger()) })
         {

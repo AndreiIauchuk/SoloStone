@@ -150,6 +150,18 @@ internal static class PluginSourcePins
             || !runs.Contains("AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), \"HandleRetireSuccessOrFail\")", StringComparison.Ordinal)
             || !runs.Contains("\"OnRetirePopupResponse\"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireAnswered))", StringComparison.Ordinal))
             failures.Add("Dungeon Run: Retire must save before the screen is left, with the client's own failure handling for a refused save");
+        string present = Body(runs, "private static void PresentWaitingRunRewards(");
+        string write = Body(runs, "internal static void Write(");
+        if (!present.Contains("!NativeUIProbe.SceneSettled", StringComparison.Ordinal)
+            || !present.Contains("waiting.AfterRetire && mode == SceneMgr.Mode.GAME_MODE", StringComparison.Ordinal)
+            || !write.Contains("QueueRunRewards(definition, afterRetire: true)", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: a saved Retire must allow rewards on the settled Modes screen");
+        string presentation = Body(runs, "private sealed class RunRewardPresentation");
+        if (!presentation.Contains("reward is null && Time.realtimeSinceStartup - loadStarted > LoadTimeoutSeconds", StringComparison.Ordinal)
+            || !presentation.Contains("items[next++].LoadRewardObject(Loaded)", StringComparison.Ordinal)
+            || !presentation.Contains("reward = loaded;", StringComparison.Ordinal)
+            || !presentation.Contains("if (next < items.Count) LoadNext();", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: the watchdog must time each load and pause while the native item is open");
         // A run fight marker whose rollback the save refused refuses every match start until a relaunch: each start and each
         // scene change rolls it back first, and a refused run write is a failed save, not a blocked UI.
         if (!Body(ladder, "bool casual = false, bool arena = false)").Contains("NativeRunModes.FlushFailedStart();", StringComparison.Ordinal)
