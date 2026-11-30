@@ -254,6 +254,10 @@ F	Assembly-CSharp	BnetBar	m_menuButton	BnetBarMenuButton
 F	Assembly-CSharp	BnetBar	m_socialToastBone	UnityEngine.GameObject
 F	Assembly-CSharp	BnetBar	m_tutorialSkipButton	*
 F	Assembly-CSharp	BnetBar	m_tutorialSkipPopup	*
+F	Assembly-CSharp	Board	m_BottomLeftBoardAssets	System.Collections.Generic.List`1<UnityEngine.GameObject>
+F	Assembly-CSharp	Board	m_BottomRightBoardAssets	System.Collections.Generic.List`1<UnityEngine.GameObject>
+F	Assembly-CSharp	Board	m_TopLeftBoardAssets	System.Collections.Generic.List`1<UnityEngine.GameObject>
+F	Assembly-CSharp	Board	m_TopRightBoardAssets	System.Collections.Generic.List`1<UnityEngine.GameObject>
 F	Assembly-CSharp	Box	m_ArenaButton	BoxMenuButton
 F	Assembly-CSharp	Box	m_BattleGroundsButton	*
 F	Assembly-CSharp	Box	m_BattleGroundsButton	BoxScrollButton
@@ -881,6 +885,8 @@ M	Assembly-CSharp	BnetBarMenuButton	UpdateHighlight	()
 M	Assembly-CSharp	BnetBarMenuButton	UpdateHighlight	*
 M	Assembly-CSharp	BnetPresenceMgr	SetGameFieldBlob	*
 M	Assembly-CSharp	BnetPresenceMgr	SetGameFieldBlob	System.Boolean(System.UInt32,IProtoBuf)
+M	Assembly-CSharp	Board	FindCollider	UnityEngine.Collider(System.String)
+M	Assembly-CSharp	Board	SetCornerEnabled	(CornerReplacementPosition,System.Boolean)
 M	Assembly-CSharp	BoardDbfRecord	get_NoteDesc	System.String()
 M	Assembly-CSharp	BoardDbfRecord	get_Prefab	System.String()
 M	Assembly-CSharp	BoosterDbfRecord	get_ArenaPrefab	System.String()
@@ -3295,6 +3301,7 @@ T	Assembly-CSharp	BasePhoneDeckTray
 T	Assembly-CSharp	BnetBar		
 T	Assembly-CSharp	BnetBarMenuButton		
 T	Assembly-CSharp	BnetPresenceMgr		
+T	Assembly-CSharp	Board		
 T	Assembly-CSharp	BoardDbfRecord		
 T	Assembly-CSharp	BookPageManager		
 T	Assembly-CSharp	BookPageManager+DelOnPageTransitionComplete		
@@ -3363,6 +3370,7 @@ T	Assembly-CSharp	CollectionManagerDisplay
 T	Assembly-CSharp	CollectionPageManager		
 T	Assembly-CSharp	CollectionUtils		
 T	Assembly-CSharp	CollectionUtils+ViewMode		
+T	Assembly-CSharp	CornerReplacementPosition		
 T	Assembly-CSharp	CosmeticCoinDbfRecord		
 T	Assembly-CSharp	CosmeticCoinManager		
 T	Assembly-CSharp	CraftingButton		
@@ -3861,6 +3869,7 @@ T	UnityEngine.CoreModule	UnityEngine.Renderer
 T	UnityEngine.CoreModule	UnityEngine.Resources		
 T	UnityEngine.CoreModule	UnityEngine.Screen		
 T	UnityEngine.CoreModule	UnityEngine.Shader		
+T	UnityEngine.CoreModule	UnityEngine.SkinnedMeshRenderer		
 T	UnityEngine.CoreModule	UnityEngine.Sprite		
 T	UnityEngine.CoreModule	UnityEngine.SpriteRenderer		
 T	UnityEngine.CoreModule	UnityEngine.SystemInfo		

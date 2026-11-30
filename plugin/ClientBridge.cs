@@ -152,6 +152,7 @@ internal static class ClientBridge
         Patch(harmony, typeof(EndGameScreen), "Show", nameof(ShowLocalResult), Type.EmptyTypes);
         Patch(harmony, typeof(ThinkEmoteManager), "Update", nameof(AllowIdleThinkEmotes), Type.EmptyTypes);
         Patch(harmony, typeof(Gameplay), "OnBoardLoaded", nameof(RetryBoardLoad));
+        NativeBoardCorners.Install(harmony, log);
         StartupTiming.Mark("bridge-transport-patches");
         NativeMatch.NativeCoinCard = id =>
         {

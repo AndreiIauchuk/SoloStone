@@ -295,6 +295,9 @@ internal sealed class ControlRequest
                 break;
             case "board-trace-start": extras = "frames"; Integer("frames", 1, TestControlProtocol.BoardTraceMaxFrames); break;
             case "board-trace-read": extras = ""; break;
+#if !SOLOSTONE_RELEASE
+            case "board-props": extras = ""; break;
+#endif
             case "entity-drag":
                 extras = "matchId optionsId entityId target position click"; Text("matchId"); Integer("optionsId", 0); Integer("entityId", 1);
                 // click: press and release on the source itself (an untargeted board location); exclusive with a destination.

@@ -501,6 +501,7 @@ internal sealed partial class NativeTestControl
                         request.Has("after") ? request.Integer("after") : 0, request.Has("limit") ? request.Integer("limit") : 100))); return;
                     case "board-trace-start": connection.Reply(Reply(request, "settled", StartBoardTrace(request.Integer("frames")))); return;
                     case "board-trace-read": connection.Reply(Reply(request, "settled", ReadBoardTrace())); return;
+                    case "board-props": AssertMainThread(); connection.Reply(Reply(request, "settled", NativeBoardCorners.ReadProps(Board.Get()))); return;
                     case "screenshot": HandleCapture(envelope); return;
                     case "locate": connection.Reply(Reply(request, "settled", Locate(request))); return;
                     case "card-raw-text": AssertMainThread(); connection.Reply(Reply(request, "settled", ClientBridge.RawCardTextProbe(request.Text("cardId")))); return;
@@ -509,6 +510,7 @@ internal sealed partial class NativeTestControl
                     case "entity": connection.Reply(Reply(request, "settled", ClientBridge.TestControlEntities(request.Text("matchId"), request.EntityIds("entityIds")))); return;
                     case "ui": case "wait-ui": QueueUi(envelope); return;
                     case "state":
+                        if (view.Gameplay) view.State["boardCorners"] = NativeBoardCorners.ReadSummary(Board.Get());
                         view.State["grindTier"] = LocalLadder.Profile?.GrindTier.Id;
                         view.State["npcDifficulty"] = DifficultyState(SampleUi());
                         view.State["playMode"] = LocalLadder.Profile == null ? null : LocalLadder.Profile.PrefersCasual ? "casual" : "ranked";
