@@ -2238,7 +2238,9 @@ internal sealed partial class NativeTestControl
             if (minion.HasWindfury) keywords.Add("windfury");
             if (minion.Poisonous) keywords.Add("poisonous");
             if (minion.HasLifeSteal) keywords.Add("lifesteal");
+#if ENGINE_SOURCE || STANDARD_PROOF
             if (minion.IsDormant) keywords.Add("dormant");
+#endif
             if (human && minion.CanAttack) keywords.Add("ready");
             if (keywords.Count != 0) node.Add("keywords", TestControlProtocol.List(keywords));
         }

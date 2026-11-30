@@ -56,9 +56,9 @@ internal static class DungeonRunAchievements
     internal const string AfterTie = "dungeon-run-after-tie";
     internal const string ThreeClears = "dungeon-run-three-clears";
 
-    internal static readonly string[] Classes = {
-        "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"
-    };
+    internal static readonly string[] Classes = new[] {
+        "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR"
+    }.Select(classId => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(classId.ToLowerInvariant())).ToArray();
     internal static readonly (string Id, string Name)[] Bosses = {
         ("azari-the-devourer", "Azari, the Devourer"),
         ("king-togwaggle", "King Togwaggle"),
