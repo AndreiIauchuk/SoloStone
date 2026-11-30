@@ -63,8 +63,37 @@ internal static partial class Program
             if (scenario.Card == "CS2_024") Check(victim.IsFrozen, "Frostbolt side effect preserved");
             capture.SerializeAll();
         }
+        VolcanoDamageHistory();
         BrawlVfxHistory();
-        Console.WriteLine("PASS spell VFX wire contracts: Eventuality, Chrono Daggers, Fireball, Frostbolt, Backstab, Arcane Missiles, Brawl; both players");
+        Console.WriteLine("PASS spell VFX wire contracts: Eventuality, Chrono Daggers, Fireball, Frostbolt, Backstab, Arcane Missiles, Volcano, Brawl; both players");
+    }
+
+    private static void VolcanoDamageHistory()
+    {
+        foreach (bool bot in new[] { false, true })
+        {
+            var (match, capture) = AnimationMatch(botTurn: bot);
+            var owner = match.Game.CurrentPlayer;
+            var victim = LeaveBoardSummon(match, owner.Opponent, "CFM_671");
+            victim.BaseHealth = 30;
+            var source = EngineEntity.FromCard(owner, Cards.FromId("UNG_025"), zone: owner.HandZone);
+            FlushFieldHistory(match);
+            int cursor = capture.Packets.Count;
+            InvokeProcess(match, owner.Options().First(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == source.Id));
+            FlushFieldHistory(match);
+
+            var damage = History(capture, cursor).Where(e => e.HasMetaData && (int)e.MetaData.Type == 1)
+                .Select(e => e.MetaData).ToArray();
+            Check(damage.Length == 15 && damage.All(hit => hit.Data == 1 && hit.Info.SequenceEqual(new[] { victim.Id })),
+                $"Volcano (bot={bot}) sends fifteen one-damage hits on the minion; targets: "
+                + string.Join(",", damage.SelectMany(hit => hit.Info)));
+            Check(victim.Damage == 15 && owner.Hero.Damage == 0 && owner.Opponent.Hero.Damage == 0,
+                $"Volcano (bot={bot}) damages only the minion");
+            var faults = NativeAdmission.ValidatePackets(capture.HistorySnapshots()
+                .Select(p => (System.Collections.Generic.IReadOnlyList<PegasusGame.PowerHistoryData>)p.List));
+            Check(faults.Count == 0, "Volcano passes native admission R1-R7: " + string.Join("; ", faults));
+            capture.SerializeAll();
+        }
     }
 
     private static void BrawlVfxHistory()

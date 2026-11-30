@@ -21,6 +21,28 @@ internal static class DungeonRunRounds6To7Proof
         return game;
     }
 
+    private static void LavaChamberVolcano()
+    {
+        foreach (bool fullBurst in new[] { false, true })
+        {
+            Game game = BossTurn("LOOTA_BOSS_47h");
+            var boss = game.Player2;
+            var cryomancer = Summon(game.Player1, "CFM_671");
+            var friendly = fullBurst ? Summon(boss, "CS2_182") : null;
+            if (friendly != null) friendly.BaseHealth = 10;
+
+            var volcano = Play(game, boss, "UNG_025");
+
+            Check(game.Player1.Hero.Damage == 0 && boss.Hero.Damage == 0,
+                $"Volcano spares both heroes (player: {game.Player1.Hero.Damage}, boss: {boss.Hero.Damage})");
+            Check(cryomancer.IsDead && cryomancer.Damage == 5, "Volcano stops hitting a minion when it dies");
+            Check(!fullBurst || friendly.Damage == 10, "Volcano distributes the rest of its 15 hits to the boss's minion");
+            Check(boss.OverloadOwed == 2, "Volcano still incurs Overload (2)");
+            SplitMissileHistory.Flat(game, 0, volcano, fullBurst ? 15 : 5);
+        }
+        Console.WriteLine("PASS Lava-Filled Chamber Volcano: only minions receive damage and history hits");
+    }
+
     private static void Use(Game game)
     {
         var task = Power(game.Player2);
@@ -295,6 +317,8 @@ internal static class DungeonRunRounds6To7Proof
             lava.Player2.UsedMana = 0;
             Check(Power(lava.Player2) == null, "The Floor is Lava is never used");
         }
+
+        LavaChamberVolcano();
 
         // The Mothergloop, Gloop: minions in the boss's hand get +1/+1.
         Game gloop = BossTurn("LOOTA_BOSS_24h");
