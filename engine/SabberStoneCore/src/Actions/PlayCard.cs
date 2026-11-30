@@ -684,6 +684,9 @@ namespace SabberStoneCore.Actions
 				if (game.History)
 					weapon[GameTag.ZONE] = (int) Zone.PLAY;
 
+				// Native weapon plays predict position 0, as spell and hero plays do; retaining the hand slot leaves prediction history unmatched.
+				weapon.ZonePosition = -1;
+
 				// - OnPlay Phase --> OnPlay Trigger (Illidan)
 				//   (death processing, aura updates)
 				using (game.Resolution.Enter(ResolutionKind.OnPlay))

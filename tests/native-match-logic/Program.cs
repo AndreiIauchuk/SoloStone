@@ -42,6 +42,7 @@ internal static partial class Program
             ["--controller-admission-only"] = ControllerAdmissionControls,
             ["--hero-replacement-only"] = HeroReplaceHistoryProof.Run,
             ["--wild-fx-history-only"] = WildFxHistoryProof.Run,
+            ["--weapon-equip-history-only"] = WeaponEquipHistoryProof.Run,
         };
         var unknown = args.Where(arg => !slices.ContainsKey(arg)).ToArray();
         if (unknown.Length != 0) throw new ArgumentException("Unknown argument: " + string.Join(" ", unknown));
