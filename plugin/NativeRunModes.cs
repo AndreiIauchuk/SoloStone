@@ -69,6 +69,10 @@ internal static class NativeRunModes
             postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireSupported)));
         harmony.Patch(AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), "OnRetirePopupResponse"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireAnswered)));
         harmony.Patch(AccessTools.Method(typeof(RewardPopups), "ShowRewardsForAdventureUnlocks"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(AdventureUnlocks)));
+        harmony.Patch(AccessTools.Method(typeof(RewardUtils), nameof(RewardUtils.ShowReward), new[] {
+            typeof(UserAttentionBlocker), typeof(Reward), typeof(bool), typeof(Vector3), typeof(Vector3),
+            typeof(AnimationUtil.DelOnShownWithPunch), typeof(object)
+        }), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(ScaleRunReward)));
         harmony.Patch(AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), "OnRewardOptionSelected"), postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(RewardChosen)));
     }
 
@@ -655,6 +659,16 @@ internal static class NativeRunModes
     private static (RunDefinition Definition, bool AfterRetire)? rewardsWaiting;
     private static RunRewardPresentation presentingRewards;
 
+    // Adventure and Modes use large scene defaults. Scale both native animation targets for our item
+    // so the run reward keeps the same punch, positioning and click flow at a smaller size on any layout.
+    private static void ScaleRunReward(Reward __1, ref Vector3 __3, ref Vector3 __4)
+    {
+        if (presentingRewards?.OwnsDungeonReward(__1) != true) return;
+        float runRewardScale = LocalRewardPresentation.RunRewardScale(__4.x, __4.y, __4.z);
+        __3 *= runRewardScale;
+        __4 *= runRewardScale;
+    }
+
     private static void QueueRunRewards(RunDefinition definition, bool afterRetire = false)
     {
         if (definition != null) rewardsWaiting = (definition, afterRetire);
@@ -726,6 +740,9 @@ internal static class NativeRunModes
         }
 
         private bool InScene => NativeUIProbe.SceneSettled && SceneMgr.Get().GetScene() == scene;
+
+        internal bool OwnsDungeonReward(Reward candidate) =>
+            request.Definition.Id == "loot" && candidate != null && ReferenceEquals(reward, candidate);
 
         internal void Update()
         {

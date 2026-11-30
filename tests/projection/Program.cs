@@ -1177,6 +1177,17 @@ Check(!NativeMenuFlow.CollectionExitAllowed(false, true, false), "local home-ori
 Check(!NativeMenuFlow.CollectionExitAllowed(false, false, true), "inactive picker-origin collection exit keeps native offline fallback");
 Check(NativeMenuFlow.FatalPackDisconnectReturnsHome(false), "fatal pack disconnect returns idle pack scene home");
 Check(!NativeMenuFlow.FatalPackDisconnectReturnsHome(true), "fatal pack disconnect keeps active reveal");
+foreach (var (scene, nativeRest, nativePunch, rest, punch) in new[] {
+    ("Adventure desktop/Deck", 10f, 10.2f, 7f, 7.14f),
+    ("Modes after Retire", 15f, 15.1f, 7f, 7.046667f),
+    ("Adventure phone layout", 7f, 7.1f, 4.9f, 4.97f)
+})
+{
+    float factor = LocalRewardPresentation.RunRewardScale(nativeRest, nativeRest, nativeRest);
+    Check(Math.Abs(factor * nativeRest - rest) < 1e-5f && Math.Abs(factor * nativePunch - punch) < 1e-5f,
+        "Dungeon Run reward rest cap and native punch ratio for " + scene);
+}
+
 var rewardSummary = LocalRewardPresentation.Summary(new LocalMatchRecord {
     Id = "reward-match", Result = "Won", Gold = 90, BonusGold = 40, PackReward = true,
     RewardFacts = new LocalRewardFacts { DistinctCardsPlayed = 6, EnemyMinionsDefeated = 5, MinimumHealth = 5 }

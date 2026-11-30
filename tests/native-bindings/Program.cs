@@ -330,6 +330,7 @@ var hooks = new[] {
     ("AdventureDataDbfRecord", "get_DungeonCrawlIsRetireSupported", "NativeRunModes", "RetireSupported"),
     ("AdventureDungeonCrawlDisplay", "OnRetirePopupResponse", "NativeRunModes", "RetireAnswered"),
     ("RewardPopups", "ShowRewardsForAdventureUnlocks", "NativeRunModes", "AdventureUnlocks"),
+    ("RewardUtils", "ShowReward", "NativeRunModes", "ScaleRunReward"),
     ("AdventureDungeonCrawlDisplay", "OnRewardOptionSelected", "NativeRunModes", "RewardChosen")
 };
 var failures = new List<string>();
@@ -409,12 +410,17 @@ else
 }
 foreach (var (typeName, methodName, patchType, patchName) in hooks)
 {
-    var original = typeName == "CraftingManager" && methodName == "GetCardValue"
-        ? MethodSignature(gameMetadata, typeName, methodName,
-            new[] { "String", "TAG_PREMIUM", "CardValueDbfRecord&" }, "CardValue", signatures)
-        : typeName == "UnopenedPack" && methodName == "CanOpenPack"
-            ? MethodSignature(gameMetadata, typeName, methodName, new[] { "String&" }, "Boolean", signatures)
-            : Method(gameMetadata, typeName, methodName);
+    var original = (typeName, methodName) switch
+    {
+        ("CraftingManager", "GetCardValue") => MethodSignature(gameMetadata, typeName, methodName,
+            new[] { "String", "TAG_PREMIUM", "CardValueDbfRecord&" }, "CardValue", signatures),
+        ("UnopenedPack", "CanOpenPack") => MethodSignature(gameMetadata, typeName, methodName,
+            new[] { "String&" }, "Boolean", signatures),
+        ("RewardUtils", "ShowReward") => MethodSignature(gameMetadata, typeName, methodName,
+            new[] { "UserAttentionBlocker", "Reward", "Boolean", "Vector3", "Vector3", "DelOnShownWithPunch", "Object" },
+            "Boolean", signatures),
+        _ => Method(gameMetadata, typeName, methodName)
+    };
     var patch = Method(pluginMetadata, patchType, patchName);
     var arguments = Parameters(gameMetadata, original);
     if (typeName == "UnopenedPack"
@@ -1572,6 +1578,7 @@ foreach (var contract in new[] {
     ("RewardData", "LoadRewardObject", new[] { "DelOnRewardLoaded" }, "Void"),
     ("DelOnRewardLoaded", "Invoke", new[] { "Reward", "Object" }, "Void"),
     ("RewardPopups", "DisplayRewardObject", new[] { "Reward", "DelOnShownWithPunch" }, "Boolean"),
+    ("RewardPopups", "DisplayRewardObject", new[] { "Reward", "DelOnShownWithPunch", "Object" }, "Boolean"),
     ("DelOnShownWithPunch", "Invoke", new[] { "Object" }, "Void"),
     ("Reward", "RegisterClickListener", new[] { "OnClickedCallback" }, "Boolean"),
     ("Reward", "RemoveClickListener", new[] { "OnClickedCallback" }, "Boolean"),
@@ -1601,6 +1608,14 @@ try
     List<string> Body(MethodDefinition method) => IlCalls.Calls(plugin.GetMethodBody(method.RelativeVirtualAddress).GetILBytes(), pluginMetadata).ToList();
     int At(List<string> calls, string call) => calls.FindIndex(one => one == call);
     List<string> ClientCalls(MethodDefinition method) => IlCalls.Calls(game.GetMethodBody(method.RelativeVirtualAddress).GetILBytes(), gameMetadata);
+    var rewardDisplay = ClientCalls(MethodSignature(gameMetadata, "RewardPopups", "DisplayRewardObject",
+        new[] { "Reward", "DelOnShownWithPunch", "Object" }, "Boolean", signatures));
+    int positionReward = At(rewardDisplay, "RewardPopups.PositionReward");
+    int punchScale = At(rewardDisplay, "RewardPopups.GetRewardPunchScale");
+    int restScale = At(rewardDisplay, "RewardPopups.GetRewardScale");
+    if (positionReward < 0 || punchScale <= positionReward || restScale <= punchScale
+        || At(rewardDisplay, "RewardUtils.ShowReward") <= restScale)
+        failures.Add("Dungeon Run: native reward display must position the item and pass both animation targets to ShowReward.");
     var showWhenReady = MethodSignature(gameMetadata, gameMetadata.TypeDefinitions.Select(gameMetadata.GetTypeDefinition)
         .Select(type => gameMetadata.GetString(type.Name)).Single(name => name.StartsWith("<ShowTwoScoopWhenReady>d__", StringComparison.Ordinal)),
         "MoveNext", Array.Empty<string>(), "Boolean", signatures);

@@ -169,6 +169,19 @@ internal static class PluginSourcePins
             || !presentation.Contains("reward = loaded;", StringComparison.Ordinal)
             || !presentation.Contains("if (next < items.Count) LoadNext();", StringComparison.Ordinal))
             failures.Add("Dungeon Run: the watchdog must time each load and pause while the native item is open");
+        string rewardScale = Body(runs, "private static void ScaleRunReward(");
+        if (!rewardScale.Contains("if (presentingRewards?.OwnsDungeonReward(__1) != true) return;", StringComparison.Ordinal)
+            || !presentation.Contains("request.Definition.Id == \"loot\" && candidate != null && ReferenceEquals(reward, candidate)", StringComparison.Ordinal)
+            || !rewardScale.Contains("LocalRewardPresentation.RunRewardScale(__4.x, __4.y, __4.z)", StringComparison.Ordinal)
+            || !rewardScale.Contains("__3 *= runRewardScale;", StringComparison.Ordinal)
+            || !rewardScale.Contains("__4 *= runRewardScale;", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: scale both native animation targets only for the run's own reward.");
+        if (!presentation.Contains("DisplayRewardObject(reward, OnShown)", StringComparison.Ordinal)
+            || !presentation.Contains("reward.RegisterClickListener(Dismiss);", StringComparison.Ordinal)
+            || !presentation.Contains("reward.EnableClickCatcher(true);", StringComparison.Ordinal)
+            || !presentation.Contains("clicked.RegisterHideListener(OnHidden, null);", StringComparison.Ordinal)
+            || !presentation.Contains("RunPresented(request.Definition, receiptIds, backs);", StringComparison.Ordinal))
+            failures.Add("Dungeon Run: preserve native click handling and acknowledge the batch after dismissal.");
         // A run fight marker whose rollback the save refused refuses every match start until a relaunch: each start and each
         // scene change rolls it back first, and a refused run write is a failed save, not a blocked UI.
         if (!Body(ladder, "bool casual = false, bool arena = false)").Contains("NativeRunModes.FlushFailedStart();", StringComparison.Ordinal)
