@@ -442,7 +442,7 @@ internal static class Program
         Check(table.MaxBosses == 8, "rewards: a row per boss 0..8");
         table.Pay(0, out int zeroGold, out int zeroDust, out int zeroPacks);
         Check(zeroGold == 0 && zeroDust == 0 && zeroPacks == 0, "rewards: a run that defeated no boss pays nothing");
-        // The shipped curve (issue #27): gold/dust strictly rise per boss, packs never fall, a full clear pays 350/160/3.
+        // The shipped curve: gold/dust strictly rise per boss and packs never fall.
         int gold = 0, dust = 0, packs = 0;
         (int Hero, int Pet) previousXp = (0, 0);
         int[] heroWins = { 30, 45, 60, 80, 100, 125, 150, 200 };
@@ -461,7 +461,10 @@ internal static class Program
                 && table.FightXp(bosses, RunFightResult.Interrupted) == (0, 0), "fight XP: outcome multipliers at round " + bosses);
             previousXp = win;
         }
-        Check(gold == 350 && dust == 160 && packs == 3, "rewards: a full clear pays 350 gold, 160 dust, 3 packs");
+        Check(gold == 280 && dust == 128 && packs == 3, "rewards: a full clear pays 280 gold, 128 dust, 3 packs");
+        table.Pay(7, out int sevenGold, out int sevenDust, out int sevenPacks);
+        Check(GrindTiers.Relaxed6x.Gold(sevenGold) == 1248 && GrindTiers.Relaxed6x.Dust(sevenDust) == 576 && sevenPacks == 2,
+            "rewards: seven bosses pay 1248 gold, 576 dust, 2 packs on Dad-gamer");
         Throws<InvalidOperationException>(() => RunRewardTable.Rewards(2), "rewards: an unknown table version");
         Throws<InvalidOperationException>(() => table.Pay(9, out _, out _, out _), "rewards: no row past the last boss");
         Throws<InvalidOperationException>(() => table.FightXp(0, RunFightResult.Won), "fight XP: no round zero");
@@ -474,9 +477,9 @@ internal static class Program
         }
         Rejects("\"version\": 1", "\"version\": 2", "an unknown version");
         Rejects("{\"bosses\": 0, \"gold\": 0, \"dust\": 0, \"packs\": 0}", "{\"bosses\": 0, \"gold\": 5, \"dust\": 0, \"packs\": 0}", "a paying zero row");
-        Rejects("{\"bosses\": 2, \"gold\": 45", "{\"bosses\": 3, \"gold\": 45", "rows out of order");
-        Rejects("{\"bosses\": 1, \"gold\": 20", "{\"bosses\": 1, \"gold\": -20", "a negative amount");
-        Rejects("{\"bosses\": 1, \"gold\": 20, \"dust\": 10, \"packs\": 0}", "{\"bosses\": 1, \"gold\": 20, \"dust\": 10}", "a missing field");
+        Rejects("{\"bosses\": 2, \"gold\": 36", "{\"bosses\": 3, \"gold\": 36", "rows out of order");
+        Rejects("{\"bosses\": 1, \"gold\": 16", "{\"bosses\": 1, \"gold\": -16", "a negative amount");
+        Rejects("{\"bosses\": 1, \"gold\": 16, \"dust\": 8, \"packs\": 0}", "{\"bosses\": 1, \"gold\": 16, \"dust\": 8}", "a missing field");
         Rejects("\"rewards\": [", "\"rewards\": [1, ", "a row that is not an object");
         Rejects("\"round\": 2", "\"round\": 1", "duplicate XP round");
         Rejects("\"round\": 2", "\"round\": 3", "skipped XP round");
@@ -491,7 +494,7 @@ internal static class Program
         table.CheckPayoutBounds(GrindTiers.All, RunRewardTable.MaximumRowAmount);
         foreach (RunDefinition definition in shipped) table.CheckCoverage(definition.Rounds.Count);
         Throws<InvalidDataException>(() => table.CheckCoverage(table.MaxBosses + 1), "rewards: a shipped round past the table's rows");
-        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace("\"gold\": 350", "\"gold\": 10000000"))
+        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace($"\"gold\": {gold}", "\"gold\": 10000000"))
             .CheckPayoutBounds(GrindTiers.All, RunRewardTable.MaximumRowAmount), "rewards: a row no receipt could hold at the fastest pace");
     }
 
