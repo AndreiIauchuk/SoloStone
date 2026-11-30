@@ -302,6 +302,9 @@ public sealed class LocalProfileData
     public string PlayMode;
     public LocalAchievementState Achievements = new LocalAchievementState();
     public string PendingNonMatchAchievementNoticeId;
+    // Separate optional ledger keeps V18 saves readable by builds whose achievement catalog predates these feats.
+    public List<LocalDungeonRunFeatUnlock> DungeonRunFeatUnlocks = new List<LocalDungeonRunFeatUnlock>();
+    public bool ShouldSerializeDungeonRunFeatUnlocks() => DungeonRunFeatUnlocks?.Count > 0;
     public List<string> PendingAchievementToastMatchIds = new List<string>();
     [XmlIgnore] public bool PendingAchievementToastMatchIdsSpecified;
     public LocalCardTokens CardTokens = new LocalCardTokens();
@@ -383,8 +386,8 @@ public sealed class LocalProfileData
 
 // One run mode on this save (plugin/Runs; operations in LocalProfileRuns.cs): its run, in progress or the last one played,
 // whether a boss fight is under way, the per-class tallies, the end-of-run reward receipts (#27) and the client's own
-// flags for the mode. Run fights never become Matches rows and never move ladder, quests or achievements; a run's
-// reward is paid once, at its end, through its receipt.
+// flags for the mode. Run fights stay outside match history, ladder and quests. A full Dungeon Run clear can grant feats.
+// A run's end reward is paid once through its receipt.
 public sealed class LocalRunSlot
 {
     public string Definition;
@@ -434,6 +437,8 @@ public sealed class LocalRunClassWins
     public string Class;
     public int Bosses;
     public int Runs;
+    public int DebugRuns;
+    public bool ShouldSerializeDebugRuns() => DebugRuns != 0;
 }
 
 // A save-data value the client writes for the mode (voice lines and tutorials it has shown), kept as the client sent it.
@@ -462,6 +467,8 @@ public sealed class LocalRunRecord
     public List<string> PendingRewards = new List<string>();
     public LocalRunOffer Offer;
     public bool RunEndSeen;
+    public bool DebugRun;
+    public bool ShouldSerializeDebugRun() => DebugRun;
 }
 
 public sealed class LocalRunOffer
@@ -718,7 +725,7 @@ public sealed partial class LocalProfile : IDisposable
     public string Rank => RankName(Stars);
     public LocalAchievementState Achievements => Copy(data.Achievements);
     internal LocalProfileData FeatsSnapshot() => Snapshot();
-    public string PendingNonMatchAchievementNoticeId => data.PendingNonMatchAchievementNoticeId;
+    public string PendingNonMatchAchievementNoticeId => data.PendingNonMatchAchievementNoticeId ?? data.DungeonRunFeatUnlocks.FirstOrDefault(row => !row.Shown)?.Id;
 
 #if STANDARD_PROOF
     internal static LocalProfile OpenSnapshot(string path)
@@ -812,6 +819,7 @@ public sealed partial class LocalProfile : IDisposable
                     if (TryCalibrateLadder(next)) Commit(next);
                 }
                 ApplyMilestoneCatchUp();
+                BackfillDungeonRunFeats();
             }
         }
         catch { lease.Dispose(); throw; }
@@ -2057,6 +2065,8 @@ public sealed partial class LocalProfile : IDisposable
             Version = data.LadderCalibration.Version, MatchCount = data.LadderCalibration.MatchCount
         },
         Achievements = Copy(data.Achievements), PendingNonMatchAchievementNoticeId = data.PendingNonMatchAchievementNoticeId,
+        DungeonRunFeatUnlocks = data.DungeonRunFeatUnlocks.Select(row => new LocalDungeonRunFeatUnlock {
+            Id = row.Id, UnlockedUtc = row.UnlockedUtc, Shown = row.Shown }).ToList(),
         PendingAchievementToastMatchIds = AchievementToastIds(data).ToList(), PendingAchievementToastMatchIdsSpecified = true,
         CardTokens = Copy(data.CardTokens), DeckKits = data.DeckKits.Select(Copy).ToList(), Trophies = data.Trophies.Select(Copy).ToList(),
         LegendDeck = Copy(data.LegendDeck), MilestoneCatchUp = Copy(data.MilestoneCatchUp), Welcome = Copy(data.Welcome),
@@ -2271,7 +2281,8 @@ public sealed partial class LocalProfile : IDisposable
         foreach (var slot in profile.Runs)
         {
             Require(ValidName(slot.Definition, 64), "run mode id");
-            Require(slot.Wins != null && slot.Wins.All(w => w != null && ValidName(w.Class, 32) && w.Bosses >= 0 && w.Runs >= 0 && w.Runs <= w.Bosses)
+            Require(slot.Wins != null && slot.Wins.All(w => w != null && ValidName(w.Class, 32) && w.Bosses >= 0 && w.Runs >= 0 && w.Runs <= w.Bosses
+                    && w.DebugRuns >= 0 && w.DebugRuns <= w.Runs)
                 && slot.Wins.Select(w => w.Class).Distinct(StringComparer.Ordinal).Count() == slot.Wins.Count, slot.Definition + " wins");
             Require(slot.ClientFlags != null && slot.ClientFlags.All(f => f != null && f.Subkey > 0 && f.Values != null && f.Values.Count <= 512)
                 && slot.ClientFlags.Select(f => f.Subkey).Distinct().Count() == slot.ClientFlags.Count, slot.Definition + " client flags");
@@ -2825,7 +2836,7 @@ public sealed partial class LocalProfile : IDisposable
     };
     private static LocalRunSlot Copy(LocalRunSlot slot) => slot == null ? null : new LocalRunSlot {
         Definition = slot.Definition, Run = Copy(slot.Run), FightId = slot.FightId,
-        Wins = (slot.Wins ?? new List<LocalRunClassWins>()).Select(w => w == null ? null : new LocalRunClassWins { Class = w.Class, Bosses = w.Bosses, Runs = w.Runs }).ToList(),
+        Wins = (slot.Wins ?? new List<LocalRunClassWins>()).Select(w => w == null ? null : new LocalRunClassWins { Class = w.Class, Bosses = w.Bosses, Runs = w.Runs, DebugRuns = w.DebugRuns }).ToList(),
         ClientFlags = (slot.ClientFlags ?? new List<LocalRunFlag>()).Select(f => f == null ? null : new LocalRunFlag { Subkey = f.Subkey, Values = f.Values?.ToList() }).ToList(),
         RunRewards = (slot.RunRewards ?? new List<LocalRunRewardReceipt>()).Select(Copy).ToList(),
         CardBacks = slot.CardBacks?.ToList(), UnshownCardBacks = slot.UnshownCardBacks?.ToList()
@@ -2841,7 +2852,7 @@ public sealed partial class LocalProfile : IDisposable
         BossesDefeated = run.BossesDefeated, NextBoss = run.NextBoss, LostTo = run.LostTo, PendingRewards = run.PendingRewards?.ToList(),
         Offer = run.Offer == null ? null : new LocalRunOffer { Kind = run.Offer.Kind,
             Options = run.Offer.Options?.Select(o => o == null ? null : new LocalRunOption { Title = o.Title, Cards = o.Cards?.ToList() }).ToList() },
-        RunEndSeen = run.RunEndSeen
+        RunEndSeen = run.RunEndSeen, DebugRun = run.DebugRun
     };
     private static LocalWelcome Copy(LocalWelcome welcome) => welcome == null ? null : new LocalWelcome {
         Version = welcome.Version, PackType = welcome.PackType, Packs = welcome.Packs, Gold = welcome.Gold, Dust = welcome.Dust,

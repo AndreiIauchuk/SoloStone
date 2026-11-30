@@ -452,6 +452,7 @@ public sealed class NativeMatch
     public Func<PegasusGame.UserUI, bool> NativeNpcUserUI { get; set; }
     public Func<bool> NativeNpcStartingTaunt { get; set; }
     public bool OpponentConceded { get; private set; }
+    internal bool NpcConcededForTest { get; private set; }
     public bool HumanConceded { get; private set; }
     private int npcTurn = -1, recorderOptionIndex = -1, publicEventIndex;
     private bool npcStopped, resultRecorded;
@@ -1426,8 +1427,17 @@ public sealed class NativeMatch
             throw new InvalidOperationException("Match is already complete.");
         StopNpc();
         npcConcessionPending = false;
+        bool wasConceded = OpponentConceded;
         if (npc) OpponentConceded = true;
-        Process(ConcedeTask.Any(loser));
+        try { Process(ConcedeTask.Any(loser)); }
+        finally
+        {
+            if (npc)
+            {
+                NpcConcededForTest = Game.State == State.COMPLETE;
+                OpponentConceded = wasConceded || NpcConcededForTest;
+            }
+        }
         SendHistory(Game.PowerHistory.Last);
     }
 

@@ -44,6 +44,7 @@ public sealed class RunState
     public List<RunRewardKind> PendingRewards = new List<RunRewardKind>();
     public RunOffer Offer;
     public bool RunEndSeen;
+    public bool DebugRun;
 
     public int Round => BossesDefeated + 1;
 
@@ -51,6 +52,6 @@ public sealed class RunState
         Definition = Definition, DefinitionVersion = DefinitionVersion, Class = Class, Hero = Hero, Seed = Seed, Step = Step,
         Status = Status, Deck = Deck.ToList(), Passives = Passives.ToList(), BossesFought = BossesFought.ToList(), Defeated = Defeated.ToList(),
         BossesDefeated = BossesDefeated, NextBoss = NextBoss, LostTo = LostTo, PendingRewards = PendingRewards.ToList(),
-        Offer = Offer?.Clone(), RunEndSeen = RunEndSeen,
+        Offer = Offer?.Clone(), RunEndSeen = RunEndSeen, DebugRun = DebugRun,
     };
 }

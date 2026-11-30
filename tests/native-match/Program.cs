@@ -150,7 +150,7 @@ internal static partial class Program
         {
             NativeMatch.ClockFreeBot = true;
             ConcedeFinishesThroughEngine(); NpcConcedeForTestWinsThroughEngine(); LoseForTestIsAPlainLoss();
-            Console.WriteLine("PASS 3 engine-ending tests: human concede, NPC concede, plain loss"); return;
+            Console.WriteLine("PASS engine-ending tests: human concede, NPC concede and fault handling, plain loss"); return;
         }
         if (args.Contains("--debug-scenario-only")) { NativeMatch.ClockFreeBot = true; DebugScenarioTests(); return; }
         if (args.Contains("--turn-timer-only")) { PlayerTurnTimerTests(); return; }
@@ -4004,11 +4004,12 @@ internal static partial class Program
         var capture = new Capture();
         var match = StartAtHumanTurn(capture);
         int packetCursor = capture.Packets.Count;
-        Check(match.Game.CurrentPlayer == match.Game.Player1, "fixture: human turn");
+        Check(match.Game.CurrentPlayer == match.Game.Player1 && !match.NpcConcededForTest, "fixture: ordinary human turn");
         match.ConcedeNpcForTest();
         Check(match.Game.State == State.COMPLETE && match.Game.Player1.PlayState == PlayState.WON
             && match.Game.Player2.PlayState == PlayState.LOST, "NPC concede did not make the human win");
-        Check(match.OpponentConceded && !match.HumanConceded, "NPC concede not recorded as its own concession");
+        Check(match.OpponentConceded && !match.HumanConceded && match.NpcConcededForTest,
+            "The synthetic NPC concession must keep both its normal concession result and the debug marker.");
         var data = capture.Packets.Skip(packetCursor).Where(p => p.Id == 19)
             .SelectMany(p => ((PowerHistory)p.Message).List).ToList();
         Check(data.Any(x => x.HasTagChange && x.TagChange.Entity == match.Game.Player1.Id &&
@@ -4018,6 +4019,42 @@ internal static partial class Program
         try { match.ConcedeNpcForTest(); } catch (InvalidOperationException) { threw = true; }
         Check(threw, "a finished match refuses another NPC concede");
         capture.SerializeAll();
+        NpcConcedeForTestFaults();
+    }
+
+    private static void NpcConcedeForTestFaults()
+    {
+        var before = StartAtHumanTurn(new Capture());
+        var after = StartAtHumanTurn(new Capture());
+        before.MatchId = "npc-test-concede-before";
+        after.MatchId = "npc-test-concede-after";
+        var harmony = new HarmonyLib.Harmony("solostone.tests.npc-test-concede");
+        var process = HarmonyLib.AccessTools.Method(typeof(NativeMatch), "Process");
+        harmony.Patch(process, prefix: new HarmonyLib.HarmonyMethod(typeof(Program), nameof(NpcConcedeBeforeFault)),
+            postfix: new HarmonyLib.HarmonyMethod(typeof(Program), nameof(NpcConcedeAfterFault)));
+        try
+        {
+            foreach (var match in new[] { before, after })
+            {
+                try { match.ConcedeNpcForTest(); throw new Exception("Expected injected test concession fault."); }
+                catch (IOException error) when (error.Message == match.MatchId) { }
+            }
+            Check(before.Game.State != State.COMPLETE && !before.OpponentConceded && !before.NpcConcededForTest,
+                "A failed nonterminal attempt must keep the match eligible.");
+            Check(after.Game.State == State.COMPLETE && after.OpponentConceded && after.NpcConcededForTest,
+                "A terminal synthetic win must keep the debug marker if cleanup fails.");
+        }
+        finally { harmony.Unpatch(process, HarmonyLib.HarmonyPatchType.All, harmony.Id); }
+    }
+
+    private static void NpcConcedeBeforeFault(NativeMatch __instance)
+    {
+        if (__instance.MatchId == "npc-test-concede-before") throw new IOException(__instance.MatchId);
+    }
+
+    private static void NpcConcedeAfterFault(NativeMatch __instance)
+    {
+        if (__instance.MatchId == "npc-test-concede-after") throw new IOException(__instance.MatchId);
     }
 
     // Test control's debug instant loss: a plain loss, recorded as no concession on either side.

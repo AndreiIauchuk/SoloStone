@@ -42,6 +42,7 @@ internal static class RunProfileChecks
         rewardTable.CheckPayoutBounds(GrindTiers.All, LocalProfile.MaximumRunRewardAmount);
         Check(RunRewardTable.MaximumRowAmount == LocalProfile.MaximumRunRewardAmount, "the table's raw row bound is the save's receipt amount cap");
         FightXpChecks(dir, engine);
+        DungeonRunFeatChecks.Run(dir);
         int Packs(LocalProfile profile) => profile.PackInventory.Sum(pack => pack.Count);
         // Drives a run of cls to a chosen end: bosses wins first (its offers drained), then a loss, a retire, or all eight.
         RunState EndRun(LocalProfile profile, string cls, string hero, long seed, int bosses, string end)

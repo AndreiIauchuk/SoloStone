@@ -530,7 +530,8 @@ internal static class NpcPresentationTests
         match.ActNpc(decision);
         Check(match.Game.State != State.COMPLETE, "conceded before next safe frame");
         match.TickNpc();
-        Check(match.Game.State == State.COMPLETE && match.OpponentConceded && !match.HumanConceded, "bot concession did not complete");
+        Check(match.Game.State == State.COMPLETE && match.OpponentConceded && !match.HumanConceded && !match.NpcConcededForTest,
+            "An ordinary bot concession must complete without the debug marker.");
         var data = packets.Skip(cursor).OfType<PowerHistory>().SelectMany(p => p.List).ToArray();
         Check(data.Any(p => p.HasTagChange && p.TagChange.Entity == match.Game.Player2.Id
             && p.TagChange.Tag == (int)GameTag.PLAYSTATE && p.TagChange.Value == (int)PlayState.CONCEDED), "native bot CONCEDED history missing");
