@@ -64,6 +64,7 @@ internal static class Program
         {
             RunDefinition definition = RunDefinition.Parse(File.ReadAllText(file));
             Check(Path.GetFileName(file) == definition.Id + "-v" + definition.Version + ".json", file + ": file name is <id>-v<version>.json");
+            if (definition.Id == "loot") Check(definition.Client.BossCardBack == 119, "loot: bosses use the Candle King card back (119)");
 
             var ids = definition.Classes.SelectMany(c => c.Deck)
                 .Concat(definition.Bosses.SelectMany(b => b.AllCards()))
@@ -353,6 +354,24 @@ internal static class Program
         Check(One(none, RunSaveData.IsRunActive) == 0 && One(none, RunSaveData.ChosenLoot) == 0 && none[RunSaveData.DeckCardList].Length == 0
             && One(none, 98) == 8 && One(none, 99) == 1 && none[84].Length == 0, "no run: inactive, empty deck, the class crowns");
         Check(RunSaveData.Owned().All(none.ContainsKey), "every owned subkey is sent, empty when unused (so stale values clear)");
+
+        // Pre-run Round 1 boss preview: matches Start(cls, hero, seed).NextBoss and fills NextBossFight + NextBossHealth.
+        for (long seed = 1; seed <= 12; seed++)
+            Check(engine.PreviewFirstBoss(seed) == engine.Start("MAGE", "HERO_08", seed).NextBoss,
+                "PreviewFirstBoss matches the Round 1 boss Start rolls for the same seed");
+        string previewId = engine.PreviewFirstBoss(42);
+        RunBoss previewBoss = definition.Boss(previewId);
+        var preview = RunSaveData.Project(definition, null, null, 0, Dbf, ClassId, Health, previewId);
+        Check(One(preview, RunSaveData.IsRunActive) == 0 && One(preview, RunSaveData.IsRunRetired) == 0
+            && One(preview, RunSaveData.NextBossFight) == Dbf(previewBoss.Hero) && One(preview, RunSaveData.NextBossHealth) == Health(previewBoss.Hero),
+            "no run with preview: inactive, shows the upcoming Round 1 boss and its Health");
+
+        RunState retired = engine.Start("WARRIOR", "HERO_01", 44);
+        engine.Retire(retired);
+        var afterRetire = RunSaveData.Project(definition, retired, null, 0, Dbf, ClassId, Health, previewId);
+        Check(One(afterRetire, RunSaveData.IsRunActive) == 0 && One(afterRetire, RunSaveData.IsRunRetired) == 0
+            && One(afterRetire, RunSaveData.NextBossFight) == Dbf(previewBoss.Hero) && One(afterRetire, RunSaveData.NextBossHealth) == Health(previewBoss.Hero),
+            "retired run: starts over immediately with the next run's Round 1 boss preview");
 
         RunState run = engine.Start("MAGE", "HERO_08", 42);
         var start = Project(run);
