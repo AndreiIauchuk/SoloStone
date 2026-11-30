@@ -35,18 +35,18 @@ namespace SabberStoneCore.Actions
         /// <summary>Basic and Upgraded hero powers, matched by name so hero skins count too.</summary>
         internal static bool IsBasicPower(Card card) => BasicPowers.Value.Contains(card.Name);
 
-        /// <summary>True if the opponent dies this turn. The game passed in is consumed.</summary>
+        /// <summary>True if the player can win this turn. The game passed in is consumed.</summary>
         internal static bool Can(Game game, int controllerId)
         {
             var me = game.ControllerById(controllerId);
-            if (me.Opponent.Hero.IsImmune) return false;
-            if (Dead(me)) return true;
+            if (Won(me)) return true;
+            if (CannotWin(me) || game.State == State.COMPLETE || me.Opponent.Hero.IsImmune) return false;
             int budget = NodeBudget;
             var power = me.Hero.HeroPower;
             bool basic = power != null && IsBasicPower(power.Card);
-            // No copy is worth making when every attack plus the most a Basic power adds (3: Ballista Shot; a dagger or
-            // claws add at most 2 attack) cannot reach the hero.
-            if (UpperBound(me) + (basic ? MaxPowerReach : 0) < me.Opponent.Hero.Health + me.Opponent.Hero.Armor) return false;
+            // A Basic power adds up to 3 direct damage, or up to 2 attack for each remaining hero swing.
+            long powerReach = basic ? Math.Max(MaxPowerReach, 2L * HeroBuffSwings(me.Hero)) : 0;
+            if (UpperBound(me) + powerReach < (long)me.Opponent.Hero.Health + me.Opponent.Hero.Armor) return false;
             if (basic)
             {
                 var withPower = game.CloneForSimulation(game.Seed ^ 0x5A5A);
@@ -55,8 +55,11 @@ namespace SabberStoneCore.Actions
             return Attack(game, controllerId, ref budget);
         }
 
-        private static bool Dead(Controller me) => me.Opponent.Hero.IsDead || me.Opponent.PlayState == PlayState.LOST
-            || me.Opponent.PlayState == PlayState.CONCEDED;
+        internal static bool CannotWin(Controller me) => me.Hero.IsDead
+            || me.PlayState is PlayState.LOST or PlayState.TIED or PlayState.CONCEDED;
+
+        internal static bool Won(Controller me) => !CannotWin(me) &&
+            (me.Opponent.Hero.IsDead || me.Opponent.PlayState is PlayState.LOST or PlayState.CONCEDED);
 
         private static bool UsePower(Game game, int controllerId)
         {
@@ -70,53 +73,90 @@ namespace SabberStoneCore.Actions
         private static bool Attack(Game game, int controllerId, ref int budget)
         {
             var me = game.ControllerById(controllerId);
-            if (Dead(me)) return true;
-            if (--budget < 0 || game.State == State.COMPLETE) return false;
+            if (Won(me)) return true;
+            if (--budget < 0 || CannotWin(me) || game.State == State.COMPLETE) return false;
             var attacks = me.Options().Where(t => t.PlayerTaskType == PlayerTaskType.MINION_ATTACK
                                                   || t.PlayerTaskType == PlayerTaskType.HERO_ATTACK).ToList();
             if (attacks.Count == 0) return false;
-            if (UpperBound(me) < me.Opponent.Hero.Health + me.Opponent.Hero.Armor) return false;
+            if (UpperBound(me) < (long)me.Opponent.Hero.Health + me.Opponent.Hero.Armor) return false;
 
-            var face = attacks.Where(t => t.Target?.Id == me.Opponent.Hero.Id).ToList();
-            if (face.Count > 0)
+            if (attacks.Any(t => t.Target?.Id == me.Opponent.Hero.Id))
             {
                 // Nothing in the way: every attack goes face.
-                for (int guard = 0; guard < 32 && !Dead(me); guard++)
+                for (int guard = 0; guard < 32; guard++)
                 {
                     var next = me.Options().FirstOrDefault(t => (t.PlayerTaskType == PlayerTaskType.MINION_ATTACK
                         || t.PlayerTaskType == PlayerTaskType.HERO_ATTACK) && t.Target?.Id == me.Opponent.Hero.Id);
                     if (next == null || !game.Process(next)) break;
+                    if (Won(me)) return true;
+                    if (CannotWin(me) || game.State == State.COMPLETE) break;
                 }
-                return Dead(me);
+                return false;
             }
 
-            // A Taunt blocks the hero: try each attacker on the first Taunt, then search on.
-            var taunt = attacks.Select(t => t.Target).OfType<Minion>().FirstOrDefault(m => m.HasTaunt);
-            if (taunt == null) return false;
-            foreach (var task in attacks.Where(t => t.Target?.Id == taunt.Id))
+            // Try every legal Taunt trade in budget, preferring attacks that can clear a blocker.
+            foreach (var task in attacks.Where(t => t.Target is Minion { HasTaunt: true })
+                         .OrderByDescending(t => t.Target is Minion { HasDivineShield: false } target
+                             && ((t.Source as ICharacter)?.AttackDamage ?? me.Hero.AttackDamage) >= target.Health))
             {
+                if (budget == 0) return false;
                 int attacker = task.Source?.Id ?? 0; // a hero attack has no source
                 var child = game.CloneForSimulation(game.Seed + attacker);
                 var copy = child.ControllerById(controllerId);
                 var replay = copy.Options().FirstOrDefault(t => t.PlayerTaskType == task.PlayerTaskType
-                    && (t.Source?.Id ?? 0) == attacker && t.Target?.Id == taunt.Id);
+                    && (t.Source?.Id ?? 0) == attacker && t.Target?.Id == task.Target.Id);
                 if (replay == null || !child.Process(replay)) continue;
                 if (Attack(child, controllerId, ref budget)) return true;
-                if (budget < 0) return false;
             }
             return false;
         }
 
         /// <summary>All attack damage that could still be dealt this turn, ignoring Taunts.</summary>
-        private static int UpperBound(Controller me)
+        private static long UpperBound(Controller me)
         {
-            int total = 0;
+            long total = 0;
             foreach (var m in WishView.Minions(me))
                 if (m.CanAttack || m.AttackableByRush)
-                    total += m.AttackDamage * Math.Max(0, (m.HasWindfury ? 2 : 1) - m.NumAttacksThisTurn);
+                    total += RemainingAttackDamage(m);
             if (me.Hero.CanAttack)
-                total += me.Hero.AttackDamage * Math.Max(0, (me.Hero.Weapon?.IsWindfury == true ? 2 : 1) - me.Hero.NumAttacksThisTurn);
+                total += RemainingAttackDamage(me.Hero);
             return total;
+        }
+
+        internal static long RemainingAttackDamage(ICharacter attacker)
+        {
+            if (attacker is not Hero hero)
+                return (long)attacker.AttackDamage * Math.Max(0, CombatRules.AttackLimit(attacker) - attacker.NumAttacksThisTurn);
+            int swings = HeroWeaponSwings(hero);
+            long damage = (long)hero.AttackDamage * swings;
+            int unarmedSwings = HeroBuffSwings(hero) - swings;
+            if (unarmedSwings == 0) return damage;
+            hero.PeekStats(out int unarmedAttack, out _, out _);
+            return damage + (long)unarmedAttack * unarmedSwings;
+        }
+
+        internal static int HeroWeaponSwings(Hero hero, bool nextTurn = false)
+        {
+            int limit = nextTurn ? CombatRules.AttackLimit(hero) : hero.AttackLimit;
+            int remaining = HeroSwings(hero, limit, nextTurn);
+            return hero.Weapon is { IsImmune: false } weapon ? Math.Min(remaining, Math.Max(0, weapon.Durability)) : remaining;
+        }
+
+        internal static int HeroBuffSwings(Hero hero, bool nextTurn = false)
+        {
+            int swings = HeroWeaponSwings(hero, nextTurn);
+            if (hero.Weapon is not { IsImmune: false }) return swings;
+            // Attack buffs survive weapon breakage, but Windfury granted by the weapon does not.
+            int unarmedLimit = hero[GameTag.MEGA_WINDFURY] > 0 ? 4 : hero[GameTag.WINDFURY] > 0 ? 2 : 1;
+            return Math.Max(swings, HeroSwings(hero, unarmedLimit, nextTurn));
+        }
+
+        private static int HeroSwings(Hero hero, int limit, bool nextTurn)
+        {
+            if (nextTurn) return limit;
+            // Match CanAttack's separate allowance for an exhausted hero.
+            int extraLimit = hero.ExtraAttacksThisTurn > 0 ? DamageArithmetic.Add(hero.ExtraAttacksThisTurn, 1) : 0;
+            return Math.Max(0, Math.Max(hero.IsExhausted ? 0 : limit, extraLimit) - hero.NumAttacksThisTurn);
         }
     }
 }

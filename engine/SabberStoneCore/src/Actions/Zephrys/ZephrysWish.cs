@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SabberStoneCore.Auras;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -41,8 +42,8 @@ namespace SabberStoneCore.Actions
                 Murlocs = all.Any(m => m.IsRace(Race.MURLOC)),
                 Demons = all.Any(m => m.IsRace(Race.DEMON)),
                 DivineShields = all.Any(m => m.HasDivineShield),
-                Pressed = me.Hero.Health + me.Hero.Armor <= LowHealth
-                    || me.Hero.Health + me.Hero.Armor - ZephrysWish.Danger(me) <= LowMargin,
+                Pressed = (long)me.Hero.Health + me.Hero.Armor <= LowHealth
+                    || (long)me.Hero.Health + me.Hero.Armor - ZephrysWish.Danger(me) <= LowMargin,
             };
         }
 
@@ -73,8 +74,6 @@ namespace SabberStoneCore.Actions
         // Competitive Spirit only acts when its owner's turn starts, so it can never fire during the wish's own turn.
         private const string SecretStandIn = "AT_073";
         private static readonly HashSet<string> SilenceFirst = new HashSet<string>(StringComparer.Ordinal) { "EX1_332", "EX1_245", "CS2_203" };
-
-        private sealed class Option { internal int ChooseOne, TargetId; }
 
         /// <summary>One wish: where it runs, and the simulations that failed.</summary>
         private sealed class Wish
@@ -173,7 +172,7 @@ namespace SabberStoneCore.Actions
             {
                 var pyro = results.FirstOrDefault(r => r.Entry.Id == Pyroblast && !r.Now);
                 var op = me.Opponent;
-                if (pyro != null && op.Hero.Health + op.Hero.Armor - FaceNow(me) <= 10
+                if (pyro != null && (long)op.Hero.Health + op.Hero.Armor - FaceNow(me) <= 10
                     && !WishView.Minions(op).Any(m => m.HasLifeSteal && m.AttackDamage > 0))
                     pyro.Lethal = true;
             }
@@ -229,7 +228,7 @@ namespace SabberStoneCore.Actions
 
         private static Result Evaluate(Wish wish, WishEntry entry, Card card, int cost, bool now, double baseline, long seed)
         {
-            List<Option> options;
+            List<(int ChooseOne, int TargetId, int Position)> options;
             try { options = Options(wish, entry, card, cost, now, seed); }
             catch (Exception e) when (Recoverable(e)) { wish.Fail("options", entry.Id, e); return null; }
             if (options.Count == 0) return null;
@@ -247,8 +246,8 @@ namespace SabberStoneCore.Actions
                         var sim = wish.Basis.CloneForSimulation(Mix(seed, o, s, 1));
                         var me = sim.ControllerById(wish.ControllerId);
                         if (!Play(sim, me, card, cost, now, options[o])) { lethal = false; continue; }
-                        bool won = me.Opponent.Hero.IsDead || sim.State == State.COMPLETE && me.PlayState == PlayState.WINNING;
-                        if (!won && me.Hero.IsDead) { deltas.Add(-1000); lethal = false; continue; }
+                        if (ZephrysLethal.CannotWin(me)) { deltas.Add(-1000); lethal = false; continue; }
+                        bool won = ZephrysLethal.Won(me);
                         deltas.Add(won ? 1000 : Score(me) - baseline);
                         if (lethal && !won) lethal = ZephrysLethal.Can(sim, wish.ControllerId);
                     }
@@ -266,25 +265,33 @@ namespace SabberStoneCore.Actions
             return best;
         }
 
-        /// <summary>Legal ways to play the card (Choose One branches and targets), keeping only sensible targets.</summary>
-        private static List<Option> Options(Wish wish, WishEntry entry, Card card, int cost, bool now, long seed)
+        /// <summary>Legal ways to play the card, keeping only sensible targets and distinct placements.</summary>
+        private static List<(int ChooseOne, int TargetId, int Position)> Options(Wish wish, WishEntry entry, Card card,
+            int cost, bool now, long seed)
         {
             var probe = wish.Basis.CloneForSimulation(seed);
             var me = probe.ControllerById(wish.ControllerId);
             var playable = Prepare(me, card, cost, now);
-            var options = new List<Option>();
-            foreach (var task in me.Options().OfType<PlayCardTask>())
-            {
-                if (task.Source?.Id != playable.Id) continue;
-                if (!ZephrysPool.TargetAllowed(entry, me, task.Target)) continue;
-                options.Add(new Option { ChooseOne = task.ChooseOne, TargetId = task.Target?.Id ?? 0 });
-            }
+            var options = PlayOptions(me, playable, entry);
             if (!wish.Estimate) return options;
             var aims = probe.IdEntityDic;
             var kept = new HashSet<int>(new[] { me, me.Opponent }.SelectMany(side => WishView.Minions(side)
                 .Where(m => options.Any(o => o.TargetId == m.Id))
                 .OrderByDescending(m => Value(m, true)).ThenBy(m => m.Id).Take(EstimateTargets).Select(m => m.Id)));
             return options.Where(o => o.TargetId == 0 || !(aims[o.TargetId] is Minion) || kept.Contains(o.TargetId)).ToList();
+        }
+
+        internal static List<(int ChooseOne, int TargetId, int Position)> PlayOptions(Controller me, IPlayable playable, WishEntry entry)
+        {
+            bool positional = playable is Minion && (entry.Flags.HasFlag(WishFlags.Positional)
+                || playable.Card.Power?.Aura is AdjacentAura || me.BoardZone.AdjacentAuras.Count > 0
+                || me.BoardZone.AnyInteractable(m => !m.IsSilenced && !m.ToBeDestroyed
+                    && (m[DeathContextRules.AttackObserver] != 0 || m[DeathContextRules.PositionAnchor] != 0)));
+            return me.Options().OfType<PlayCardTask>()
+                .Where(t => t.Source?.Id == playable.Id && ZephrysPool.TargetAllowed(entry, me, t.Target))
+                .Select(t => (t.ChooseOne, t.Target?.Id ?? 0, positional ||
+                    entry.Id == "EX1_564" && t.Target?.OngoingEffect is AdjacentAura ? t.ZonePosition : -1))
+                .Distinct().ToList();
         }
 
         private static IPlayable Prepare(Controller me, Card card, int cost, bool now)
@@ -299,11 +306,12 @@ namespace SabberStoneCore.Actions
             return playable;
         }
 
-        private static bool Play(Game sim, Controller me, Card card, int cost, bool now, Option option)
+        internal static bool Play(Game sim, Controller me, Card card, int cost, bool now,
+            (int ChooseOne, int TargetId, int Position) option)
         {
             var playable = Prepare(me, card, cost, now);
             var target = option.TargetId == 0 ? null : sim.IdEntityDic[option.TargetId];
-            if (!sim.Process(PlayCardTask.Any(me, playable, target, -1, option.ChooseOne))) return false;
+            if (!sim.Process(PlayCardTask.Any(me, playable, target, option.Position, option.ChooseOne))) return false;
             for (int guard = 0; guard < 8 && me.Choice != null && sim.State != State.COMPLETE; guard++)
                 if (!sim.Process(ChooseTask.Pick(me, me.Choice.Choices[0]))) return false;
             return true;
@@ -363,8 +371,8 @@ namespace SabberStoneCore.Actions
             // Doomsayer is the one text Zephrys was taught (2019-08-08 hotfix): an enemy one threatens your whole board.
             if (WishView.Minions(op).Any(m => ZephrysPool.IsDoomsayer(m) && !m.IsSilenced)) theirs += mine;
             double score = mine - 1.5 * theirs; // removing a threat beats adding a body
-            score += Life(me.Hero.Health + me.Hero.Armor - Danger(me));
-            score -= 0.6 * Life(op.Hero.Health + op.Hero.Armor - FaceNow(me));
+            score += Life((long)me.Hero.Health + me.Hero.Armor - Danger(me));
+            score -= 0.6 * Life((long)op.Hero.Health + op.Hero.Armor - FaceNow(me));
             score += 1.5 * Math.Min(me.HandZone.Count, 10) - 1.0 * Math.Min(op.HandZone.Count, 10);
             score += WeaponValue(me.Hero.Weapon) - WeaponValue(op.Hero.Weapon);
             score += 4 * Math.Min(me.BaseMana, 10) - 0.7 * me.OverloadOwed;
@@ -372,7 +380,7 @@ namespace SabberStoneCore.Actions
             return score;
         }
 
-        private static double Life(int health) => health <= 0 ? -40 : 10 * Math.Log(1 + health);
+        private static double Life(long health) => health <= 0 ? -40 : 10 * Math.Log(1.0 + health);
 
         private static double WeaponValue(Weapon weapon) =>
             weapon == null ? 0 : 0.8 * weapon.AttackDamage * Math.Min(Math.Max(weapon.Durability, 0), 3);
@@ -402,55 +410,66 @@ namespace SabberStoneCore.Actions
         }
 
         /// <summary>Damage the opponent can deal to your hero next turn, after your Taunts soak attacks.</summary>
-        internal static int Danger(Controller me)
+        internal static long Danger(Controller me)
         {
             var op = me.Opponent;
             var hits = new List<int>();
             foreach (var m in WishView.Minions(op))
             {
                 if (m.AttackDamage <= 0 || m.IsFrozen || m.CantAttack || m.CantAttackHeroes) continue;
-                for (int i = 0; i < (m.HasWindfury ? 2 : 1); i++) hits.Add(m.AttackDamage);
+                for (int i = 0; i < CombatRules.AttackLimit(m); i++) hits.Add(m.AttackDamage);
             }
             var weapon = op.Hero.Weapon;
             if (weapon != null && weapon.AttackDamage > 0 && !op.Hero.IsFrozen)
-                for (int i = 0; i < (weapon.IsWindfury ? 2 : 1); i++) hits.Add(weapon.AttackDamage);
+                for (int i = 0, swings = ZephrysLethal.HeroWeaponSwings(op.Hero, nextTurn: true); i < swings; i++)
+                    hits.Add(weapon.AttackDamage);
             hits.Sort();
             foreach (var taunt in WishView.Minions(me).Where(m => m.HasTaunt && !m.HasStealth).OrderBy(m => m.Health))
             {
-                int soak = taunt.Health + (taunt.HasDivineShield ? 1 : 0), dealt = 0;
+                long soak = (long)taunt.Health + (taunt.HasDivineShield ? 1 : 0), dealt = 0;
                 while (dealt < soak && hits.Count > 0) { dealt += hits[0]; hits.RemoveAt(0); }
             }
-            return hits.Sum() + HeroPowerFace(op, nextTurn: true);
+            return hits.Sum(hit => (long)hit) + HeroPowerFace(op, nextTurn: true);
         }
 
         /// <summary>Face damage available this turn when no Taunt is in the way (no trades are simulated).</summary>
-        internal static int FaceNow(Controller me)
+        internal static long FaceNow(Controller me)
         {
             var op = me.Opponent;
             if (WishView.Minions(op).Any(m => m.HasTaunt && !m.HasStealth)) return 0;
-            int face = 0;
+            long face = 0;
             foreach (var m in WishView.Minions(me))
             {
                 if (!m.CanAttack || m.CantAttackHeroes || m.AttackableByRush && !m.HasCharge) continue;
-                face += m.AttackDamage * Math.Max(0, (m.HasWindfury ? 2 : 1) - m.NumAttacksThisTurn);
+                face += ZephrysLethal.RemainingAttackDamage(m);
             }
             if (me.Hero.CanAttack && !me.Hero.CantAttackHeroes)
-                face += me.Hero.AttackDamage * Math.Max(0, (me.Hero.Weapon?.IsWindfury == true ? 2 : 1) - me.Hero.NumAttacksThisTurn);
+                face += ZephrysLethal.RemainingAttackDamage(me.Hero);
             return face + HeroPowerFace(me, nextTurn: false);
         }
 
-        private static int HeroPowerFace(Controller c, bool nextTurn)
+        private static long HeroPowerFace(Controller c, bool nextTurn)
         {
             var power = c.Hero.HeroPower;
             if (power == null || !ZephrysLethal.IsBasicPower(power.Card)) return 0;
             if (!nextTurn && (power.IsExhausted || c.RemainingMana < power.Cost)) return 0;
             switch (power.Card.Name)
             {
-                case "Fireblast": case "Shapeshift": case "Dagger Mastery": case "Demon Claws": return 1;
-                case "Steady Shot": case "Fireblast Rank 2": case "Dire Shapeshift": case "Poisoned Daggers": return 2;
+                case "Fireblast": return 1;
+                case "Steady Shot": case "Fireblast Rank 2": return 2;
                 case "Ballista Shot": return 3;
-                default: return 0;
             }
+            var hero = c.Hero;
+            if (hero.IsFrozen || hero.CantAttackHeroes) return 0;
+            int swings = ZephrysLethal.HeroBuffSwings(hero, nextTurn);
+            return power.Card.Name switch
+            {
+                "Shapeshift" or "Demon Claws" => swings,
+                "Dire Shapeshift" => 2L * swings,
+                "Dagger Mastery" => Math.Min(2, swings),
+                "Poisoned Daggers" => 2L * Math.Min(2, swings),
+                _ => 0,
+            };
         }
 
         /// <summary>Stable seed mixing (SplitMix64 finaliser); never touches the live RNG.</summary>

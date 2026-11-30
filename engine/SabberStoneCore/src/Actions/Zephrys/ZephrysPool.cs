@@ -22,6 +22,8 @@ namespace SabberStoneCore.Actions
         ThisTurnOnly = 4,
         /// <summary>Draws cards: not offered when the deck is (nearly) empty.</summary>
         Draws = 8,
+        /// <summary>The Battlecry depends on where the minion is played.</summary>
+        Positional = 16,
     }
 
     /// <summary>Which characters a targeted wish is tried on. Pointless targets are skipped to keep the search small.</summary>
@@ -190,7 +192,7 @@ namespace SabberStoneCore.Actions
             Add("EX1_248", Board);                                      // Feral Spirit
             Add("CS2_033", Board);                                      // Water Elemental
             Add("EX1_043", Board, gate: v => v.MyHand >= 5);            // Twilight Drake
-            Add("EX1_093", Board, gate: v => v.MyMinions > 0);          // Defender of Argus
+            Add("EX1_093", Board, flags: WishFlags.Positional, gate: v => v.MyMinions > 0); // Defender of Argus
             Add("DS1_070", Board, F);                                   // Houndmaster
             Add("NEW1_022", Board);                                     // Dread Corsair
             Add("EX1_165", Board);                                      // Druid of the Claw
