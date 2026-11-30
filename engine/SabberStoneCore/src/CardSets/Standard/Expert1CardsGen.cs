@@ -3446,10 +3446,24 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("EX1_407", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_MINIMUM_TOTAL_MINIONS,2}}, new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new RandomTask(1, EntityType.ALLMINIONS),
-					new IncludeTask(EntityType.ALLMINIONS, new[] { EntityType.STACK }),
-					new DestroyTask(EntityType.STACK))
+				PowerTask = new FuncNumberTask(p =>
+				{
+					var minions = p.Controller.BoardZone.Interactable
+						.Concat(p.Controller.Opponent.BoardZone.Interactable)
+						.Where(m => !m.IsDead)
+						.ToArray();
+					if (minions.Length < 2) return 0;
+					if (p.Game.History) p.Game.PowerHistory.TargetRange(minions.Select(m => m.Id));
+					var survivor = minions[p.Game.Random.Next(minions.Length)];
+					p.Game.OnRandomHappened(true);
+					foreach (var minion in minions)
+						if (minion != survivor)
+						{
+							Actions.DeathContextRules.RecordDestroy(minion, p);
+							minion.Destroy();
+						}
+					return 0;
+				})
 			}));
 
 			// ---------------------------------------- SPELL - WARRIOR

@@ -15,7 +15,8 @@ internal static class WildFxHistoryProof
         var failures = new List<string>();
         foreach (var proof in new (string Name, Action Run)[] {
             ("Inspire keyword", Inspire), ("Seeker self target", Seeker),
-            ("Coliseum survivor targets", Coliseum), ("Confuse targets", Confuse) })
+            ("Coliseum survivor targets", Coliseum), ("Confuse targets", Confuse),
+            ("Brawl survivor targets", Brawl) })
         {
             try { proof.Run(); Console.WriteLine("PASS " + proof.Name); }
             catch (Exception error) { failures.Add(proof.Name + ": " + error.Message); Console.WriteLine("FAIL " + failures[^1]); }
@@ -109,6 +110,32 @@ internal static class WildFxHistoryProof
         Check(friendly.AttackDamage == 5 && friendly.Health == 4 && enemy.AttackDamage == 3 && enemy.Health == 2, "Confuse still swaps both sides");
         var empty = Fixture(); var fizzled = Play(empty, "AT_016");
         Check(!Power(empty, fizzled.Id).OfType<PowerHistoryMetaData>().Any(meta => meta.Type == MetaDataType.TARGET), "empty board has no TARGET");
+    }
+
+    private static void Brawl()
+    {
+        var game = Fixture();
+        var friendly = Summon(game.Player1, "CS2_182");
+        var enemyA = Summon(game.Player2, "CS2_120");
+        var enemyB = Summon(game.Player2, "CS2_182");
+        var sleeper = Summon(game.Player1, "TIME_046");
+        var spell = Play(game, "EX1_407");
+        TargetsBeforeEffects(game, spell.Id, friendly.Id, enemyA.Id, enemyB.Id);
+        var participants = new[] { friendly, enemyA, enemyB };
+        var alive = participants.Where(m => m.Zone.Type == Zone.PLAY).ToArray();
+        var dead = participants.Where(m => m.Zone.Type == Zone.GRAVEYARD).ToArray();
+        Check(alive.Length == 1 && dead.Length == 2 && sleeper.Zone.Type == Zone.PLAY,
+            "Brawl leaves one interactable survivor, destroys the rest, and leaves Dormant untouched");
+        var power = Power(game, spell.Id);
+        var targetMeta = power.OfType<PowerHistoryMetaData>().Single(meta => meta.Type == MetaDataType.TARGET);
+        Check(targetMeta.Data == spell.Id, "Brawl TARGET Data identifies the Brawl spell");
+        var destroyed = power.OfType<PowerHistoryTagChange>()
+            .Where(tc => tc.Tag == GameTag.TO_BE_DESTROYED && tc.Value == 1)
+            .Select(tc => tc.EntityId).ToHashSet();
+        Check(destroyed.SetEquals(dead.Select(m => m.Id)) && !destroyed.Contains(alive[0].Id),
+            "Brawl marks TO_BE_DESTROYED=1 only on losers so BrawlSpell.FindSurvivor() identifies the survivor");
+        var foundSurvivor = targetMeta.Info.FirstOrDefault(id => !destroyed.Contains(id));
+        Check(foundSurvivor == alive[0].Id, "BrawlSpell.FindSurvivor() resolves the exact surviving minion");
     }
 
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
