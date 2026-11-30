@@ -51,7 +51,12 @@ internal static partial class Program
             PlayerHand = new[] { "LOOTA_BOSS_49t2", "LOOTA_BOSS_49t2" },
         };
         var run = new Capture();
-        var match = new NativeMatch(run.Send, "mage", "warrior", 4242) { Encounter = encounter, BotTrace = _ => { } };
+        double now = 0;
+        var userUi = new List<UserUI>();
+        var match = new NativeMatch(run.Send, "mage", "warrior", 4242) {
+            Encounter = encounter, NpcClock = () => now += 0.1, NativeNpcIdle = () => true,
+            NativeNpcUserUI = packet => { userUi.Add(packet); return true; }, BotTrace = _ => { },
+        };
         Check(ReferenceEquals(match.ActiveEncounter, encounter), "before Start the match reports the encounter it will use");
         match.Start();
         var game = match.Game;
@@ -84,10 +89,31 @@ internal static partial class Program
         match.SendChoices(run.Last<EntityChoices>(17).Id, new List<int>());
         Check(game.Player1.BaseMana == 2 && game.Player1.HandZone.Count(card => card.Card.Id == "LOOTA_BOSS_49t2") == 2,
             "the loadout and starting hand resolve after mulligan");
-        InvokeProcess(match, SabberStoneCore.Tasks.PlayerTasks.EndTurnTask.Any(game.Player1));
+        var options = run.Last<AllOptions>(14);
+        int endTurn = options.Options.FindIndex(option => option.Type_ == NativeOption.Type.END_TURN);
+        match.SendOption(options.Id, endTurn, 0, -1, 0);
         var ratRace = game.Player2.Options().FirstOrDefault(task => task.PlayerTaskType == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.HERO_POWER);
         Check(ratRace != null && LocalBot.Score(ratRace) == 10 && LocalBot.Score(ratRace) > LocalBot.Score(SabberStoneCore.Tasks.PlayerTasks.EndTurnTask.Any(game.Player2)),
             "Rat Race is ordered with the boss's plays, not below them");
+
+        var bossCards = game.Player2.HandZone.Concat(game.Player2.BoardZone).Select(card => card.Id).ToHashSet();
+        match.NpcRunner.SliceMilliseconds = 1;
+        match.NpcRunner.IdleSliceMilliseconds = 1;
+        match.NpcRunner.MaxIdleSliceMilliseconds = 1;
+        bool thinkingHover = false;
+        for (int frame = 0; frame < 1000 && match.NpcRunner.Active && !thinkingHover; frame++)
+        {
+            int packetCursor = userUi.Count;
+            now += 50;
+            match.TickNpc();
+            thinkingHover = match.NpcRunner.State == NpcTurnState.Thinking && userUi.Skip(packetCursor).Any(packet =>
+                packet.PlayerId == game.Player2.PlayerId && packet.HasMouseInfo && bossCards.Contains(packet.MouseInfo.OverCard));
+        }
+        Check(thinkingHover, "boss focuses its own card during Thinking");
+        int beforeStop = userUi.Count;
+        match.StopNpc();
+        Check(userUi.Count == beforeStop + 1 && userUi.All(packet => packet.HasMouseInfo) && userUi.Last().MouseInfo.OverCard == 0,
+            "boss sends hover only and clears focus on stop");
     }
 
     // Regression: a debug scenario rejected at Start used to keep its npcDeck while its hero was reset. Now the whole
