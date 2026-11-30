@@ -105,10 +105,6 @@ internal static class Program
         Check(loot.Client.Scenario == 2663 && loot.Client.ServerKey == 24 && loot.Client.ClientKey == 42, "loot: client ids");
         Check(loot.Classes.Count == 9 && loot.Classes.All(c => c.Deck.Count == 10), "loot: nine classes with ten-card start decks");
         Check(loot.Rounds.Count == 8 && loot.Round(8).BossStartingMana == 2, "loot: eight rounds, the final boss starts with 2 mana");
-        // The Unique bundles leave out Zephrys the Great (undocumented wish); no other bundle excludes anything.
-        Check(loot.Buckets.Where(b => b.Excluded.Count > 0).Select(b => b.Id).OrderBy(id => id).SequenceEqual(new[] { "mage-unique", "priest-unique", "warlock-unique" })
-            && loot.Buckets.Where(b => b.Excluded.Count > 0).All(b => b.Excluded.SequenceEqual(new[] { "ULD_003" }) && !b.Cards.Contains("ULD_003") && b.Cards.Count == 3),
-            "loot: the Unique bundles leave out Zephrys the Great");
         // Potion of Vitality doubles the starting Health at the start of each fight; the run screen shows the doubled value.
         Check(loot.DoubleStartingHealth.SequenceEqual(new[] { "LOOTA_800" }), "loot: Potion of Vitality doubles the starting Health");
         // Treasure Coffers (Treasure Vault) add one of the active treasures; the engine keeps its own copy of the list.
@@ -134,6 +130,10 @@ internal static class Program
         // Developer builds play an incomplete run: each round without an admitted boss fights an admitted one, and offers
         // with nothing admitted are skipped. Public builds refuse (checked above for every definition that is not ready).
         RunAdmission lootAdmission = RunAdmission.Evaluate(loot, Playable, Labelled, ClassCards);
+        var zephrysBuckets = loot.Buckets.Where(b => b.Cards.Contains("ULD_003")).OrderBy(b => b.Id, StringComparer.Ordinal).ToList();
+        Check(zephrysBuckets.Select(b => b.Id).SequenceEqual(new[] { "mage-unique", "priest-unique", "warlock-unique" })
+            && zephrysBuckets.All(b => b.ClassPool && lootAdmission.Buckets.Contains(b.Id) && lootAdmission.Pool(b).Contains("ULD_003")),
+            "loot: Zephrys the Great can roll in the Mage, Priest and Warlock Unique bundles");
         var vitality = new RunEngine(lootAdmission, allowIncomplete: true).Start("PRIEST", "HERO_09", 5);
         int plain = new RunEngine(lootAdmission, allowIncomplete: true).FightStartHealth(vitality);
         vitality.Passives.Add("LOOTA_800");

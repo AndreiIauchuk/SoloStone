@@ -30,6 +30,7 @@ namespace SabberStoneCore.CardSets.Client
             Sets.Legacy.LegacyLootCards.Apply(Register);
 
             Sets.LocationCards.Apply(Register);
+            WildModules.Apply(Register);
             // Per-set registries also define the collectible stress corpus.
             void RegisterStandard(int dbfId, string id, Action<Card> configure)
             {
