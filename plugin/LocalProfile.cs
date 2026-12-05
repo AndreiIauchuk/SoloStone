@@ -459,6 +459,8 @@ public sealed class LocalRunRecord
     public string Status;
     public List<string> Deck = new List<string>();
     public List<string> Passives = new List<string>();
+    // Null on saves from before the chosen bucket IDs were recorded.
+    public string[] ChosenBuckets;
     public List<string> BossesFought = new List<string>();
     public List<string> Defeated = new List<string>();
     public int BossesDefeated;
@@ -479,6 +481,7 @@ public sealed class LocalRunOffer
 
 public sealed class LocalRunOption
 {
+    public string BucketId;
     public string Title;
     public List<string> Cards = new List<string>();
 }
@@ -2316,12 +2319,15 @@ public sealed partial class LocalProfile : IDisposable
             Require(run.DefinitionVersion > 0 && ValidName(run.Class, 32) && ValidName(run.Hero, 64) && RunStatuses.Contains(run.Status)
                 && run.Step >= 0 && run.BossesDefeated >= 0, slot.Definition + " run header");
             Require(Ids(run.Deck, false) && Ids(run.Passives) && Ids(run.BossesFought) && Ids(run.Defeated) && run.Defeated.Count == run.BossesDefeated
+                && (run.ChosenBuckets == null || (run.ChosenBuckets.All(id => ValidName(id, 64))
+                    && run.ChosenBuckets.Distinct(StringComparer.Ordinal).Count() == run.ChosenBuckets.Length))
                 && run.PendingRewards != null
                 && run.PendingRewards.All(kind => ValidName(kind, 32)), slot.Definition + " run lists");
             Require((run.Status == "Active") == (run.NextBoss != null || run.Offer != null) && (run.NextBoss == null || ValidName(run.NextBoss, 64))
                 && (run.LostTo == null || ValidName(run.LostTo, 64)), slot.Definition + " run progress");
             Require(run.Offer == null || (ValidName(run.Offer.Kind, 32) && run.Offer.Options != null && run.Offer.Options.Count > 0
-                && run.Offer.Options.All(o => o != null && Ids(o.Cards, false) && (o.Title == null || ValidName(o.Title, 64)))), slot.Definition + " run offer");
+                && run.Offer.Options.All(o => o != null && Ids(o.Cards, false) && (o.Title == null || ValidName(o.Title, 64))
+                    && (o.BucketId == null || ValidName(o.BucketId, 64)))), slot.Definition + " run offer");
         }
     }
 
@@ -2849,9 +2855,11 @@ public sealed partial class LocalProfile : IDisposable
     private static LocalRunRecord Copy(LocalRunRecord run) => run == null ? null : new LocalRunRecord {
         DefinitionVersion = run.DefinitionVersion, Class = run.Class, Hero = run.Hero, Seed = run.Seed, Step = run.Step, Status = run.Status,
         Deck = run.Deck?.ToList(), Passives = run.Passives?.ToList(), BossesFought = run.BossesFought?.ToList(), Defeated = run.Defeated?.ToList(),
+        ChosenBuckets = run.ChosenBuckets?.ToArray(),
         BossesDefeated = run.BossesDefeated, NextBoss = run.NextBoss, LostTo = run.LostTo, PendingRewards = run.PendingRewards?.ToList(),
         Offer = run.Offer == null ? null : new LocalRunOffer { Kind = run.Offer.Kind,
-            Options = run.Offer.Options?.Select(o => o == null ? null : new LocalRunOption { Title = o.Title, Cards = o.Cards?.ToList() }).ToList() },
+            Options = run.Offer.Options?.Select(o => o == null ? null
+                : new LocalRunOption { BucketId = o.BucketId, Title = o.Title, Cards = o.Cards?.ToList() }).ToList() },
         RunEndSeen = run.RunEndSeen, DebugRun = run.DebugRun
     };
     private static LocalWelcome Copy(LocalWelcome welcome) => welcome == null ? null : new LocalWelcome {

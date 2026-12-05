@@ -280,7 +280,7 @@ public sealed partial class LocalProfile
         if (run.BossesFought.Concat(run.Defeated).Concat(new[] { run.NextBoss, run.LostTo }).Any(id => id != null && definition.Boss(id) == null)) return null;
         try
         {
-            RunState state = ToState(definition.Id, run);
+            RunState state = ToState(definition, run);
             // An Active run that already defeated every boss of the mode cannot exist (the engine ends the run as Won on
             // the last boss): a corrupted save like that is not continued, so it cannot be retired for a full-clear payout.
             if (state.Status == RunStatus.Active && state.BossesDefeated >= definition.Rounds.Count) return null;
@@ -289,25 +289,30 @@ public sealed partial class LocalProfile
         catch (ArgumentException) { return null; }
     }
 
-    private static RunState ToState(string definition, LocalRunRecord run) => new RunState {
-        Definition = definition, DefinitionVersion = run.DefinitionVersion, Class = run.Class, Hero = run.Hero, Seed = run.Seed,
+    private static RunState ToState(RunDefinition definition, LocalRunRecord run) => new RunState {
+        Definition = definition.Id, DefinitionVersion = run.DefinitionVersion, Class = run.Class, Hero = run.Hero, Seed = run.Seed,
         Step = run.Step, Status = (RunStatus)Enum.Parse(typeof(RunStatus), run.Status), Deck = run.Deck.ToList(),
         Passives = run.Passives.ToList(), BossesFought = run.BossesFought.ToList(), Defeated = run.Defeated.ToList(), BossesDefeated = run.BossesDefeated,
+        // Old saves only have the deck. Owning the guaranteed card is the closest evidence of a past pick.
+        ChosenBuckets = run.ChosenBuckets?.ToList() ?? definition.Buckets
+            .Where(b => b.Class == run.Class && b.ChosenWeight != RunDefinition.DefaultWeight
+                && b.GuaranteedCard != null && run.Deck.Contains(b.GuaranteedCard)).Select(b => b.Id).ToList(),
         NextBoss = run.NextBoss, LostTo = run.LostTo,
         PendingRewards = run.PendingRewards.Select(kind => (RunRewardKind)Enum.Parse(typeof(RunRewardKind), kind)).ToList(),
         Offer = run.Offer == null ? null : new RunOffer {
             Kind = (RunRewardKind)Enum.Parse(typeof(RunRewardKind), run.Offer.Kind),
-            Options = run.Offer.Options.Select(o => new RunOption { Title = o.Title, Cards = o.Cards.ToList() }).ToList() },
+            Options = run.Offer.Options.Select(o => new RunOption { BucketId = o.BucketId, Title = o.Title, Cards = o.Cards.ToList() }).ToList() },
         RunEndSeen = run.RunEndSeen, DebugRun = run.DebugRun,
     };
 
     private static LocalRunRecord ToRecord(RunState state) => new LocalRunRecord {
         DefinitionVersion = state.DefinitionVersion, Class = state.Class, Hero = state.Hero, Seed = state.Seed, Step = state.Step,
         Status = state.Status.ToString(), Deck = state.Deck.ToList(), Passives = state.Passives.ToList(),
+        ChosenBuckets = state.ChosenBuckets.ToArray(),
         BossesFought = state.BossesFought.ToList(), Defeated = state.Defeated.ToList(), BossesDefeated = state.BossesDefeated, NextBoss = state.NextBoss, LostTo = state.LostTo,
         PendingRewards = state.PendingRewards.Select(kind => kind.ToString()).ToList(),
         Offer = state.Offer == null ? null : new LocalRunOffer { Kind = state.Offer.Kind.ToString(),
-            Options = state.Offer.Options.Select(o => new LocalRunOption { Title = o.Title, Cards = o.Cards.ToList() }).ToList() },
+            Options = state.Offer.Options.Select(o => new LocalRunOption { BucketId = o.BucketId, Title = o.Title, Cards = o.Cards.ToList() }).ToList() },
         RunEndSeen = state.RunEndSeen, DebugRun = state.DebugRun,
     };
 }

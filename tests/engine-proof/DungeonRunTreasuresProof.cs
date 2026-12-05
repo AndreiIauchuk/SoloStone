@@ -11,14 +11,14 @@ internal static class DungeonRunTreasuresProof
 {
     private static void Check(bool value, string message) => Core2026Proof.Check(value, "dungeon run treasures: " + message);
 
-    private static Game Fight(string treasure, string[] deck = null, int health = 0, CardClass hero = CardClass.MAGE)
+    private static Game Fight(string treasure, string[] deck = null, int health = 0, CardClass hero = CardClass.MAGE, int copies = 1)
     {
         var config = new GameConfig {
             StartPlayer = 1, Player1HeroClass = hero, Player2HeroCard = Cards.FromId("LOOTA_BOSS_42h"), Player2HeroClass = CardClass.SHAMAN,
             Player1Deck = (deck ?? Enumerable.Repeat("CS2_182", 10).ToArray()).Select(Cards.FromId).ToList(),
             Player2Deck = Enumerable.Repeat("CS2_120", 10).Select(Cards.FromId).ToList(),
             Shuffle = false, SkipMulligan = true, History = true, RandomSeed = 11, SkipCoin = true,
-            Player1StartingHealth = health, Player1Loadout = treasure == null ? null : new[] { treasure },
+            Player1StartingHealth = health, Player1Loadout = treasure == null ? null : Enumerable.Repeat(treasure, copies).ToArray(),
         };
         var game = new Game(config);
         game.StartGame();
@@ -115,5 +115,19 @@ internal static class DungeonRunTreasuresProof
 
         // Small Backpacks: two more cards at the start.
         Check(Fight("LOOTA_804").Player1.HandZone.Count == plain.Player1.HandZone.Count + 2, "Small Backpacks: 2 cards");
+
+        Game twoPotions = Reload(Fight("LOOTA_800", health: 50, copies: 2));
+        Check(twoPotions.Player1.Hero.Health == 200 && twoPotions.Player1.Hero.BaseHealth == 200,
+            "two Potions of Vitality: final boss starting Health goes from 50 to 200");
+        var flagged = Summon(Reload(Fight("LOOTA_828", copies: 2)).Player1, "CS2_182");
+        Check(flagged.AttackDamage == 6 && flagged.Health == 7, "two Captured Flags: +2/+2");
+        Game twoGlyphs = Reload(Fight("LOOTA_831", copies: 2));
+        Check(twoGlyphs.Player2.HandZone.Concat(twoGlyphs.Player2.DeckZone).All(p => p.Cost == 4),
+            "two Glyphs of Warding: enemy minions cost (2) more");
+        Game twoRobes = Reload(Fight("LOOTA_825", copies: 2));
+        Play(twoRobes, twoRobes.Player1, "CS2_008", twoRobes.Player2.Hero);
+        Check(twoRobes.Player2.Hero.Damage == 7, "two Robes of the Magi: Moonfire deals 7");
+        Check(Fight("LOOTA_804", copies: 2).Player1.HandZone.Count == plain.Player1.HandZone.Count + 4,
+            "two Small Backpacks: 4 cards");
     }
 }

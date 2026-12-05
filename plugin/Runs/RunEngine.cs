@@ -128,7 +128,21 @@ public sealed class RunEngine
         if (index < 0 || index >= offer.Options.Count) throw new ArgumentOutOfRangeException(nameof(index));
         RunOption option = offer.Options[index];
         if (offer.Kind == RunRewardKind.PassiveTreasure) state.Passives.AddRange(option.Cards);
-        else state.Deck.AddRange(option.Cards);
+        else
+        {
+            if (offer.Kind == RunRewardKind.Loot)
+            {
+                string bucketId = option.BucketId;
+                if (bucketId == null)
+                {
+                    // Pending offers from older saves have the title, but no bucket ID.
+                    var matches = Definition.Buckets.Where(b => b.Class == state.Class && b.Title == option.Title).Take(2).ToList();
+                    if (matches.Count == 1) bucketId = matches[0].Id;
+                }
+                if (bucketId != null && !state.ChosenBuckets.Contains(bucketId)) state.ChosenBuckets.Add(bucketId);
+            }
+            state.Deck.AddRange(option.Cards);
+        }
         state.Offer = null;
         Advance(state);
     }
@@ -180,28 +194,52 @@ public sealed class RunEngine
         if (kind == RunRewardKind.Loot)
         {
             var buckets = Definition.Buckets.Where(b => b.Class == state.Class && Admission.Buckets.Contains(b.Id)).ToList();
-            foreach (RunBucket bucket in Take(buckets, RunAdmission.OfferSize, random))
+            foreach (RunBucket bucket in TakeBuckets(buckets, state, random))
             {
                 Random cards = Draw(state, BundleDraw);
-                var option = new RunOption { Title = bucket.Title };
+                var option = new RunOption { BucketId = bucket.Id, Title = bucket.Title };
                 IReadOnlyList<string> bundlePool = Admission.Pool(bucket);
+                if (bucket.GuaranteedCard != null && !state.Deck.Contains(bucket.GuaranteedCard))
+                {
+                    option.Cards.Add(bucket.GuaranteedCard);
+                    bundlePool = bundlePool.Where(id => id != bucket.GuaranteedCard).ToList();
+                }
                 var fresh = bucket.ClassPool ? bundlePool.Where(id => !state.Deck.Contains(id)).ToList() : null;
                 if (fresh != null && fresh.Count >= RunAdmission.OfferSize)
                     // A class-pool bundle: three different cards the deck does not hold.
                     option.Cards.AddRange(Take(fresh, RunAdmission.OfferSize, cards));
                 else
                     // A bundle draws with replacement: the same card can appear more than once.
-                    for (int i = 0; i < RunAdmission.OfferSize; i++) option.Cards.Add(bundlePool[cards.Next(bundlePool.Count)]);
+                    while (option.Cards.Count < RunAdmission.OfferSize) option.Cards.Add(bundlePool[cards.Next(bundlePool.Count)]);
                 offer.Options.Add(option);
             }
             return offer;
         }
         IEnumerable<string> pool = kind == RunRewardKind.PassiveTreasure
-            ? Definition.PassiveTreasures.Where(t => Admission.PassiveTreasures.Contains(t) && !state.Passives.Contains(t))
+            ? Definition.PassiveTreasures.Where(t => Admission.PassiveTreasures.Contains(t)
+                && (Definition.RepeatablePassives.Contains(t) || !state.Passives.Contains(t)))
             : Definition.ActiveTreasures.Where(t => Admission.ActiveTreasures.Contains(t) && !state.Deck.Contains(t));
         foreach (string treasure in Take(pool.ToList(), RunAdmission.OfferSize, random))
             offer.Options.Add(new RunOption { Cards = { treasure } });
         return offer;
+    }
+
+    private static List<RunBucket> TakeBuckets(List<RunBucket> buckets, RunState state, Random random)
+    {
+        var weights = buckets.Select(b => state.ChosenBuckets.Contains(b.Id) ? b.ChosenWeight : RunDefinition.DefaultWeight).ToList();
+        if (weights.Distinct().Count() <= 1) return Take(buckets, RunAdmission.OfferSize, random);
+
+        var picked = new List<RunBucket>();
+        while (picked.Count < RunAdmission.OfferSize && buckets.Count > 0)
+        {
+            int roll = random.Next(weights.Sum());
+            int index = 0;
+            while (roll >= weights[index]) roll -= weights[index++];
+            picked.Add(buckets[index]);
+            buckets.RemoveAt(index);
+            weights.RemoveAt(index);
+        }
+        return picked;
     }
 
     // A boss of the current round whose family was not fought yet this run; if every family was, any boss of the round

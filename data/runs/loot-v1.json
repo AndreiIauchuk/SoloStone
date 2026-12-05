@@ -514,6 +514,7 @@
     },
     {
       "id": "druid-cult-of-cthun", "class": "DRUID", "title": "LOOTA_Druid_07",
+      "guaranteedCard": "OG_280", "chosenWeight": 5,
       "source": "https://hearthstone.wiki.gg/wiki/Dungeon_Run#Card_Buckets",
       "cards": [
         "OG_281", "OG_162", "OG_286", "OG_283", "OG_188", "OG_321", "OG_293", "OG_131", "OG_255", "OG_280"
@@ -870,6 +871,7 @@
     },
     {
       "id": "priest-cult-of-cthun", "class": "PRIEST", "title": "LOOTA_Priest_13",
+      "guaranteedCard": "OG_280", "chosenWeight": 5,
       "source": "https://hearthstone.wiki.gg/wiki/Dungeon_Run#Card_Buckets",
       "cards": [
         "OG_281", "OG_162", "OG_286", "OG_283", "OG_334", "OG_321", "OG_096", "OG_131", "OG_255", "OG_280"
@@ -984,6 +986,7 @@
     },
     {
       "id": "rogue-cult-of-cthun", "class": "ROGUE", "title": "LOOTA_Rogue_15",
+      "guaranteedCard": "OG_280", "chosenWeight": 5,
       "source": "https://hearthstone.wiki.gg/wiki/Dungeon_Run#Card_Buckets",
       "cards": [
         "OG_281", "OG_284", "OG_162", "OG_286", "OG_283", "OG_321", "OG_131", "OG_255", "OG_282", "OG_280"
@@ -1139,6 +1142,7 @@
     },
     {
       "id": "warlock-cult-of-cthun", "class": "WARLOCK", "title": "LOOTA_Warlock_02",
+      "guaranteedCard": "OG_280", "chosenWeight": 5,
       "source": "https://hearthstone.wiki.gg/wiki/Dungeon_Run#Card_Buckets",
       "cards": [
         "OG_281", "OG_284", "OG_162", "OG_286", "OG_283", "OG_321", "OG_302", "OG_131", "OG_255", "OG_280"
@@ -1312,6 +1316,7 @@
   ],
   "treasures": {
     "doubleStartingHealth": ["LOOTA_800"],
+    "repeatablePassives": ["LOOTA_800", "LOOTA_825", "LOOTA_828", "LOOTA_804", "LOOTA_831"],
     "passive": ["LOOTA_846", "LOOTA_828", "LOOTA_832", "LOOTA_801", "LOOTA_831", "LOOTA_818", "LOOTA_802", "LOOTA_824", "LOOTA_833", "LOOTA_800",
       "LOOTA_825", "LOOTA_803", "LOOTA_804", "LOOTA_845"],
     "active": ["LOOTA_819", "LOOTA_836", "LOOTA_839", "LOOTA_823", "LOOTA_842a", "LOOTA_812", "LOOTA_834", "LOOTA_842b", "LOOTA_829", "LOOTA_813",

@@ -104,10 +104,11 @@ public sealed class RunAdmission
                 int count = Definition.Buckets.Count(b => b.Class == start.Class && Buckets.Contains(b.Id));
                 if (count < OfferSize) problems.Add("class " + start.Class + ": " + count + " admitted loot buckets, needs " + OfferSize);
             }
-        // A run never offers the same treasure twice, so each pool needs a full offer for every time it is offered.
+        // Only a picked, nonrepeatable treasure shrinks its pool. Reserve enough options for the last offer.
         int passiveOffers = Definition.Rounds.Sum(r => r.Rewards.Count(k => k == RunRewardKind.PassiveTreasure));
         int activeOffers = Definition.Rounds.Sum(r => r.Rewards.Count(k => k == RunRewardKind.ActiveTreasure));
-        int passiveNeeded = passiveOffers == 0 ? 0 : OfferSize + passiveOffers - 1;
+        int nonrepeatable = PassiveTreasures.Count(id => !Definition.RepeatablePassives.Contains(id));
+        int passiveNeeded = passiveOffers == 0 ? 0 : OfferSize + Math.Min(nonrepeatable, passiveOffers - 1);
         int activeNeeded = activeOffers == 0 ? 0 : OfferSize + activeOffers - 1;
         if (PassiveTreasures.Count < passiveNeeded) problems.Add(PassiveTreasures.Count + " admitted passive treasures, needs " + passiveNeeded);
         if (ActiveTreasures.Count < activeNeeded) problems.Add(ActiveTreasures.Count + " admitted active treasures, needs " + activeNeeded);

@@ -55,6 +55,9 @@ public sealed class RunBoss
 public sealed class RunBucket
 {
     public string Id, Class, Title, Source;
+    // Include this card when the player does not have it. Taking the bucket enables its higher draft weight.
+    public string GuaranteedCard;
+    public int ChosenWeight;
     // The cards the bundle offers: the source's list minus Excluded.
     public IReadOnlyList<string> Cards;
     // Cards the bundle leaves out. Kept in the file so the list still matches its source.
@@ -89,6 +92,7 @@ public sealed class RunDefinition
     public IReadOnlyList<RunBoss> Bosses;
     public IReadOnlyList<RunBucket> Buckets;
     public IReadOnlyList<string> PassiveTreasures, ActiveTreasures;
+    public IReadOnlyList<string> RepeatablePassives;
     // Passive treasures that double the starting Health at the start of each fight (Potion of Vitality); the run screen
     // shows the Health a fight starts with.
     public IReadOnlyList<string> DoubleStartingHealth;
@@ -177,7 +181,7 @@ public sealed class RunDefinition
                 HeroPower = CardId(NpcWorldJson.Text(row, "heroPower"), id + ".heroPower"),
                 Source = NonEmpty(NpcWorldJson.Text(row, "source"), id + ".source"),
                 Rounds = bossRounds,
-                Weight = BossWeight(NpcWorldJson.Integer(row, "weight", DefaultWeight), id),
+                Weight = DraftWeight(NpcWorldJson.Integer(row, "weight", DefaultWeight), id + ".weight"),
                 // An empty deck is a boss without one (Treasure Vault); its hero's rules keep it from drawing.
                 Deck = Counted(NpcWorldJson.List(row, "deck"), id + ".deck", true),
                 Board = CardIds(NpcWorldJson.Strings(row, "board"), id + ".board", true),
@@ -194,7 +198,7 @@ public sealed class RunDefinition
             if (buckets.Any(b => b.Id == id)) throw new InvalidDataException("Duplicate bucket: " + id);
             string cls = NpcWorldJson.Text(row, "class");
             if (classes.All(c => c.Class != cls)) throw new InvalidDataException(id + ": bucket class is not a run class: " + cls);
-            buckets.Add(new RunBucket {
+            var bucket = new RunBucket {
                 Id = id, Class = cls,
                 Title = CardId(NpcWorldJson.Text(row, "title"), id + ".title"),
                 Source = NonEmpty(NpcWorldJson.Text(row, "source"), id + ".source"),
@@ -202,7 +206,13 @@ public sealed class RunDefinition
                     CardIds(NpcWorldJson.Strings(row, "excluded"), id + ".excluded", true), id, out var excluded),
                 Excluded = excluded,
                 ClassPool = BucketPool(NpcWorldJson.Text(row, "pool", false), id),
-            });
+                GuaranteedCard = NpcWorldJson.Text(row, "guaranteedCard", false),
+                ChosenWeight = DraftWeight(NpcWorldJson.Integer(row, "chosenWeight", DefaultWeight), id + ".chosenWeight"),
+            };
+            if (bucket.GuaranteedCard != null && (bucket.ClassPool || !bucket.Cards.Contains(bucket.GuaranteedCard)
+                || bucket.Cards.All(card => card == bucket.GuaranteedCard)))
+                throw new InvalidDataException(id + ".guaranteedCard requires a listed bucket containing that card and other cards.");
+            buckets.Add(bucket);
         }
         definition.Buckets = buckets;
 
@@ -210,6 +220,9 @@ public sealed class RunDefinition
             ? NpcWorldJson.Object(treasureValue) : new Dictionary<string, object>();
         definition.PassiveTreasures = Unique(CardIds(NpcWorldJson.Strings(treasures, "passive"), "treasures.passive", true), "treasures.passive");
         definition.ActiveTreasures = Unique(CardIds(NpcWorldJson.Strings(treasures, "active"), "treasures.active", true), "treasures.active");
+        definition.RepeatablePassives = Unique(CardIds(NpcWorldJson.Strings(treasures, "repeatablePassives"), "treasures.repeatablePassives", true), "treasures.repeatablePassives");
+        string notRepeatable = definition.RepeatablePassives.FirstOrDefault(id => !definition.PassiveTreasures.Contains(id));
+        if (notRepeatable != null) throw new InvalidDataException("treasures.repeatablePassives: " + notRepeatable + " is not a passive treasure.");
         definition.DoubleStartingHealth = Unique(CardIds(NpcWorldJson.Strings(treasures, "doubleStartingHealth"), "treasures.doubleStartingHealth", true), "treasures.doubleStartingHealth");
         string notPassive = definition.DoubleStartingHealth.FirstOrDefault(id => !definition.PassiveTreasures.Contains(id));
         if (notPassive != null) throw new InvalidDataException("treasures.doubleStartingHealth: " + notPassive + " is not a passive treasure.");
@@ -294,9 +307,9 @@ public sealed class RunDefinition
 
     public const int DefaultWeight = 4;
 
-    private static int BossWeight(int weight, string owner)
+    private static int DraftWeight(int weight, string owner)
     {
-        if (weight < 1 || weight > 100) throw new InvalidDataException(owner + ".weight must be 1..100: " + weight);
+        if (weight < 1 || weight > 100) throw new InvalidDataException(owner + " must be 1..100: " + weight);
         return weight;
     }
 

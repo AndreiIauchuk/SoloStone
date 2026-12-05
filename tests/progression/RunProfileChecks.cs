@@ -22,7 +22,8 @@ internal static class RunProfileChecks
 
     static string Describe(RunState s) => s == null ? "none" : string.Join("|", s.Status, s.Step, s.Round, s.NextBoss, s.LostTo,
         string.Join(",", s.Deck), string.Join(",", s.Passives), string.Join(",", s.BossesFought), string.Join(",", s.PendingRewards),
-        s.Offer == null ? "-" : s.Offer.Kind + ":" + string.Join(";", s.Offer.Options.Select(o => o.Title + "=" + string.Join(",", o.Cards))), s.RunEndSeen);
+        string.Join(",", s.ChosenBuckets),
+        s.Offer == null ? "-" : s.Offer.Kind + ":" + string.Join(";", s.Offer.Options.Select(o => o.BucketId + "/" + o.Title + "=" + string.Join(",", o.Cards))), s.RunEndSeen);
 
     internal static void Run(string root)
     {
@@ -42,6 +43,7 @@ internal static class RunProfileChecks
         rewardTable.CheckPayoutBounds(GrindTiers.All, LocalProfile.MaximumRunRewardAmount);
         Check(RunRewardTable.MaximumRowAmount == LocalProfile.MaximumRunRewardAmount, "the table's raw row bound is the save's receipt amount cap");
         FightXpChecks(dir, engine);
+        DraftMetadataChecks(dir);
         DungeonRunFeatChecks.Run(dir);
         int Packs(LocalProfile profile) => profile.PackInventory.Sum(pack => pack.Count);
         // Drives a run of cls to a chosen end: bosses wins first (its offers drained), then a loss, a retire, or all eight.
@@ -460,6 +462,112 @@ internal static class RunProfileChecks
             + " {\"bosses\": 1, \"gold\": 10000000, \"dust\": 0, \"packs\": 0}],"
             + " \"fightXp\": [{\"round\": 1, \"heroXp\": 30, \"petXp\": 15}]}").CheckPayoutBounds(GrindTiers.All, LocalProfile.MaximumRunRewardAmount),
             "a row that overflows the receipt cap at a pace is refused");
+    }
+
+    private static void DraftMetadataChecks(string dir)
+    {
+        const string cthun = "OG_280", potion = "LOOTA_800";
+        var definition = RunDefinition.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "runs", "complete-run.json")));
+        RunBucket cult = definition.Bucket("mage-fire");
+        cult.Cards = cult.Cards.Concat(new[] { cthun }).ToList();
+        cult.GuaranteedCard = cthun;
+        cult.ChosenWeight = 5;
+        definition.PassiveTreasures = definition.PassiveTreasures.Concat(new[] { potion }).ToList();
+        definition.RepeatablePassives = new[] { potion };
+        var engine = new RunEngine(RunAdmission.Evaluate(definition, Playable, Labelled));
+        long seed = Enumerable.Range(0, 100).First(candidate =>
+        {
+            RunState state = engine.Start("MAGE", "HERO_08", candidate);
+            engine.ResolveFight(state, RunFightResult.Won);
+            int potionIndex = state.Offer.Options.FindIndex(o => o.Cards.Contains(potion));
+            if (potionIndex < 0) return false;
+            engine.Choose(state, potionIndex);
+            int cultIndex = state.Offer.Options.FindIndex(o => o.BucketId == cult.Id);
+            if (cultIndex < 0) return false;
+            engine.Choose(state, cultIndex);
+            while (state.BossesDefeated < 5)
+            {
+                if (state.Offer == null) engine.ResolveFight(state, RunFightResult.Won);
+                else engine.Choose(state, 0);
+            }
+            return state.Offer.Options.Any(o => o.Cards.Contains(potion));
+        });
+
+        string path = Path.Combine(dir, "draft.xml");
+        string legacyOffer;
+        using (var profile = new LocalProfile(path))
+        {
+            profile.StartRun(engine, "MAGE", "HERO_08", seed);
+            RunState treasure = profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Won);
+            RunState shown = profile.ChooseRunReward(engine, treasure.Offer.Options.FindIndex(o => o.Cards.Contains(potion)));
+            Check(shown.Offer.Options.Any(o => o.BucketId == cult.Id && o.Cards.Contains(cthun))
+                && Describe(profile.RunOf(definition)) == Describe(shown), "a new offer stores its bucket IDs and visible cards");
+            profile.CommitChange(next =>
+            {
+                var legacy = next.Runs.Single().Run;
+                legacy.ChosenBuckets = null;
+                foreach (var option in legacy.Offer.Options)
+                {
+                    if (option.BucketId == cult.Id) option.Cards[0] = cult.Cards[0];
+                    option.BucketId = null;
+                }
+                return 0;
+            });
+            Check(!File.ReadAllText(path).Contains("<ChosenBuckets"), "the legacy fixture has no recorded bucket history");
+            legacyOffer = Describe(profile.RunOf(definition));
+        }
+
+        string chosen;
+        using (var profile = new LocalProfile(path))
+        {
+            RunState state = profile.RunOf(definition);
+            int pick = state.Offer.Options.FindIndex(o => o.Title == cult.Title);
+            Check(Describe(state) == legacyOffer && state.Offer.Options.All(o => o.BucketId == null)
+                && !state.Offer.Options[pick].Cards.Contains(cthun), "a pre-fix pending offer reopens without rerolling");
+            profile.CommitFailure = step => { if (step == "replace") throw new IOException("injected write failure"); };
+            Reject(() => profile.ChooseRunReward(engine, pick), "a failed draft save reports failure");
+            profile.CommitFailure = null;
+            Check(Describe(profile.RunOf(definition)) == legacyOffer, "a failed draft save leaves the exact offer and history intact");
+            RunState after = profile.ChooseRunReward(engine, pick);
+            Check(after.ChosenBuckets.SequenceEqual(new[] { cult.Id }) && after.Deck.SequenceEqual(state.Deck.Concat(state.Offer.Options[pick].Cards)),
+                "retry commits the legacy title's bucket and its visible cards once");
+            chosen = Describe(after);
+        }
+
+        using (var profile = new LocalProfile(path))
+        {
+            RunState state = profile.RunOf(definition);
+            Check(Describe(state) == chosen && state.Passives.SequenceEqual(new[] { potion }),
+                "the selected theme and passive survive a profile reload");
+            while (state.BossesDefeated < 5)
+                state = state.Offer == null ? profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Won)
+                    : profile.ChooseRunReward(engine, 0);
+            profile.ChooseRunReward(engine, state.Offer.Options.FindIndex(o => o.Cards.Contains(potion)));
+        }
+        using (var profile = new LocalProfile(path))
+        {
+            Check(profile.RunOf(definition).Passives.SequenceEqual(new[] { potion, potion }), "both drafted Potions survive a profile reload");
+            profile.CommitChange(next =>
+            {
+                var saved = next.Runs.Single().Run;
+                saved.ChosenBuckets = null;
+                saved.Deck.Add(cthun);
+                return 0;
+            });
+            Check(profile.RunOf(definition).ChosenBuckets.SequenceEqual(new[] { cult.Id }), "a legacy deck with C'Thun resumes with the inferred Cult weight");
+        }
+
+        string found = Path.Combine(dir, "draft-found-cthun.xml");
+        using (var profile = new LocalProfile(found))
+        {
+            profile.StartRun(engine, "MAGE", "HERO_08", seed);
+            profile.ResolveRunFight(engine, profile.BeginRunFight(engine).Id, RunFightResult.Won, new[] { cthun });
+        }
+        using (var profile = new LocalProfile(found))
+        {
+            RunState state = profile.RunOf(definition);
+            Check(state.Deck.Contains(cthun) && state.ChosenBuckets.Count == 0, "a new save distinguishes finding C'Thun from a Cult pick");
+        }
     }
 
     private static void FightXpChecks(string dir, RunEngine engine)
