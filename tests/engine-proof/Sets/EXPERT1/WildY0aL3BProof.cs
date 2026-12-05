@@ -18,14 +18,16 @@ internal static class WildY0aL3BProof
     {
         WildY0aL3BLegacyProof.Run();
         WildSetsProof.Case("CS2_233", (g, p, id) => {
+            bool classic = id == "VAN_CS2_233";
+            int bladeAttack = classic ? 3 : 2;
             var held = Add(p, id);
             Core2026Proof.Check(!p.Options().Any(t => t.Source?.Id == held.Id), "Blade Flurry unplayable without a weapon");
             var enemy = Summon(p.Opponent, Yeti); var shield = Summon(p.Opponent, Squire); var mine = Summon(p, Yeti);
             Play(g, p, "CS2_080");
             PlayEntity(g, p, held);
-            Core2026Proof.Check(enemy.Damage == 2 && shield.Zone.Type == Zone.PLAY && !shield.HasDivineShield && shield.Damage == 0,
+            Core2026Proof.Check(enemy.Damage == bladeAttack && shield.Zone.Type == Zone.PLAY && !shield.HasDivineShield && shield.Damage == 0,
                 "Blade Flurry deals the weapon's Attack to every enemy minion (Divine Shield absorbs)");
-            Core2026Proof.Check(mine.Damage == 0 && p.Hero.Damage == 0 && p.Opponent.Hero.Damage == 0, "Blade Flurry spares friendly minions and both heroes");
+            Core2026Proof.Check(mine.Damage == 0 && p.Hero.Damage == 0 && p.Opponent.Hero.Damage == (classic ? bladeAttack : 0), "Blade Flurry damages eligible enemy characters only");
             Core2026Proof.Check(p.Hero.Weapon == null && p.Hero.AttackDamage == 0, "Blade Flurry destroys the weapon");
             Play(g, p, "CS2_106"); Play(g, p, "CS2_074");
             Core2026Proof.Check(p.Hero.Weapon.AttackDamage == 5, "Fiery War Axe plus Deadly Poison has 5 Attack");
@@ -36,13 +38,13 @@ internal static class WildY0aL3BProof
             Core2026Proof.Check(p.Hero.Weapon == null, "Blade Flurry destroyed the buffed weapon");
             var late = Summon(p.Opponent, Yeti);
             Summon(p, Thalnos); Play(g, p, "CS2_080"); Play(g, p, id);
-            Core2026Proof.Check(late.Damage == 3 && mine.Damage == 0, "Blade Flurry scales with Spell Damage (tag 370): 2 Attack plus 1");
+            Core2026Proof.Check(late.Damage == bladeAttack + 1 && mine.Damage == 0, "Blade Flurry scales with Spell Damage (tag 370): 2 Attack plus 1");
             StandardSetsProof.ParkBoard(p.Opponent);
             Play(g, p, "CS2_080"); Play(g, p, id);
-            Core2026Proof.Check(p.Hero.Weapon == null && p.Opponent.Hero.Damage == 0, "Blade Flurry on an empty enemy board still destroys the weapon");
+            Core2026Proof.Check(p.Hero.Weapon == null && p.Opponent.Hero.Damage == (classic ? bladeAttack + 5 + 2 * (bladeAttack + 1) : 0), "Blade Flurry on an empty enemy board still destroys the weapon");
             End(g);
             Play(g, p.Opponent, "CS2_106"); Play(g, p.Opponent, id);
-            Core2026Proof.Check(mine.Damage == 3 && p.Opponent.Hero.Weapon == null && p.Hero.Damage == 0, "Opponent's Blade Flurry hits only my minions with their weapon");
+            Core2026Proof.Check(mine.Damage == 3 && p.Opponent.Hero.Weapon == null && p.Hero.Damage == (classic ? 3 : 0), "opposing Blade Flurry uses the opposing weapon");
         });
         WildSetsProof.Case("EX1_124", (g, p, id) => {
             var enemy = Summon(p.Opponent, Yeti); var mine = Summon(p, Yeti);
@@ -240,19 +242,19 @@ internal static class WildY0aL3BProof
             Core2026Proof.Check(targets.Count == 3 && targets.All(t => t is Minion m && m.Controller == p), "Shadowstep targets friendly minions only");
             Play(g, p, "CS2_188", yeti); yeti.Damage = 2;
             PlayEntity(g, p, held, yeti);
-            var card = p.HandZone.Single(c => c.Card.Id == Yeti);
+            var card = p.HandZone.Single(c => c.Card.Id == yeti.Card.Id);
             Core2026Proof.Check(card.Cost == 2 && yeti.Zone.Type != Zone.PLAY, "Shadowstep returns the Yeti costing 2 less");
             PlayEntity(g, p, card);
             var replay = (Minion)card;
             Core2026Proof.Check(replay.Zone.Type == Zone.PLAY && replay.AttackDamage == 4 && replay.Damage == 0, "the replayed minion pays 2 and has no leftover buff or damage");
             int deck = p.DeckZone.Count;
             Play(g, p, id, thalnos);
-            Core2026Proof.Check(p.HandZone.Single(c => c.Card.Id == Thalnos).Cost == 0 && p.DeckZone.Count == deck, "Shadowstep returns Thalnos at cost 0 and no Deathrattle runs");
+            Core2026Proof.Check(p.HandZone.Single(c => c.Card.Id == thalnos.Card.Id).Cost == 0 && p.DeckZone.Count == deck, "Shadowstep returns Thalnos at cost 0 and no Deathrattle runs");
             Play(g, p, id, squire);
-            Core2026Proof.Check(p.HandZone.Single(c => c.Card.Id == Squire).Cost == 0, "Shadowstep cannot reduce a 1 cost below 0");
+            Core2026Proof.Check(p.HandZone.Single(c => c.Card.Id == squire.Card.Id).Cost == 0, "Shadowstep cannot reduce a 1 cost below 0");
             Core2026Proof.Check(enemy.Zone.Type == Zone.PLAY && enemy.Controller == p.Opponent, "Shadowstep leaves the enemy alone");
             WildY0aL3ALegacyProof.Resume(g, next => {
-                var back = next.Player1.HandZone.Single(c => c.Card.Id == Thalnos);
+                var back = next.Player1.HandZone.Single(c => c.Card.Id == thalnos.Card.Id);
                 End(next); End(next);
                 Core2026Proof.Check(back.Cost == 0, "Shadowstep discount outlasts the turn");
             });
@@ -261,27 +263,28 @@ internal static class WildY0aL3BProof
             End(g);
             var theirs = Summon(p.Opponent, Yeti);
             Play(g, p.Opponent, id, theirs);
-            Core2026Proof.Check(p.Opponent.HandZone.Any(c => c.Card.Id == Yeti && c.Cost == 2) && enemy.Zone.Type == Zone.PLAY, "Opponent's Shadowstep bounces their own minion");
+            Core2026Proof.Check(p.Opponent.HandZone.Any(c => c.Card.Id == yeti.Card.Id && c.Cost == 2) && enemy.Zone.Type == Zone.PLAY, "Opponent's Shadowstep bounces their own minion");
         });
         // held: used by Standard (plugin/LocalCardCatalog.cs, LocalDecks.cs or data/) until #87
         WildSetsProof.Held("EX1_145", (g, p, id) => {
+            int cost = id == "VAN_EX1_145" ? 1 : 2;
             var spell = Add(p, Fireball); var minionCard = Add(p, Yeti); var oppSpell = Add(p.Opponent, Fireball);
             Core2026Proof.Check(spell.Cost == 4, "Fireball costs 4");
             Play(g, p, id);
-            Core2026Proof.Check(spell.Cost == 2 && minionCard.Cost == 4 && oppSpell.Cost == 4, "Preparation discounts only your spells by 2");
+            Core2026Proof.Check(spell.Cost == cost && minionCard.Cost == 4 && oppSpell.Cost == 4, "Preparation discounts only your spells by the printed amount");
             PlayEntity(g, p, minionCard);
-            Core2026Proof.Check(spell.Cost == 2, "casting a minion does not use Preparation");
+            Core2026Proof.Check(spell.Cost == cost, "casting a minion does not use Preparation");
             var cheap = Add(p, "EX1_180"); var weapon = Add(p, "CS2_106"); g.DeathProcessingAndAuraUpdate();
-            Core2026Proof.Check(cheap.Cost == 0 && weapon.Cost == 3, "Preparation floors at 0 and ignores weapons cheap=" + cheap.Cost + " weapon=" + weapon.Cost);
+            Core2026Proof.Check(cheap.Cost == 0 && weapon.Cost == (id == "VAN_EX1_145" ? 2 : 3), "Preparation floors at 0 and ignores weapons cheap=" + cheap.Cost + " weapon=" + weapon.Cost);
             PlayEntity(g, p, spell, p.Opponent.Hero);
-            Core2026Proof.Check(p.UsedMana == 2 && p.Opponent.Hero.Damage == 6, "the discounted spell cost 2");
+            Core2026Proof.Check(p.UsedMana == cost && p.Opponent.Hero.Damage == 6, "the discounted cost is paid");
             Core2026Proof.Check(Add(p, Fireball).Cost == 4 && cheap.Cost == 1, "Preparation affects only the next spell");
             Play(g, p, id);
             var held = Add(p, Fireball); g.DeathProcessingAndAuraUpdate();
-            Core2026Proof.Check(held.Cost == 2, "second Preparation discounts again");
+            Core2026Proof.Check(held.Cost == cost, "second Preparation discounts again");
             WildY0aL3ALegacyProof.Resume(g, next => {
                 var inHand = next.IdEntityDic[held.Id];
-                Core2026Proof.Check(((IPlayable)inHand).Cost == 2, "Preparation survives clone and snapshot");
+                Core2026Proof.Check(((IPlayable)inHand).Cost == cost, "Preparation survives clone and snapshot");
                 End(next);
                 Core2026Proof.Check(((IPlayable)inHand).Cost == 4, "Preparation expires at the end of the turn");
             });
@@ -294,7 +297,7 @@ internal static class WildY0aL3BProof
             var theirs = Add(p.Opponent, Fireball);
             Core2026Proof.Check(theirs.Cost == 4, "my Preparation never discounts the opponent");
             Play(g, p.Opponent, id);
-            Core2026Proof.Check(theirs.Cost == 2 && held.Cost == 4, "Opponent's Preparation discounts only their own spells");
+            Core2026Proof.Check(theirs.Cost == cost && held.Cost == 4, "Opponent's Preparation discounts only their own spells");
         });
         // held: used by Standard (plugin/LocalCardCatalog.cs, LocalDecks.cs or data/) until #87
         WildSetsProof.Held("EX1_274", (g, p, id) => {

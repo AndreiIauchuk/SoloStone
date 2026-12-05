@@ -318,16 +318,17 @@ internal static class NativeResultsUI
         try
         {
             var r = flow.Receipt;
-            var league = NativeUIProbe.ResolveMedalLeague(r.Position(false), out _);
+            var format = r.Classic ? PegasusShared.FormatType.FT_CLASSIC : PegasusShared.FormatType.FT_STANDARD;
+            var league = NativeUIProbe.ResolveMedalLeague(r.Position(false), out _, r.Classic);
             int top = league.Ranks.Max(row => row.StarLevel);
             var rows = league.Ranks.Select(row => new LadderRankRow {
                 StarLevel = row.StarLevel, Stars = row.Stars, Legend = row.StarLevel == top }).ToArray();
             var before = NativeUIProbe.ProjectMedal(LadderRules.Medal(r.Position(false), league.ID, rows, r.ArrivedByWinBefore, r.Pace.Ladder),
-                r.Ladder.RatingBefore, r.SeasonGamesBefore, r.SeasonWinsBefore);
+                r.Ladder.RatingBefore, r.SeasonGamesBefore, r.SeasonWinsBefore, classic: r.Classic);
             var after = NativeUIProbe.ProjectMedal(LadderRules.Medal(r.Position(true), league.ID, rows, r.ArrivedByWinAfter, r.Pace.Ladder),
-                r.Ladder.RatingAfter, r.SeasonGamesAfter, r.SeasonWinsAfter);
+                r.Ladder.RatingAfter, r.SeasonGamesAfter, r.SeasonWinsAfter, classic: r.Classic);
             var translator = new MedalInfoTranslator(after, before);
-            rankChange = translator.GetChangeType(NativeUIProbe.LocalDeckFormat).ToString();
+            rankChange = translator.GetChangeType(format).ToString();
             NativeRewardUI.LoadRaw(RankPrefab, raw => {
                 if (!flow.IsCurrent(match, generation, LocalResultsPhase.Rank)) return;
                 GameObject instance = null;
@@ -339,7 +340,7 @@ internal static class NativeResultsUI
                     finally { instantiatingRank = false; }
                     foreach (var array in instance.GetComponentsInChildren<RankedStarArray>(true)) TrackRankArray(array);
                     rank = instance.GetComponent<RankChangeTwoScoop_NEW>() ?? throw new InvalidOperationException("Rank component missing.");
-                    rank.Initialize(translator, NativeUIProbe.LocalDeckFormat, () => {
+                    rank.Initialize(translator, format, () => {
                         if (!flow.IsCurrent(match, generation, LocalResultsPhase.Rank)) return;
                         rankClickable = false; rank = null;
                         flow.Complete(match, generation, LocalResultsPhase.Rank);

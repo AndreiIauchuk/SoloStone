@@ -17,7 +17,7 @@ internal static partial class NativeUIProbe
         {
             var saved = Profile.GetDraft(receipt.Granted.DeckId.Value);
             if (!decks.ContainsKey(saved.Id))
-                decks.Add(saved.Id, LocalProfile.LedgerDeck(saved.Name, saved.Hero, saved.Cards, saved.Sideboards, false));
+                decks.Add(saved.Id, LocalProfile.LedgerDeck(saved.Name, saved.Hero, saved.Cards, saved.Sideboards, false, saved.Format));
             var manager = CollectionManager.Get() ?? throw new InvalidOperationException("Native collection unavailable during shop commit");
             // Retry a partial projection without recharging or adding the same saved deck twice.
             if (manager.GetDeck(saved.Id) == null || manager.GetBaseDeck(saved.Id) == null)

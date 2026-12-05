@@ -114,7 +114,7 @@ namespace SabberStoneCore.Auras
 			Effects = prototype.Effects;
 			Condition = prototype.Condition;
 			RemoveTrigger = prototype.RemoveTrigger;
-			EnchantmentCard = prototype.EnchantmentCard;
+			EnchantmentCard = Loader.ClassicMatchCatalog.Resolve(owner.Game, prototype.EnchantmentCard);
 			Restless = prototype.Restless;
 			On = prototype.On;
 
@@ -140,7 +140,7 @@ namespace SabberStoneCore.Auras
 			// lazily written field leaks into every later snapshot/history definition that freezes it (det466).
 			var instance = new Aura(this, owner);
 			if (instance.Effects == null)
-				instance.Effects = EnchantmentCard.Power.Enchant.Effects;
+				instance.Effects = instance.EnchantmentCard.Power.Enchant.Effects;
 
 			AddToGame(owner, instance);
 

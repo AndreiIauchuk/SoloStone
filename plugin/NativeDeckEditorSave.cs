@@ -6,10 +6,8 @@ using PegasusShared;
 
 internal static partial class NativeUIProbe
 {
-    // SoloStone presents Standard everywhere: every local deck header, the picker, ladder medal and results screens.
-    // Offline the client has no set-rotation timings, so it classes every set Standard; the engine (always FT_WILD
-    // internally) and LocalDecks/LocalCardCatalog keep enforcing the real meta pool. Not persisted: profiles store no format.
-    internal const FormatType LocalDeckFormat = FormatType.FT_STANDARD;
+    // Current Play format. Each deck header retains the format of its own saved deck.
+    internal static FormatType LocalDeckFormat { get; set; } = FormatType.FT_STANDARD;
 
     // Live 2026-10-30: offline the client has no server-delivered King of the Underbelly subset (ALLOWED_SIDEBOARD_SUBSET
     // 19499 is empty), so DeckRule_SideboardSubset refused every contraband pick ("invalid cards in your sideboard",
@@ -77,13 +75,14 @@ internal static partial class NativeUIProbe
         var entries = DeckEntries(working);
         string[] ids = entries.Select(card => card.Id).ToArray();
         string hero = NativeBaseHero(working);
-        ValidateNativeDeckCards(ids);
+        if (working.FormatType != FormatType.FT_CLASSIC) ValidateNativeDeckCards(ids);
         if (!NativeDeckRunes.Compatible(hero, ids, working.GetRuneOrder()))
             throw new InvalidOperationException("Native runes do not cover the deck cards.");
         var persisted = profile.GetDraft(working.ID)
             ?? throw new InvalidOperationException("Unknown local deck: " + working.ID);
         if (hero != persisted.Hero) throw new InvalidOperationException("The deck hero class changed.");
         var boards = ReadSideboards(working);
+        if (working.FormatType == FormatType.FT_CLASSIC) LocalDecks.ClassicDraft(working.Name, hero, ids, boards, false);
         // The deck tray's card back and hero skin are per-deck cosmetics, saved with the cards. Cards untouched since
         // the projected baseline (rename, card back, hero skin, pet) keep the saved cards and versions exactly: the
         // projection may show other versions (best owned copy, Normal ghost) and must never rewrite them. A saved version
@@ -125,7 +124,7 @@ internal static partial class NativeUIProbe
     internal static void ProjectSavedDraft(LocalCustomDeck saved, CollectionDeck working, CollectionDeck prior,
         NetCache.DeckHeader header, long rank)
     {
-        var expected = ExpectedHeader(saved.Id, LocalProfile.LedgerDeck(saved.Name, saved.Hero, saved.Cards, saved.Sideboards, false),
+        var expected = ExpectedHeader(saved.Id, LocalProfile.LedgerDeck(saved.Name, saved.Hero, saved.Cards, saved.Sideboards, false, saved.Format),
             saved.Name, rank, saved.Cosmetics);
         working.SetRuneOrder(NativeDeckRunes.Order(saved.Hero, saved.Cards));
         working.SortOrder = rank;
@@ -146,7 +145,7 @@ internal static partial class NativeUIProbe
             ID = id, Name = name, Hero = cosmetics?.HeroSkin ?? deck.Hero, HeroPower = deck.Hero + "bp",
             HeroOverridden = cosmetics?.HeroSkin != null, RandomHeroUseFavorite = cosmetics?.RandomHeroUseFavorite ?? false,
             CosmeticCoin = cosmetics?.Coin is int coin && !string.IsNullOrEmpty(NativeMatch.NativeCoinCard(coin)) ? cosmetics.Coin : null, RandomCoinUseFavorite = cosmetics?.RandomCoinUseFavorite ?? true,
-            Type = DeckType.NORMAL_DECK, CardBack = random ?? cosmetics?.CardBack, FormatType = LocalDeckFormat, SortOrder = rank,
+            Type = DeckType.NORMAL_DECK, CardBack = random ?? cosmetics?.CardBack, FormatType = deck.IsClassic ? FormatType.FT_CLASSIC : FormatType.FT_STANDARD, SortOrder = rank,
             SourceType = DeckSourceType.DECK_SOURCE_TYPE_NORMAL, Rune1 = runes[0], Rune2 = runes[1], Rune3 = runes[2],
             Pet = cosmetics?.PetFamily == null ? (int?)null : LocalShop.Default.PetNativeId(cosmetics.PetFamily),
             PetVariant = cosmetics?.PetForm == null ? (int?)null : NativeMatch.NativePetVariant(cosmetics.PetForm),
@@ -364,7 +363,7 @@ internal static partial class NativeUIProbe
     }
 
     private static bool SupportedNativeEnvelope(CollectionDeck deck) => deck != null
-        && deck.Type == DeckType.NORMAL_DECK && deck.FormatType == LocalDeckFormat
+        && deck.Type == DeckType.NORMAL_DECK && (deck.FormatType == FormatType.FT_STANDARD || deck.FormatType == FormatType.FT_CLASSIC)
         && deck.SourceType == DeckSourceType.DECK_SOURCE_TYPE_NORMAL
         && (!deck.HeroOverridden || LocalDecks.PlayerHeroes.Contains(NativeBaseHero(deck)))
         && deck.CreatedFromShareableDeck == null && SupportedSideboards(deck)

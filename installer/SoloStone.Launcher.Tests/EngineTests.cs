@@ -49,12 +49,12 @@ static partial class Program
         return payload;
     }
     static int fixtures;
-    static Fixture NewFixture(string temp,bool separateClient=true,string profile=null) {
+    static Fixture NewFixture(string temp,bool separateClient=true,string profile=null,int saveSchema=15) {
         string b=Path.Combine(temp,"e"+(++fixtures)); Directory.CreateDirectory(b);
         var f=new Fixture { Base=b, Root=Path.Combine(b,"root"), Saves=Path.Combine(b,"saves") };
         f.App=Path.Combine(f.Root,"app"); f.Client=separateClient?Path.Combine(b,"elsewhere","copy"):Path.Combine(f.Root,"client");
         f.Host=new FakeHost { SaveRoot=f.Saves, Root=f.Root };
-        var payload=WriteAppTree(f.App,"1.0.0",15,"plugin 1.0.0",new[]{"OldOnly.dll","sub/old.txt"},new[]{"BepInEx/plugins/oldextra.dll"});
+        var payload=WriteAppTree(f.App,"1.0.0",saveSchema,"plugin 1.0.0",new[]{"OldOnly.dll","sub/old.txt"},new[]{"BepInEx/plugins/oldextra.dll"});
         WriteRel(f.App,"unins000.exe","inno uninstaller"); WriteRel(f.App,".solostone-app","owner");
         string source=Path.Combine(b,"game"); var tested=FakeClient(source,"37.0.0");
         var files=new Dictionary<string,string>(tested.Files);
@@ -489,6 +489,20 @@ static partial class Program
         Check(Path.GetDirectoryName(restored.MovedAsideTo)==new Backups(h.Root).Folder && new Backups(h.Root).List().Length==1,"replaced tree is not a pruned backup");
         var now=h.Engine().Rollback();
         Check(now.Outcome==RollbackOutcome.Done,"rollback possible after restoring the pre-update saves");
+        // Merely changing the preferred Play format writes a profile the V18 build cannot read.
+        var classic=NewFixture(temp,profile:ProfileXml(18),saveSchema:18);
+        Check(Update(classic,"2.0.0",19).Outcome==UpdateOutcome.Swapped,"swap from V18 to Classic");
+        classic.Engine().ReportHealth(HealthOutcome.Confirmed,null);
+        string classicPath=Path.Combine(classic.Saves,"profile.xml");
+        string classicProfile=ProfileXml(19).Replace("</LocalProfileData>","<PlayMode>classic</PlayMode></LocalProfileData>");
+        File.WriteAllText(classicPath,classicProfile);
+        var classicRollback=classic.Engine().Rollback();
+        Check(classicRollback.Outcome==RollbackOutcome.SaveSchemaTooNew && classicRollback.OffersBackup
+            && new Backups(classic.Root).Verified(classicRollback.BackupId).SaveSchema==18
+            && File.ReadAllText(classicPath)==classicProfile,"Classic preference blocks rollback and offers pre-update V18 save");
+        classic.Engine().RestoreBackup(classicRollback.BackupId);
+        Check(classic.Engine().Rollback().Outcome==RollbackOutcome.Done,"Classic rollback succeeds after restoring V18");
+
         // Newest backup too new for the previous version: the older one is offered, and with none left nothing is.
         var k=NewFixture(temp); Check(Update(k,"2.0.0").Outcome==UpdateOutcome.Swapped,"swap"); k.Engine().ReportHealth(HealthOutcome.Confirmed,null);
         string oldest=new Backups(k.Root).List().Single().Id;

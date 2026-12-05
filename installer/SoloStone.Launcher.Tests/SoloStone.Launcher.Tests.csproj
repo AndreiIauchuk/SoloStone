@@ -19,6 +19,7 @@
     <Content Include="../../plugin/ClientChecks.cs" Link="plugin-source/ClientChecks.cs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../plugin/NativeResultsUI.cs" Link="plugin-source/NativeResultsUI.cs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../plugin/client-bindings.txt" Link="plugin-source/client-bindings.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../plugin/classic-bindings.txt" Link="plugin-source/classic-bindings.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../plugin/ClientBridge.cs" Link="plugin-source/ClientBridge.cs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../plugin/SelectedProfile.cs" Link="plugin-source/SelectedProfile.cs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../plugin/LocalProfile.cs" Link="plugin-source/LocalProfile.cs" CopyToOutputDirectory="PreserveNewest" />

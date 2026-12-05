@@ -35,6 +35,8 @@ namespace SabberStoneCore.Model.Snapshots
             var seen = new HashSet<object>(ReferenceEquality.Instance);
             foreach (Card card in Cards.All.OrderBy(c => c.Id, StringComparer.Ordinal))
                 Visit(card, "card/" + card.Id + "/v1", seen);
+            foreach (Card card in Loader.ClassicMatchCatalog.ScopedDefinitions.OrderBy(c => c.Id, StringComparer.Ordinal))
+                Visit(card, "classic/" + card.Id + "/v1", seen);
             foreach (var recipe in Actions.AssembleRules.SummonRecipes)
             {
                 _keys.Add(recipe.Run, recipe.Key);

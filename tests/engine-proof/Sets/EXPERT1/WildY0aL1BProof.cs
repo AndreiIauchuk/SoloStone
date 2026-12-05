@@ -132,10 +132,11 @@ internal static class WildY0aL1BExpertProof
         var yeti = Add(p, "CS2_182"); var spell = Add(p, "CS2_008"); var wisp = Add(p, "CS2_231");
         var theirYeti = Add(p.Opponent, "CS2_182");
         var deckTop = p.DeckZone.TopCard;
+        int originalDeckCost = deckTop.Cost;
         var merc = (Minion)Play(g, p, id);
         Core2026Proof.Check(merc.AttackDamage == 7 && merc.Health == 6 && merc.Card.Cost == 5, id + " is a 5-mana 7/6");
         Core2026Proof.Check(yeti.Cost == 7 && wisp.Cost == 3 && spell.Cost == 0, id + " my hand minions cost (3) more, spells do not");
-        Core2026Proof.Check(theirYeti.Cost == 4 && deckTop.Cost == 4, id + " opponent hand and my deck are unchanged");
+        Core2026Proof.Check(theirYeti.Cost == 4 && deckTop.Cost == originalDeckCost, id + " opponent hand and my deck are unchanged");
         var later = Add(p, "CS2_182"); var tall = Add(p, "CS2_186");
         g.DeathProcessingAndAuraUpdate();
         Core2026Proof.Check(later.Cost == 7 && tall.Cost == 10, id + " cards that arrive later cost more too " + later.Cost + "/" + tall.Cost);
@@ -378,7 +379,7 @@ internal static class WildY0aL1BExpertProof
         Resume(g, next => {
             End(next);
             var restoredBot = (IPlayable)next.IdEntityDic[bot.Id];
-            Core2026Proof.Check(restoredBot.Zone.Type == Zone.HAND && next.Player1.BoardZone[slot].Card.Id == "CS2_231",
+            Core2026Proof.Check(restoredBot.Zone.Type == Zone.HAND && next.Player1.BoardZone[slot].Card.Id == wisp.Card.Id,
                 id + " the swap also happens in a restored game");
         });
         End(g);
@@ -388,7 +389,7 @@ internal static class WildY0aL1BExpertProof
         Core2026Proof.Check(spells.Count(s => s.Zone == p.HandZone) == 9 && p.HandZone.Count == 10, id + " moves no spell");
         Core2026Proof.Check(bot.Damage == 0 && bot.Health == 3, id + " returns to hand undamaged");
         Core2026Proof.Check(p.Hero.Damage == 0 && p.Opponent.Hero.Damage == 0 && left.Damage == 0 && right.Damage == 0, id + " no Battlecry or damage from the swap");
-        var picks = new HashSet<string>(); var candidates = new[] { "CS2_231", "CS2_186", "CS2_189", "CS2_200" };
+        var picks = new HashSet<string>(); var candidates = new[] { "CS2_231", "CS2_186", "CS2_189", "CS2_200" }.Select(c => id == "VAN_EX1_006" ? "VAN_" + c : c).ToArray();
         for (int i = 0; i < 6; i++)
         {
             ClearHand(p, bot);

@@ -328,7 +328,7 @@ namespace SabberStoneCore.Model.Entities
 
 		/// <summary>Builds a new subclass of entity that can be added to a SabberStone game instance.</summary>
 		/// <param name="controller">The controller of the entity.</param>
-		/// <param name="card">The card from which the entity must be derived.</param>
+		/// <param name="definition">The card from which the entity must be derived.</param>
 		/// <param name="tags">The tags preset for the entity.</param>
 		/// <param name="zone">The zone in which the entity must spawn.</param>
 		/// <param name="id">The EntityID to assign to the newly created entity.</param>
@@ -340,8 +340,12 @@ namespace SabberStoneCore.Model.Entities
 			IDictionary<GameTag, int> tags = null,
 			in IZone zone = null, in int id = -1, in int zonePos = -1,
 			in IEntity creator = null)
-		{
-			Game game = controller.Game;
+		    => Create(controller, Loader.ClassicMatchCatalog.Resolve(controller.Game, card), tags, zone, id, zonePos, creator);
+
+        private static IPlayable Create(in Controller controller, in Card card, IDictionary<GameTag, int> tags,
+            in IZone zone, in int id, in int zonePos, in IEntity creator)
+        {
+            Game game = controller.Game;
 
 			tags = tags ?? new EntityData();
 			//tags[GameTag.CARD_ID] = card.AssetId;

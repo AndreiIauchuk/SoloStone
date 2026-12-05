@@ -535,7 +535,7 @@ public sealed class NativeMatch
     {
         if (player == null) throw new ArgumentNullException(nameof(player));
         playerDeck = LocalProfile.PlayableDeck(player.Name, player.Hero, player.CardIds,
-            player.Sideboards.Select(row => new LocalSideboard { Source = row.Key, Cards = row.Value.ToList() }));
+            player.Sideboards.Select(row => new LocalSideboard { Source = row.Key, Cards = row.Value.ToList() }), player.IsClassic ? LocalProfile.ClassicFormat : null);
         opponentDeck = LocalDecks.Get(opponent);
         playerHero = ResolveHero(playerDeck.Hero);
         playerCards = playerDeck.Build();
@@ -608,6 +608,7 @@ public sealed class NativeMatch
     public string EngineStartHero { get; private set; }
     public string EngineStartOpponentHero { get; private set; }
     public string EngineStartCards { get; private set; }
+    internal bool IsClassic => playerDeck?.IsClassic == true;
     public int EngineStartCount { get; private set; }
     public int Seed => seed;
     // The pending record supplies this on launch/replay; null rolls only for a new standalone match.
@@ -840,6 +841,11 @@ public sealed class NativeMatch
             if (!StableSeed.TestFirstPlayer.HasValue)
 #endif
                 firstPlayer = StableSeed.ApplyFirstPlayerRules(firstPlayer, humanCards.Select(card => card.Id), botCards.Select(card => card.Id));
+#if ENGINE_SOURCE
+            bool classic = IsClassic;
+            if (classic != (opponentDeck?.IsClassic == true) || (classic && setup != null))
+                throw new InvalidOperationException("Classic matches require two Classic decks.");
+#endif
             return new GameConfig
             {
                 Player1Name = "Player",
@@ -852,17 +858,21 @@ public sealed class NativeMatch
                 Player2HeroClass = botHero.Class,
                 Player2HeroCard = botHero,
                 Player2Deck = botCards,
+#if ENGINE_SOURCE
+                FormatType = classic ? FormatType.FT_CLASSIC : FormatType.FT_WILD,
+#else
                 FormatType = FormatType.FT_WILD,
+#endif
                 StartPlayer = firstPlayer,
                 Shuffle = true,
                 RandomSeed = seed,
                 SkipMulligan = false,
                 History = true,
 #if ENGINE_SOURCE
-                EnableCorpses = true,
+                EnableCorpses = !classic,
                 // The live match is FT_WILD (the client shows the format), but random effects play the Standard pool; an
                 // encounter (a run's boss fight, a debug scenario's boss keys) plays the Wild pool its legacy cards come from.
-                PoolFormat = setup != null ? SabberStoneCore.Config.GenerationFormat.Wild : SabberStoneCore.Config.GenerationFormat.Standard,
+                PoolFormat = classic ? SabberStoneCore.Config.GenerationFormat.Classic : setup != null ? SabberStoneCore.Config.GenerationFormat.Wild : SabberStoneCore.Config.GenerationFormat.Standard,
                 Player1Sideboards = setup != null && setup.ReplacesPlayerDeck ? null : playerDeck?.Sideboards,
                 Player2Sideboards = setup != null && setup.ReplacesNpcDeck ? null : opponentDeck?.Sideboards,
                 Player1StartingHealth = setup?.PlayerStartingHealth ?? 0,
@@ -4848,7 +4858,7 @@ public sealed class NativeMatch
             var row = list[at];
             if (End(row)) depth++;
             else if (Start(row)) depth--;
-            else if (depth == 0 && row.HasFullEntity && row.FullEntity.Name == "EX1_tk33")
+            else if (depth == 0 && row.HasFullEntity && (row.FullEntity.Name == "EX1_tk33" || row.FullEntity.Name == "VAN_EX1_tk33"))
             {
                 creation = at;
                 break;

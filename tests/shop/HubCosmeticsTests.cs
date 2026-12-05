@@ -47,6 +47,9 @@ internal static class HubCosmeticsTests
         int[] present = Enumerable.Range(1, 200).ToArray();
         check(BoardChoice.ForPlayer(5, present, 0, 3, new int[0]) == 3, "a fixed free board always loads");
         check(BoardChoice.ForPlayer(5, present, 0, 13, new int[0]) == BoardChoice.ForPlayer(5, present, 0, 0, new int[0]), "an unowned selection falls back to random owned");
+        var classic = Enumerable.Range(0, 400).Select(seed => BoardChoice.ForPlayer(seed, present, 0, 0, new[] { 13 }, true));
+        check(classic.Distinct().OrderBy(id => id).SequenceEqual(new[] { 1, 2, 3, 4 }), "Classic random uses the four launch boards");
+        check(BoardChoice.ForPlayer(5, present.Concat(new[] { 13 }), 0, 13, new[] { 13 }, true) == 13, "Classic honors an equipped shop board");
         var picks = Enumerable.Range(0, 400).Select(seed => BoardChoice.ForPlayer(seed, present, 0, 0, new int[0])).ToArray();
         check(picks.All(LocalHubCosmetics.DefaultBoards.Contains) && picks.Distinct().Count() == 7, "random owned varies across matches among owned boards");
         check(Enumerable.Range(0, 400).All(seed => BoardChoice.ForPlayer(seed, present, 0, 0, new int[0]) == picks[seed]), "same seed, same board");

@@ -90,7 +90,7 @@ internal static class WildY0aL1ALegacyProof
         var m = (Minion)Play(g, p, id);
         Only(m, id);
         Core2026Proof.Check(m.Card.Text == "" || m.Card.Text == null, id + " has no text");
-        Core2026Proof.Check(m.Card.Races.Contains(race) && m.Card.Races.Count == 1, id + " printed race");
+        Core2026Proof.Check(id == "VAN_CS2_118" ? m.Card.Races.Count == 0 : m.Card.Races.Contains(race) && m.Card.Races.Count == 1, id + " printed race");
         Core2026Proof.Check(m.AttackDamage == m.Card.ATK && m.Health == m.Card.Health && AttackTargets(p, m).Count == 0,
             id + " vanilla body, summoning sick");
         Silence(g, m);
@@ -269,7 +269,7 @@ internal static class WildY0aL1ALegacyProof
         var friend = Summon(p, "CS2_182"); var enemy = Summon(p.Opponent, "CS2_182");
         var held = Add(p, "CS2_182");
         var leader = (Minion)Play(g, p, id);
-        Core2026Proof.Check(leader.AttackDamage == 2 && leader.Health == 3 && leader.Card.Cost == 3, id + " is a 3-mana 2/3 in 37.0");
+        Core2026Proof.Check(leader.AttackDamage == 2 && leader.Health == (id == "VAN_CS2_122" ? 2 : 3) && leader.Card.Cost == 3, id + " printed stats and cost");
         Core2026Proof.Check(friend.AttackDamage == 5 && friend.Health == 5 && leader.AttackDamage == 2 && enemy.AttackDamage == 4
             && ((Minion)held).AttackDamage == 4, id + " gives other friendly board minions +1 Attack only");
         var late = Summon(p, "CS2_182");

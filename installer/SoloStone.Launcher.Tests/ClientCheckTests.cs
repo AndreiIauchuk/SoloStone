@@ -175,6 +175,20 @@ static partial class Program
         var rows=FixtureRows();
         Check(rows.Length>12 && rows.Any(r=>r.Contains("Generic")) && rows.Any(r=>r.Contains("+Inner")),"the fixture produced rows: "+rows.Length);
         var missing=ClientBindings.Missing(rows,ThisProcess);
+        var classicRows=ClientBindings.ReadRows(File.OpenRead(Path.Combine(AppContext.BaseDirectory,"plugin-source","classic-bindings.txt")));
+        var shippedRows=new HashSet<string>(ClientBindings.ReadRows(File.OpenRead(Path.Combine(AppContext.BaseDirectory,"plugin-source","client-bindings.txt"))),StringComparer.Ordinal);
+        Check(classicRows.All(line => {
+            var fields=line.Split(new[]{'\t'},2);
+            return fields.Length==2 && new[]{"mode","decoration","recipes"}.Contains(fields[0]) && shippedRows.Contains(fields[1]);
+        }),"each optional binding names a shipped target and a recognized Classic feature");
+        const string classicPicker="M\tAssembly-CSharp\tDeckPickerTrayDisplay\tOnFormatTypePickerPopupEvent\t(System.String)";
+        const string sharedPicker="M\tAssembly-CSharp\tOptions\tGetFormatType\t()";
+        var disabled=new List<string>();
+        var absent=new ClientBindings.Client { Type=(assembly,name)=>null, Assembly=name=>false, Iterator=method=>false };
+        var blockers=ClientBindings.CheckFeatures(new[]{classicPicker},absent,classicRows,(feature,reason)=>disabled.Add(feature));
+        Check(blockers.Count==0 && disabled.SequenceEqual(new[]{"mode"}),"missing Classic picker disables only Classic");
+        blockers=ClientBindings.CheckFeatures(new[]{classicPicker,sharedPicker},absent,classicRows,(feature,reason)=>{});
+        Check(blockers.Count==1 && blockers[0].Contains("Options.GetFormatType"),"a missing shared format binding still refuses startup");
         Check(missing.Count==0,"metadata and reflection spell signatures alike: "+string.Join("; ",missing));
         string own=typeof(BindingFixture<>).Assembly.GetName().Name;
         foreach(var planted in new[]{
@@ -316,7 +330,7 @@ static partial class Program
         string bridge=PluginSource("ClientBridge.cs");
         string initialize=bridge.Substring(bridge.IndexOf("public static void Initialize(",StringComparison.Ordinal));
         initialize=initialize.Substring(0,initialize.IndexOf("internal static void OpenSaves()",StringComparison.Ordinal));
-        Check(!initialize.Contains("BindStartupPath") && Regex.IsMatch(initialize,@"#if STANDARD_PROOF\s+OpenSaves\(\);"),"ClientBridge.Initialize binds nothing, except a candidate's fixed snapshot");
+        Check(!initialize.Contains("BindStartupPath") && Regex.Matches(initialize,@"\bOpenSaves\(").Count==1 && Regex.IsMatch(initialize,@"#if STANDARD_PROOF\s+InstallNpcWorld\(\);\s+OpenSaves\(\);"),"ClientBridge.Initialize binds nothing, except a candidate's fixed snapshot");
         string results=PluginSource("NativeResultsUI.cs");
         Check(Regex.IsMatch(results,@"BlockNetCacheRequest\(method\.Name\)\)\s+harmony\.Patch\(method, prefix: new HarmonyMethod\(typeof\(NativeResultsUI\), nameof\(BeforeCacheRequest\)\) \{ priority = Priority\.First \}\);\s+//[^\n]*\n\s+else ClientChecks\.NoteSelfAdapting\(method\);"),"only the observing patches are optional: a blocked NetCache request stays required");
         foreach(string blocked in new[]{"RegisterScreenEndOfGame","RequestNetCacheObject","NetCacheReload_Internal"}) Check(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"plugin-source","client-bindings.txt")).Contains("M\tAssembly-CSharp\tNetCache\t"+blocked+"\t"),"a blocked NetCache request is a V1 row: "+blocked);

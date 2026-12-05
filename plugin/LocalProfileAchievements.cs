@@ -318,7 +318,7 @@ public sealed partial class LocalProfile
 #if ENGINE_SOURCE
         var all = LocalShop.StandardCollectionCards.Where(card => card != null && !LocalCardCatalog.IsCore(card.Id)).ToArray();
         var result = new SortedDictionary<string, EngineCard[]>(StringComparer.Ordinal);
-        foreach (string type in FairPackRules.PackTypes.Where(type => type != FairPackRules.Standard && type != FairPackRules.Legacy))
+        foreach (string type in FairPackRules.PackTypes.Where(type => type != FairPackRules.Classic && type != FairPackRules.Standard && type != FairPackRules.Legacy))
         {
             var sets = new HashSet<CardSet>(FairPackRules.Eligible(type, FairPackRules.RuleVersion).Select(card => card.Set));
             var roster = all.Where(card => sets.Contains(card.Set))

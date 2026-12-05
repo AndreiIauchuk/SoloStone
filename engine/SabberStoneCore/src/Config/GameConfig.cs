@@ -20,7 +20,7 @@ using System.Collections.Generic;
 namespace SabberStoneCore.Config
 {
 	/// <summary>Pool policy of a match for random generation.</summary>
-	public enum GenerationFormat { Standard, Wild }
+	public enum GenerationFormat { Standard, Wild, Classic }
 
 	/// <summary>
 	/// Holds all configuration values to create a new <see cref="Game"/> instance.
@@ -208,10 +208,11 @@ namespace SabberStoneCore.Config
 
 		/// <summary>
 		/// Which card pool this match's random effects (random minions, random cards, random spells, Discover)
-		/// draw from. It is the match's pool policy and is deliberately not derived from <see cref="FormatType"/>,
-		/// which also reaches the client. Wild is Standard plus an empty extension hook until Wild pools exist.
+		/// draw from. Classic matches always use the Classic pool. Other formats use this setting independently
+		/// of the client format. Wild is Standard plus an empty extension hook until Wild pools exist.
 		/// </summary>
 		public GenerationFormat PoolFormat { get; set; } = GenerationFormat.Standard;
+		internal GenerationFormat EffectivePoolFormat => FormatType == FormatType.FT_CLASSIC ? GenerationFormat.Classic : PoolFormat;
 
 		// Replay hosts set this for records written before the random pool policy was recorded: they keep the
 		// frozen legacy lists, like UnversionedDarkGiftReplay does for gifts. MemberwiseClone preserves it.

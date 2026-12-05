@@ -414,6 +414,12 @@ namespace SabberStoneCore.Model
         internal void SetPrintedCharge(bool charge)
         { Charge = charge; if (charge) Tags[GameTag.CHARGE] = 1; else Tags.Remove(GameTag.CHARGE); }
 
+        internal void SetPrintedSpellPower(int amount)
+        { SpellPower = amount; Tags[GameTag.SPELLPOWER] = amount; }
+
+        internal void SetPrintedCantAttack()
+        { CantAttack = true; Tags[GameTag.CANT_ATTACK] = 1; }
+
         internal void SetPrintedLifesteal(bool lifesteal)
         { LifeSteal = lifesteal; if (lifesteal) Tags[GameTag.LIFESTEAL] = 1; else Tags.Remove(GameTag.LIFESTEAL); }
 

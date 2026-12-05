@@ -31,7 +31,7 @@ internal static partial class NativeUIProbe
     private static bool LocalRecipeTemplates(FormatType __0, TAG_CLASS __1, ref List<CollectionManager.TemplateDeck> __result)
     {
         if (!active) return true;
-        __result = NativeRecipeSafety.OrDefault(() => RecipeTemplates.ForClass(Profile.OwnedRecipes, __0, __1),
+        __result = NativeRecipeSafety.OrDefault(() => __0 == FormatType.FT_CLASSIC ? NativeClassicRecipes.ForClass(__1) : RecipeTemplates.ForClass(Profile.OwnedRecipes, __0, __1),
             new List<CollectionManager.TemplateDeck>(), LogRecipeFailure);
         return false;
     }
@@ -43,6 +43,7 @@ internal static partial class NativeUIProbe
             var draft = Profile.GetDraft(CollectionManager.Get()?.GetEditedDeck()?.ID ?? 0);
             if (draft != null && draft.SourceRecipeId == null && draft.Cards.Count == 0 && draft.Sideboards.Count == 0)
                 committedRecipePickers.Remove(__instance);
+            if (__0 == FormatType.FT_CLASSIC) return true; // Native template IDs already bind the installed artwork and labels.
             var templates = RecipeTemplates.ForClass(Profile.OwnedRecipes, __0, __1);
             var buttons = (List<DeckTemplatePickerButton>)Field(__instance, "m_pickerButtons");
             var visible = NativeRecipeTemplates.ButtonVisibility(templates.Count, buttons.Count);
@@ -168,15 +169,21 @@ internal static partial class NativeUIProbe
             id = working.ID;
             var prior = manager.GetBaseDeck(id) ?? throw new InvalidOperationException("Recipe base deck unavailable.");
             var header = DeckHeaders().Decks.Single(row => row.ID == id);
-            var prepared = NativeRecipeTemplates.PrepareChoice(NativeRecipeLibrary.Current, recipe,
-                Profile.GetDraft(id), Profile.OwnedRecipes, cardId => manager.GetTotalOwnedCount(cardId), Profile.OwnedCount);
-            // Commit before filling native slots or firing callbacks; failed writes leave native draft untouched.
             stage = "commit";
-            var saved = Profile.SaveDeckFromRecipe(recipe.Id, prepared, id);
+            LocalCustomDeck saved;
+            if (selectedTemplate?.m_formatType == FormatType.FT_CLASSIC)
+                saved = NativeClassicRecipes.Save(Profile, id, selectedTemplate);
+            else
+            {
+                var prepared = NativeRecipeTemplates.PrepareChoice(NativeRecipeLibrary.Current, recipe,
+                    Profile.GetDraft(id), Profile.OwnedRecipes, cardId => manager.GetTotalOwnedCount(cardId), Profile.OwnedCount);
+                saved = Profile.SaveDeckFromRecipe(recipe.Id, prepared, id);
+            }
+            string recipeId = recipe?.Id ?? ("classic-" + selectedTemplate.m_deckTemplateId);
             committed = true;
             committedRecipePickers.Add(__instance);
             Navigation.RemoveHandler(__instance.OnNavigateBack);
-            decks[id] = LocalProfile.LedgerDeck(saved.Name, saved.Hero, saved.Cards, saved.Sideboards, false);
+            decks[id] = LocalProfile.LedgerDeck(saved.Name, saved.Hero, saved.Cards, saved.Sideboards, false, saved.Format);
             stage = "fill-native";
             // CommitFakeDeckChanges uses CopyContents/AddCardsFrom, which rejects unowned sideboard cards.
             // Fill the real working deck with allowInvalid, preserving both main and sideboard ghosts.
@@ -204,9 +211,9 @@ internal static partial class NativeUIProbe
             if (working.HasClass(TAG_CLASS.DEATHKNIGHT))
                 TutorialDeathKnightDeckBuilding.ShowTutorial(UIVoiceLinesManager.TriggerType.STARTED_EDITING_DEATH_KNIGHT_DECK);
             editedDraftId = id;
-            lastDeckOperation = "recipe:" + recipe.Id + ":" + id;
+            lastDeckOperation = "recipe:" + recipeId + ":" + id;
             lastDeckError = "";
-            log?.LogInfo("NATIVE_RECIPE chosen recipe=" + recipe.Id + " deck=" + id);
+            log?.LogInfo("NATIVE_RECIPE chosen recipe=" + recipeId + " deck=" + id);
         }
         catch (Exception error)
         {

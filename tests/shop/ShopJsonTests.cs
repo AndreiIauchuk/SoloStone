@@ -29,6 +29,10 @@ internal static class ShopJsonTests
         string catalog = Resource("catalog");
         var expectedCatalog = JsonNode.Parse(catalog)!;
         var shop = Catalog(catalog);
+        if (!FairPackRules.IsKnown(FairPackRules.Classic)) {
+            var products = expectedCatalog["Products"]!.AsArray();
+            products.Remove(products.Single(row => (string)row!["Id"]! == "pack-classic"));
+        }
         var backs = shop.Products.Where(p => p.Kind == "CardBack").ToArray();
         check(backs.Length == 47 && backs.All(p => p.Id == "cardback-" + p.CardBack), "DBF card backs listed (verify flag set by native admission)");
         check(!backs.Any(p => p.CardBack == 0 || p.CardBack == 158

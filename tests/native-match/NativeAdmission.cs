@@ -291,7 +291,7 @@ internal static partial class NativeAdmission
                 if ((int)start.Type == (int)BlockType.PLAY && source.Controller == 2 && source.Card.Length == 0
                     && !(source.Secret == 1 && source.Type == (int)CardType.SPELL))
                     faults.Add(new("R2", i, start.Source, start.Source, "anonymous opposing PLAY is not a typed Secret"));
-                if ((int)start.Type == (int)BlockType.POWER && source.Card == "CORE_EX1_323")
+                if ((int)start.Type == (int)BlockType.POWER && (source.Card == "CORE_EX1_323" || source.Card == "VAN_EX1_323"))
                 {
                     var types = block.Tasks.Where(t => t.Data.HasFullEntity)
                         .SelectMany(t => t.Data.FullEntity.Tags).Where(t => t.Name == (int)GameTag.CARDTYPE).Select(t => t.Value).ToHashSet();

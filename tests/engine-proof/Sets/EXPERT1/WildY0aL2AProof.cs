@@ -44,16 +44,16 @@ internal static class WildY0aL2AProof
             PlayEntity(g, p, first);
             Check(Held(g, p, Yeti).Cost == 4, "only the first minion played this turn is discounted");
             Replay(g, b => {
-                End(b); End(b); Check(b.Player1.HandZone.Where(c => c.Card.Id == Yeti).All(c => c.Cost == 3), "discount returns on the next own turn");
-                var played = b.Player1.HandZone.First(c => c.Card.Id == Yeti);
+                End(b); End(b); Check(b.Player1.HandZone.Where(c => c.Card.Id == first.Card.Id).All(c => c.Cost == 3), "discount returns on the next own turn");
+                var played = b.Player1.HandZone.First(c => c.Card.Id == first.Card.Id);
                 PlayEntity(b, b.Player1, played);
-                Check(b.Player1.HandZone.Where(c => c.Card.Id == Yeti).All(c => c.Cost == 4), "discount spent again");
+                Check(b.Player1.HandZone.Where(c => c.Card.Id == first.Card.Id).All(c => c.Cost == 4), "discount spent again");
             });
             StandardSetsProof.ParkBoard(p);
             Play(g, p, Wisp); Summon(p, id);
             Check(Held(g, p, Yeti).Cost == 4, "Pint-Sized Summoner arriving after a minion was played gives no discount this turn");
             End(g); End(g);
-            var held = p.HandZone.Last(c => c.Card.Id == Yeti);
+            var held = p.HandZone.Last(c => c.Card.Id == first.Card.Id);
             Check(held.Cost == 3, "the discount is back on the next own turn");
             var silenced = p.BoardZone.Single(m => m.Card.Id == id); Mute(g, silenced);
             Check(held.Cost == 4, "Silence ends the discount");
@@ -131,6 +131,7 @@ internal static class WildY0aL2AProof
             StandardSetsProof.ParkBoard(p); StandardSetsProof.ParkBoard(p.Opponent);
             var lonely = (Minion)Play(g, p, id);
             Check(p.BoardZone.Count == 1 && lonely.Card.Id == id && p.Opponent.BoardZone.Count == 0, "no other minion: nothing happens");
+            string prefix = id == "VAN_EX1_083" ? "VAN_" : "";
             var outcomes = new HashSet<string>();
             for (int i = 0; i < 24; i++)
             {
@@ -139,11 +140,11 @@ internal static class WildY0aL2AProof
                 a.Damage = 3; b2.Damage = 2;
                 var tinker = (Minion)Play(g, p, id);
                 Check(tinker.Card.Id == id && tinker.AttackDamage == 3 && tinker.Health == 3 && tinker.Controller == p, "Tinkmaster is never its own target");
-                var changed = p.BoardZone.Concat(p.Opponent.BoardZone).Where(m => m.Card.Id != id && m.Card.Id != Yeti).ToArray();
-                Check(changed.Length == 1, "exactly one other minion is transformed (cast " + i + ")");
+                var changed = p.BoardZone.Concat(p.Opponent.BoardZone).Where(m => m.Card.Id != id && m.Card.Id != prefix + Yeti).ToArray();
+                Check(changed.Length == 1, "exactly one other minion is transformed (cast " + i + "): " + string.Join(",", p.BoardZone.Concat(p.Opponent.BoardZone).Select(m => m.Card.Id)));
                 var result = changed[0];
-                Check((result.Card.Id == "EX1_tk29" && result.AttackDamage == 5 && result.Health == 5)
-                    || (result.Card.Id == "EX1_tk28" && result.AttackDamage == 1 && result.Health == 1), "result is a fresh 5/5 Devilsaur or 1/1 Squirrel");
+                Check((result.Card.Id == prefix + "EX1_tk29" && result.AttackDamage == 5 && result.Health == 5)
+                    || (result.Card.Id == prefix + "EX1_tk28" && result.AttackDamage == 1 && result.Health == 1), "result is a fresh 5/5 Devilsaur or 1/1 Squirrel");
                 Check(result.Damage == 0, "transformed minion has no old damage");
                 outcomes.Add(result.Card.Id + "/" + (result.Controller == p ? "mine" : "theirs"));
             }
@@ -153,18 +154,18 @@ internal static class WildY0aL2AProof
             var tink = (Minion)Play(g, p, id);
             int hand = p.Opponent.HandZone.Count, deck = p.Opponent.DeckZone.Count;
             var turned = p.Opponent.BoardZone.Single();
-            Check(turned.Card.Id.StartsWith("EX1_tk2"), "Loot Hoarder was transformed");
+            Check(turned.Card.Id.StartsWith(prefix + "EX1_tk2", StringComparison.Ordinal), "Loot Hoarder was transformed");
             Kill(g, turned);
             Check(p.Opponent.HandZone.Count == hand && p.Opponent.DeckZone.Count == deck, "the transform removed the Deathrattle");
             Kill(g, tink);
             var kept = Summon(p.Opponent, Yeti); var maker = (Minion)Play(g, p, id);
-            var result2 = p.Opponent.BoardZone.Single(); Check(result2.Card.Id.StartsWith("EX1_tk2"), "target transformed");
+            var result2 = p.Opponent.BoardZone.Single(); Check(result2.Card.Id.StartsWith(prefix + "EX1_tk2", StringComparison.Ordinal), "target transformed");
             Mute(g, maker); Kill(g, maker);
-            Check(result2.Zone.Type == Zone.PLAY && result2.Card.Id.StartsWith("EX1_tk2"), "Tinkmaster leaving play does not revert the transform");
+            Check(result2.Zone.Type == Zone.PLAY && result2.Card.Id.StartsWith(prefix + "EX1_tk2", StringComparison.Ordinal), "Tinkmaster leaving play does not revert the transform");
             Replay(g, b => {
                 StandardSetsProof.ParkBoard(b.Player1); StandardSetsProof.ParkBoard(b.Player2);
                 var x = Summon(b.Player2, Yeti); Play(b, b.Player1, id);
-                Check(((Minion)b.IdEntityDic[x.Id]).Card.Id.StartsWith("EX1_tk2"), "transform is deterministic on clone and snapshot");
+                Check(((Minion)b.IdEntityDic[x.Id]).Card.Id.StartsWith(prefix + "EX1_tk2", StringComparison.Ordinal), "transform is deterministic on clone and snapshot");
             });
         });
 
@@ -174,7 +175,7 @@ internal static class WildY0aL2AProof
             var foe = Summon(p.Opponent, Yeti);
             left.Damage = 2;
             var defender = StandardSetsProof.PlayAt(g, p, id, 1);
-            Check(defender.AttackDamage == 3 && defender.Health == 3 && !defender.HasTaunt, "Defender of Argus is a plain 3/3");
+            Check(defender.AttackDamage == (id == "VAN_EX1_093" ? 2 : 3) && defender.Health == 3 && !defender.HasTaunt, "Defender of Argus printed stats and keywords");
             Check(left.AttackDamage == 5 && left.Health == 4 && left.Damage == 2 && left.HasTaunt, "left neighbour gains +1/+1 and Taunt, keeping its damage");
             Check(right.AttackDamage == 5 && right.Health == 6 && right.HasTaunt, "right neighbour gains +1/+1 and Taunt");
             Check(far.AttackDamage == 4 && !far.HasTaunt && foe.AttackDamage == 4 && !foe.HasTaunt, "others are untouched");
@@ -193,7 +194,7 @@ internal static class WildY0aL2AProof
             Check(edge.ZonePosition == 0 && edgeTarget.AttackDamage == 5 && edgeTarget.HasTaunt, "at the edge only the single neighbour gains");
             StandardSetsProof.ParkBoard(p);
             var alone = (Minion)Play(g, p, id);
-            Check(p.BoardZone.Count == 1 && alone.AttackDamage == 3 && !alone.HasTaunt, "empty board: nothing to buff, no self buff");
+            Check(p.BoardZone.Count == 1 && alone.AttackDamage == defender.Card.ATK && !alone.HasTaunt, "empty board: nothing to buff, no self buff");
         });
 
         // held: used by Standard (plugin/LocalCardCatalog.cs) until #87
@@ -286,20 +287,21 @@ internal static class WildY0aL2AProof
 
         // held: used by Standard (plugin/LocalCardCatalog.cs) until #87
         WildSetsProof.Held("EX1_100", (g, p, id) => {
+            string spellId = id == "VAN_EX1_100" ? "VAN_" + Moonfire : Moonfire;
             var cho = (Minion)Play(g, p, id);
             Check(cho.AttackDamage == 0 && cho.Health == 4, "Lorewalker Cho is a 0/4");
             int enemyHand = p.Opponent.HandZone.Count, ownHand = p.HandZone.Count;
             Play(g, p, Moonfire, p.Opponent.Hero);
-            Check(p.Opponent.HandZone.Count == enemyHand + 1 && p.Opponent.HandZone.Last().Card.Id == Moonfire
+            Check(p.Opponent.HandZone.Count == enemyHand + 1 && p.Opponent.HandZone.Last().Card.Id == spellId
                 && p.HandZone.Count == ownHand, "my spell is copied to the opponent's hand, not mine");
-            Check(HandShows(g, p.Opponent.PlayerId, p.Opponent.PlayerId, Moonfire) && !HandShows(g, p.PlayerId, p.Opponent.PlayerId, Moonfire),
+            Check(HandShows(g, p.Opponent.PlayerId, p.Opponent.PlayerId, spellId) && !HandShows(g, p.PlayerId, p.Opponent.PlayerId, spellId),
                 "the copy is visible to its new owner and hidden from the caster's fair view");
             Play(g, p, Yeti);
             Check(p.Opponent.HandZone.Count == enemyHand + 1, "minions are not copied");
             Replay(g, b => {
                 End(b); var opp = b.Player2; int mine = b.Player1.HandZone.Count; int his = opp.HandZone.Count;
                 Play(b, opp, Moonfire, b.Player1.Hero);
-                Check(b.Player1.HandZone.Count == mine + 1 && b.Player1.HandZone.Last().Card.Id == Moonfire && opp.HandZone.Count == his,
+                Check(b.Player1.HandZone.Count == mine + 1 && b.Player1.HandZone.Last().Card.Id == spellId && opp.HandZone.Count == his,
                     "the opponent's spell is copied to me");
                 End(b);
             });
@@ -366,7 +368,7 @@ internal static class WildY0aL2AProof
             var seer = (Minion)Play(g, p, id);
             Check(raider.Health == 3 && raider.AttackDamage == 2, "a friendly Murloc gains +2 Health");
             Check(seer.Health == 3 && seer.AttackDamage == 2, "the Seer does not buff itself");
-            Check(yeti.Health == 5 && enemyMurloc.Health == 1 && ((Minion)handMurloc).Health == 1, "non-Murlocs, enemy Murlocs and held Murlocs are untouched");
+            Check(yeti.Health == 5 && enemyMurloc.Health == (id == "VAN_EX1_103" ? 3 : 1) && ((Minion)handMurloc).Health == 1, "Seer respects printing, race and zone");
             Replay(g, b => { End(b); End(b); Check(((Minion)b.IdEntityDic[raider.Id]).Health == 3, "the buff is permanent"); });
             Mute(g, raider);
             Check(raider.Health == 1, "Silence removes the buff");

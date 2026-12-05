@@ -11,8 +11,46 @@ internal static class WildSetsProof
     private static readonly List<string> Failures = new();
     private static readonly HashSet<string> ProvenIds = new(StringComparer.Ordinal);
 
+    private static HashSet<string> classicPrintings;
+    private static readonly HashSet<string> attemptedClassic = new(StringComparer.Ordinal);
+
+    internal static void RunClassic()
+    {
+        Failures.Clear();
+        attemptedClassic.Clear();
+        classicPrintings = Cards.All.Where(c => c.Collectible && c.Id.StartsWith("VAN_", StringComparison.Ordinal))
+            .Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        Core2026Proof.Check(classicPrintings.Count == 382, "Classic inventory is required");
+        try { GroupProofs.Run(ProofKind.WildCards); }
+        finally { classicPrintings = null; }
+        Core2026Proof.Check(attemptedClassic.Count != 0, "no matching Classic printing");
+        Core2026Proof.Check(Failures.Count == 0, string.Join("\n", Failures));
+    }
+
+    private static bool RunClassicCase(string id, Action<Game, Controller, string> scenario)
+    {
+        if (classicPrintings == null) return false;
+        string printing = "VAN_" + id;
+        if (!classicPrintings.Contains(printing)) return true;
+        attemptedClassic.Add(printing);
+        try {
+            if (Environment.GetEnvironmentVariable("SOLOSTONE_CLASSIC_PROOF_TRACE") == "1")
+                Core2026Proof.AssertionPassed = message => Console.WriteLine($"ASSERT {printing} {message}");
+            var game = CreateGame(1, GenerationFormat.Classic);
+            scenario(game, game.Player1, printing);
+            Console.WriteLine("PASS Classic reused fixture " + printing);
+        }
+        catch (Exception ex) {
+            Failures.Add(printing + ": " + ex.Message);
+            Console.WriteLine("FAIL Classic reused fixture " + printing + ": " + ex.Message);
+        }
+        finally { Core2026Proof.AssertionPassed = null; }
+        return true;
+    }
+
     internal static void Case(string id, Action<Game, Controller, string> scenario)
     {
+        if (RunClassicCase(id, scenario)) return;
         try
         {
             var card = Cards.FromId(id);
@@ -48,6 +86,7 @@ internal static class WildSetsProof
 
     internal static void Held(string id, Action<Game, Controller, string> scenario, string reason = null)
     {
+        if (RunClassicCase(id, scenario)) return;
         if (Environment.GetEnvironmentVariable("WILD_HELD") != "1") return;
         try
         {
@@ -63,10 +102,15 @@ internal static class WildSetsProof
 
     internal static Game CreateGame(int seed, GenerationFormat poolFormat)
     {
+        bool classic = poolFormat == GenerationFormat.Classic;
+        var deck = classic
+            ? Cards.All.Where(c => Cards.IsFormatLegal(c, FormatType.FT_CLASSIC) && c.Class == CardClass.NEUTRAL &&
+                c.Type == CardType.MINION && c.Rarity != Rarity.LEGENDARY)
+                .OrderBy(c => c.Id, StringComparer.Ordinal).Take(15).SelectMany(c => new[] { c, c }).ToList()
+            : Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList();
         var game = new Game(new GameConfig { RandomSeed = seed, StartPlayer = 1, Shuffle = false, SkipMulligan = true,
             Player1HeroClass = CardClass.ROGUE, Player2HeroClass = CardClass.MAGE, History = true, Logging = false,
-            Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
-            Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(), FormatType = FormatType.FT_WILD,
+            Player1Deck = deck.ToList(), Player2Deck = deck.ToList(), FormatType = classic ? FormatType.FT_CLASSIC : FormatType.FT_WILD,
             PoolFormat = poolFormat });
         game.StartGame();
         foreach (var owner in new[] { game.Player1, game.Player2 })

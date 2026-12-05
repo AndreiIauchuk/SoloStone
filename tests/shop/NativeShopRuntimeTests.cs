@@ -338,9 +338,15 @@ partial class NativeBundleHarness
     };
     private sealed class DbfTable {
         internal readonly HashSet<int> Missing = new();
-        internal DbfRecord GetRecord(int id) => id > 0 && !Missing.Contains(id) ? new DbfRecord() : null;
+        internal readonly HashSet<int> MissingStorePrefab = new();
+        internal DbfRecord GetRecord(int id) => id > 0 && !Missing.Contains(id)
+            ? new DbfRecord { StorePrefab = MissingStorePrefab.Contains(id) ? "" : "shop asset" } : null;
     }
-    private sealed class DbfRecord { internal DbfRecord CardRecord => this; internal string NoteMiniGuid => "DMF_COIN1"; }
+    private sealed class DbfRecord {
+        internal DbfRecord CardRecord => this;
+        internal string NoteMiniGuid => "DMF_COIN1";
+        internal string StorePrefab;
+    }
     private static class GameDbf {
         internal static readonly DbfTable Card = new(), CardBack = new(), CosmeticCoin = new(), SellableDeck = new(), Booster = new(), Board = new();
     }
@@ -384,6 +390,14 @@ partial class NativeBundleHarness
         GameDbf.CosmeticCoin.Missing.Add(2);
         check(!NativeEntryValid(coin), "unknown native coin excluded");
         GameDbf.CosmeticCoin.Missing.Clear();
+        var classicPack = new LocalShopProduct { Kind = "Pack", PackType = FairPackRules.Classic };
+        var standardPack = LocalShop.Default.Product("pack-standard");
+        if (FairPackRules.IsKnown(FairPackRules.Classic)) {
+            GameDbf.Booster.MissingStorePrefab.Add(FairPackRules.NativeBoosterId(FairPackRules.Classic));
+            check(!NativeEntryValid(classicPack) && NativeEntryValid(standardPack),
+                "a missing Classic store asset does not exclude Standard");
+            GameDbf.Booster.MissingStorePrefab.Clear();
+        }
         var sections = BuildSections();
         check(sections.Any(section => section.InternalName == "coin_list")
             && sections.Any(section => section.InternalName == "local-coins" && section.ProductOrder.Any(row => row.Item1 == pmt)), "coin subtab and section beside backs");

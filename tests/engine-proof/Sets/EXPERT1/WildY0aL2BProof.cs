@@ -21,7 +21,7 @@ internal static class WildY0aL2BProof
         // held: used by Standard (plugin/LocalCardCatalog.cs, LocalDecks.cs or data/) until #87
         WildSetsProof.Held("EX1_249", (g, p, id) => {
             var baron = (Minion)Play(g, p, id);
-            Check(baron.AttackDamage == 7 && baron.Health == 7, "Baron Geddon is a 7/7");
+            Check(baron.AttackDamage == 7 && baron.Health == (id == "VAN_EX1_249" ? 5 : 7), "Baron Geddon printed stats");
             var friend = Summon(p, Yeti); var enemy = Summon(p.Opponent, Yeti);
             var doomed = Summon(p.Opponent, Yeti); doomed.Damage = 3;
             Replay(g, b => {
@@ -92,7 +92,7 @@ internal static class WildY0aL2BProof
             Trim(p, 0);
             int deck = p.DeckZone.Count;
             var drake = (Minion)Add(p, id); int hand = p.HandZone.Count;
-            Check(drake.AttackDamage == 4 && drake.Health == 5 && drake.Card.IsRace(Race.DRAGON), "Azure Drake is a 4/5 Dragon");
+            Check(drake.AttackDamage == 4 && drake.Health == (id == "VAN_EX1_284" ? 4 : 5) && drake.Card.IsRace(Race.DRAGON), "Azure Drake printed stats and race");
             PlayEntity(g, p, drake);
             Check(p.DeckZone.Count == deck - 1 && p.HandZone.Count == hand, "Battlecry draws exactly one card");
             Check(p.CurrentSpellPower == 1 && p.Opponent.CurrentSpellPower == 0, "Spell Damage +1 for me only");
@@ -189,7 +189,7 @@ internal static class WildY0aL2BProof
         // held: used by Standard (plugin/LocalCardCatalog.cs, LocalDecks.cs or data/) until #87
         WildSetsProof.Held("EX1_405", (g, p, id) => {
             var card = Cards.FromId(id);
-            Check(card.IsRace(Race.DRAENEI) && card.ATK == 0 && card.Health == 4 && card.Cost == 1, "Shieldbearer is a 0/4 Draenei for 1");
+            Check((id == "VAN_EX1_405" ? card.Races.Count == 0 : card.IsRace(Race.DRAENEI)) && card.ATK == 0 && card.Health == 4 && card.Cost == 1, "Shieldbearer printed stats, cost and race");
             Taunt(g, p, id, 0, 4);
             var guard = Summon(p, id); guard.IsExhausted = false;
             Check(!p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.MINION_ATTACK && t.Source?.Id == guard.Id),
@@ -198,11 +198,12 @@ internal static class WildY0aL2BProof
 
         // held: used by Standard (plugin/LocalCardCatalog.cs, LocalDecks.cs or data/) until #87
         WildSetsProof.Held("EX1_507", (g, p, id) => {
+            bool classic = id == "VAN_EX1_507";
             var raider = Summon(p, Murloc); var yeti = Summon(p, Yeti); var foe = Summon(p.Opponent, Murloc);
             var held = Add(p, Murloc);
             var warleader = (Minion)Play(g, p, id);
             Check(warleader.AttackDamage == 3 && warleader.Health == 3, "Murloc Warleader is a 3/3");
-            Check(raider.AttackDamage == 4 && yeti.AttackDamage == 4 && foe.AttackDamage == 2, "only my other Murlocs get +2");
+            Check(raider.AttackDamage == 4 && yeti.AttackDamage == 4 && foe.AttackDamage == (classic ? 4 : 2) && raider.Health == (classic ? 2 : 1), "printed Warleader aura reaches eligible Murlocs");
             Check(Summon(p, Murloc).AttackDamage == 4, "a Murloc summoned later is buffed at once");
             Check(held.Card.ATK == 2 && ((Minion)held).AttackDamage == 2, "a Murloc in hand is not buffed");
             var oracle = Summon(p, "EX1_508");
@@ -217,13 +218,14 @@ internal static class WildY0aL2BProof
             });
             Check(raider.AttackDamage == 5 && warleader.AttackDamage == 4, "the original game agrees");
             var rival = Summon(p.Opponent, id);
-            Check(foe.AttackDamage == 4 && raider.AttackDamage == 5 && rival.AttackDamage == 3, "an enemy Warleader buffs only its own side");
+            Check(foe.AttackDamage == (classic ? 7 : 4) && raider.AttackDamage == (classic ? 7 : 5) && rival.AttackDamage == (classic ? 6 : 3), "opposing Warleader respects its printed aura");
             Kill(g, warleader);
-            Check(raider.AttackDamage == 3, "death of the last Warleader removes the bonus");
+            Check(raider.AttackDamage == (classic ? 5 : 3), "death removes that Warleader aura");
         });
 
         // held: used by Standard (plugin/LocalCardCatalog.cs, LocalDecks.cs or data/) until #87
         WildSetsProof.Held("EX1_509", (g, p, id) => {
+            int enemyBonus = id == "VAN_EX1_509" ? 1 : 0;
             var caller = (Minion)Play(g, p, id);
             Check(caller.AttackDamage == 1 && caller.Health == 2, "Murloc Tidecaller is a 1/2 that ignores its own arrival");
             Play(g, p, Murloc);
@@ -234,19 +236,19 @@ internal static class WildY0aL2BProof
             Check(caller.AttackDamage == 3 && caller.Health == 2, "a non-Murloc gives nothing");
             Park(p, caller);
             Summon(p.Opponent, Murloc);
-            Check(caller.AttackDamage == 3, "an enemy Murloc gives nothing");
+            Check(caller.AttackDamage == 3 + enemyBonus, "opposing summon follows printed trigger");
             Play(g, p, "EX1_506");
-            Check(caller.AttackDamage == 5, "Tidehunter and its Scout each give +1: " + caller.AttackDamage);
+            Check(caller.AttackDamage == 5 + enemyBonus, "Tidehunter and its Scout each give +1: " + caller.AttackDamage);
             Park(p, caller);
             Replay(g, b => {
                 Summon(b.Player1, Murloc);
-                Check(((Minion)b.IdEntityDic[caller.Id]).AttackDamage == 6, "the bonus carries into an exact clone");
+                Check(((Minion)b.IdEntityDic[caller.Id]).AttackDamage == 6 + enemyBonus, "the bonus carries into an exact clone");
             });
             Summon(p, Murloc);
             var other = (Minion)Play(g, p, id);
-            Check(caller.AttackDamage == 8 && other.AttackDamage == 1, "a second Tidecaller is itself a Murloc for the first, but not for itself");
+            Check(caller.AttackDamage == 8 + enemyBonus && other.AttackDamage == 1, "a second Tidecaller is itself a Murloc for the first, but not for itself");
             Summon(p, Murloc);
-            Check(caller.AttackDamage == 9 && other.AttackDamage == 2, "both Tidecallers grow from the next Murloc");
+            Check(caller.AttackDamage == 9 + enemyBonus && other.AttackDamage == 2, "both Tidecallers grow from the next Murloc");
             Mute(g, caller);
             Check(caller.AttackDamage == 1, "Silence removes the gained Attack");
             Summon(p, Murloc);
@@ -255,7 +257,7 @@ internal static class WildY0aL2BProof
             Summon(g.Player2, Murloc);
             var foe = Summon(g.Player2, id);
             Summon(g.Player2, Murloc);
-            Check(foe.AttackDamage == 2 && other.AttackDamage == 3, "an enemy Tidecaller grows only from its owner's Murlocs");
+            Check(foe.AttackDamage == 2 && other.AttackDamage == 3 + 3 * enemyBonus, "both Tidecallers observe the appropriate summons");
         });
     }
 

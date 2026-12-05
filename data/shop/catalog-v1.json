@@ -11,6 +11,15 @@
       "Description": "Five Normal cards; Rare or better guaranteed. Legendary within first 10, then within 40 packs; Epic within 10. Retail fair rules pending generator integration."
     },
     {
+      "Id": "pack-classic",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "CLASSIC",
+      "Description": "Five Classic cards with at least one Rare or better."
+    },
+    {
       "Id": "pack-emerald-dream",
       "Kind": "Pack",
       "Price": 100,

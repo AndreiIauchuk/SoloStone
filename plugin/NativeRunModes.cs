@@ -366,7 +366,8 @@ internal static class NativeRunModes
 
     // Every collectible card of a class, one id per name (a reprint shares its original's name), for class-pool buckets.
     private static IEnumerable<string> ClassCards(string cardClass) =>
-        SabberStoneCore.Model.Cards.All.Where(c => c.Collectible && c.Class.ToString() == cardClass)
+        SabberStoneCore.Model.Cards.All.Where(c => c.Collectible && c.Class.ToString() == cardClass
+            && !c.Id.StartsWith("VAN_", StringComparison.Ordinal))
             .GroupBy(c => c.Name).Select(g => g.Select(c => c.Id).OrderBy(id => id, StringComparer.Ordinal).First())
             .OrderBy(id => id, StringComparer.Ordinal).ToList();
 

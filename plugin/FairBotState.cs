@@ -7,6 +7,7 @@ using EngineHero = SabberStoneCore.Model.Entities.Hero;
 using EngineController = SabberStoneCore.Model.Entities.Controller;
 using EngineGame = SabberStoneCore.Model.Game;
 using EngineEntity = SabberStoneCore.Model.Entities.Entity;
+using EngineCard = SabberStoneCore.Model.Card;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -967,8 +968,12 @@ public sealed class FairBotState
     // leaving an enchantment whose Target is Unknown: its presence and counters describe a hidden card. Retire every
     // such enchantment the same way Mask retires attachments (structural Unknown, references redacted).
     private static readonly Dictionary<CardClass, string[]> secretPools = new Dictionary<CardClass, string[]>();
-    private static string[] SecretPool(CardClass cardClass)
+    private static bool IsClassicSecret(EngineCard card) => Cards.IsFormatLegal(card, FormatType.FT_CLASSIC);
+
+    private static string[] SecretPool(EngineGame game, CardClass cardClass)
     {
+        if (game.PoolFormat == SabberStoneCore.Config.GenerationFormat.Classic)
+            return ClassicSecrets.Value.Where(card => card.Class == cardClass).Select(card => card.Id).ToArray();
         lock (secretPools)
         {
             string[] pool;
@@ -996,16 +1001,19 @@ public sealed class FairBotState
         complete = true;
         priorMass = 1;
         if (opponentSecretCount == 0 || Bot.Opponent.SecretZone.Any(c => c.IsSecret)) return Array.Empty<string[]>();
-        var prior = CardFrequencies.ForOrEmpty(Bot.Opponent.BaseClass).Where(f => Cards.FromId(f.CardId).IsSecret)
+        bool classic = game.PoolFormat == SabberStoneCore.Config.GenerationFormat.Classic;
+        bool IsCandidate(EngineCard card) => card != null && card.IsSecret && (classic ? IsClassicSecret(card)
+            : !card.Id.StartsWith("VAN_", StringComparison.Ordinal));
+        var prior = CardFrequencies.ForOrEmpty(Bot.Opponent.BaseClass).Where(f => IsCandidate(Cards.FromId(f.CardId)))
             .ToDictionary(f => f.CardId, f => f.Weight, StringComparer.Ordinal);
-        var pool = new HashSet<string>(SecretPool(Bot.Opponent.BaseClass), StringComparer.Ordinal);
+        var pool = new HashSet<string>(SecretPool(game, Bot.Opponent.BaseClass), StringComparer.Ordinal);
         pool.UnionWith(prior.Keys);
         bool broad = game.HistoryFacts.RecordCount > RootHistoryLimit;
         if (broad) complete = false; // The work cap must not turn a partial history into a certificate.
         else {
             var history = game.HistoryFacts.Query;
             var publicCards = history.Events<HistoryCardFact>().Where(f => f.DefinitionKnown).ToArray();
-            pool.UnionWith(publicCards.Where(f => f.ControllerId == Bot.Opponent.Id && Cards.FromAssetId(f.DbfId).IsSecret)
+            pool.UnionWith(publicCards.Where(f => f.ControllerId == Bot.Opponent.Id && IsCandidate(Cards.FromAssetId(f.DbfId)))
                 .Select(f => Cards.FromAssetId(f.DbfId).Id));
             var knownNonSecrets = new HashSet<int>(publicCards.Where(f => f.EntityId != 0
                 && !Cards.FromAssetId(f.DbfId).IsSecret).Select(f => f.EntityId));
@@ -1022,7 +1030,8 @@ public sealed class FairBotState
                 || history.Events<CardTransferredFact>().Any(f => f.ControllerId == Bot.Opponent.Id)
                 || publicCards.Any(f => Cards.FromAssetId(f.DbfId).Id == "TIME_860");
         }
-        if (broad || pool.Count < opponentSecretCount) pool.UnionWith(AllImplementedSecrets.Value);
+        if (broad || pool.Count < opponentSecretCount)
+            pool.UnionWith(classic ? ClassicSecrets.Value.Select(card => card.Id) : AllImplementedSecrets.Value);
         // Priors order work only: even tiny-prior blockers remain in exhaustive certification.
         var ordered = pool.OrderByDescending(id => prior.TryGetValue(id, out double weight) ? weight : 0)
             .ThenBy(id => id, StringComparer.Ordinal).ToArray();
@@ -1056,8 +1065,11 @@ public sealed class FairBotState
         secretWorldPriorMass = priorMass;
         return secretWorlds = worlds;
     }
+    private static readonly Lazy<EngineCard[]> ClassicSecrets = new Lazy<EngineCard[]>(() => Cards.All
+        .Where(card => card.IsSecret && IsClassicSecret(card)).OrderBy(card => card.Id, StringComparer.Ordinal).ToArray());
     private static readonly Lazy<string[]> AllImplementedSecrets = new Lazy<string[]>(() => Cards.All
-        .Where(c => c.Implemented && c.IsSecret).Select(c => c.Id).Distinct(StringComparer.Ordinal).ToArray());
+        .Where(c => c.Implemented && c.IsSecret && !c.Id.StartsWith("VAN_", StringComparison.Ordinal))
+        .Select(c => c.Id).Distinct(StringComparer.Ordinal).ToArray());
     internal FairBotState WithOpponentSecrets(IReadOnlyList<string> secrets, int sample)
     {
         if (secrets.Count != opponentSecretSlots.Length) throw new ArgumentException("Sample must match the reserved Secret slots.", nameof(secrets));
@@ -1083,7 +1095,7 @@ public sealed class FairBotState
         var bot = game.Player1.PlayerId == botId ? game.Player1 : game.Player2;
         var own = bot.SecretZone.Where(card => card.IsSecret).OrderBy(card => card.Id).ToArray();
         if (own.Length == 0) return;
-        var pool = SecretPool(bot.BaseClass).ToList();
+        var pool = SecretPool(game, bot.BaseClass).ToList();
         var random = new Random(seed);
         foreach (var old in own)
         {

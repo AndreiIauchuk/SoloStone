@@ -60,6 +60,8 @@ internal sealed class NativeShopPurchase
 {
     // Preserve the spike's STANDARD PMT id; expansion ids are stable across catalogue reordering.
     internal const long ProductId = 1900000001;
+    // Standard already occupies Classic booster 1's slot. Its unused booster 713 slot is reserved for the Classic offer.
+    internal const long ClassicPackProductId = 1900000713;
     internal const int MaxDeckNativeId = 128; // Equals LocalShop.MaxDeckNativeId (ShopTests pin it); test control links this file alone.
     // Reserved local PMT ranges; PmtId refuses anything else, and test control allows exactly these product ids.
     internal static bool IsLocalPmtId(long id) =>
@@ -83,6 +85,10 @@ internal sealed class NativeShopPurchase
         get
         {
             if (!ReferenceEquals(catalogue, LocalShop.Default)) Seed(null, null);
+            if (!FairPackRules.IsKnown(FairPackRules.Classic) && productMap.Remove(ClassicPackProductId)) {
+                offeredProducts = offeredProducts.Where(p => p.PackType != FairPackRules.Classic).ToArray();
+                CatalogueVersion++;
+            }
             return offeredProducts;
         }
     }
@@ -112,7 +118,8 @@ internal sealed class NativeShopPurchase
         switch (product.Kind)
         {
             case "Pack": id = product.PackType == FairPackRules.Standard
-                ? ProductId : 1900000000L + FairPackRules.NativeBoosterId(product.PackType); break;
+                ? ProductId : product.PackType == FairPackRules.Classic ? ClassicPackProductId
+                : 1900000000L + FairPackRules.NativeBoosterId(product.PackType); break;
             case "CardBack": id = 1910000000L + NativeItemId(product); break;
             case "Coin": id = 1980000000L + NativeItemId(product); break;
             case "HeroSkin": id = 1920000000L + NativeItemId(product); break;
@@ -1984,7 +1991,7 @@ internal static class NativeShop
         if (product.Kind == "HubTheme") return true; // The look itself is checked live before verify=false (catalogue).
         if (product.Kind == "Board") return product.Board == LocalHubCosmetics.RandomBoard || GameDbf.Board.GetRecord(product.Board.Value) != null;
         if (product.Kind == "Pet") return product.Pet == null || NativeUIProbe.PetEntryValid(product);
-        return GameDbf.Booster.GetRecord(id) != null;
+        return !string.IsNullOrEmpty(GameDbf.Booster.GetRecord(id)?.StorePrefab);
     }
     private static bool UpdateAvailability(ProductCatalog __instance)
     {

@@ -57,6 +57,7 @@ internal static class ClientBridge
     internal static string DiagnosticRunId => runId;
     // The match test control names: the ladder's, or a run mode's fight (which has no ladder record).
     internal static string TestControlMatchId => LocalLadder.MatchId.Length > 0 ? LocalLadder.MatchId : NativeRunModes.OwnsMatch ? matchId ?? "" : "";
+    internal static bool OwnsClassicMatch => staged && match?.IsClassic == true;
     internal static bool OwnsLocalPostMatch => staged && match?.Game?.State == SabberStoneCore.Enums.State.COMPLETE
         && matchId == LocalLadder.MatchId && SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.GAMEPLAY;
     private static bool ready, npcGameplaySeen, npcFailed;
@@ -98,16 +99,8 @@ internal static class ClientBridge
         StartupTiming.Mark("bridge-gameplay-rank");
         NativeProfileSelector.Initialize(harmony, logger, launch);
         StartupTiming.Mark("bridge-profile-selector");
-        // Install before a save is chosen so Start Legend #1 can freeze the current field's top rating at creation.
-        // A failed world still falls back to the deterministic legacy cap and never blocks a save from opening.
-        try { NpcWorldBoot.TryInstall(message => log.LogInfo(message)); }
-        catch (Exception error)
-        {
-            log.LogError("npc-world boot crashed; using legacy opponents: " + error);
-            try { NpcWorldRuntime.Uninstall(); } catch (Exception) { }
-        }
-        StartupTiming.Mark("bridge-npc-world");
 #if STANDARD_PROOF
+        InstallNpcWorld();
         OpenSaves();
         StartupTiming.Mark("bridge-save-bind");
 #endif
@@ -132,7 +125,7 @@ internal static class ClientBridge
         Patch(harmony, typeof(GameMenu), "ConcedeButtonPressed", nameof(MenuConcede));
         Patch(harmony, typeof(Network), "DisconnectFromGameServer", nameof(Disconnect));
         Patch(harmony, typeof(CardTextBuilder), "GetDefaultCardName", nameof(LocalCardName));
-        Patch(harmony, typeof(CardTextBuilder), "GetRawCardTextInHand", nameof(LocalRawCardText), new[] { typeof(string) });
+        Patch(harmony, typeof(CardTextBuilder), "GetRawCardTextInHand", nameof(LocalRawCardText), new[] { typeof(string) }, nameof(ClassicRawCardText));
         // Pinned builder names the Soldier from the CONTROLLER's tag 4534 only; a cross-class card in hand needs its own (NativeHeraldText).
         Patch(harmony, typeof(HeraldCardTextBuilder), "GetHeraldColossalName", nameof(HeraldColossalName), new[] { typeof(Entity) });
         // The Herald keyword tooltip reads the CONTROLLER's tag 4534 inside SetupKeywordPanelIfNecessary (a second reader, found with Cecil);
@@ -170,6 +163,19 @@ internal static class ClientBridge
             harmony.Patch(instantiate, postfix: new HarmonyMethod(typeof(ClientBridge), nameof(BoardLoadRejected)));
         }
         catch (Exception error) { log.LogWarning("boards: synchronous rejection hook unavailable " + error); }
+    }
+
+    internal static void InstallNpcWorld()
+    {
+        // Install before a save is chosen so Start Legend #1 can freeze the current field's top rating at creation.
+        // A failed world still falls back to the deterministic legacy cap and never blocks a save from opening.
+        try { NpcWorldBoot.TryInstall(message => log.LogInfo(message)); }
+        catch (Exception error)
+        {
+            log.LogError("npc-world boot crashed; using legacy opponents: " + error);
+            try { NpcWorldRuntime.Uninstall(); } catch (Exception) { }
+        }
+        StartupTiming.Mark("bridge-npc-world");
     }
 
     // Save hold released (V1 and V2 passed), or a candidate build's fixed snapshot. The native bootstrap that waits for a bound save starts from here; an
@@ -336,11 +342,12 @@ internal static class ClientBridge
         catch (Exception error) { log.LogWarning("STARTUP_MARKER confirm failed (the next launch shows the picker): " + error.Message); }
     }
 
-    private static void Patch(Harmony harmony, Type type, string method, string prefix, Type[] args = null)
+    private static void Patch(Harmony harmony, Type type, string method, string prefix, Type[] args = null, string postfix = null)
     {
         var original = args == null ? AccessTools.Method(type, method) : AccessTools.Method(type, method, args);
         if (original == null) throw new MissingMethodException(type.FullName, method);
-        harmony.Patch(original, prefix: new HarmonyMethod(typeof(ClientBridge), prefix));
+        harmony.Patch(original, prefix: new HarmonyMethod(typeof(ClientBridge), prefix),
+            postfix: postfix == null ? null : new HarmonyMethod(typeof(ClientBridge), postfix));
     }
 
     private static void PatchCopyTask(Harmony harmony, Type taskType, string prefix, string postfix)
@@ -471,6 +478,8 @@ internal static class ClientBridge
             || record.Seed != prepared.Seed)
             throw new InvalidOperationException("Prepared match differs from its pending record.");
         EnsureCanStart();
+        if (prepared.Match.IsClassic != (record.Mode == CasualRules.ClassicMode || record.Mode == CasualRules.ClassicRanked))
+            throw new InvalidOperationException("The selected deck and pending match formats differ.");
         LocalDeck player = prepared.Player;
         match?.StopNpc();
         playtestRecord?.Dispose();
@@ -639,10 +648,10 @@ internal static class ClientBridge
         var manager = GameMgr.Get();
         Set(manager, "m_gameType", GameType.GT_VS_AI);
         Set(manager, "m_nextGameType", GameType.GT_VS_AI);
-        Set(manager, "m_nextFormatType", NativeUIProbe.LocalDeckFormat);
+        Set(manager, "m_nextFormatType", match.IsClassic ? PegasusShared.FormatType.FT_CLASSIC : PegasusShared.FormatType.FT_STANDARD);
         // An encounter may name a mission (e.g. 2663, Dungeon Run): the client then builds that mission's game entity.
         Set(manager, "m_nextMissionId", match.ActiveEncounter?.MissionId ?? 0);
-        if (nativeMatchmaking) NativeMatchmaking.Begin();
+        if (nativeMatchmaking) NativeMatchmaking.Begin(match.IsClassic);
         var transition = new JobDefinition("Offline.StageGame", StageGame(), Array.Empty<IJobDependency>());
         if (SplashScreen.Get() != null)
             Processor.QueueJob("Offline.HideSplash", SplashScreen.Get().Hide(transition), Array.Empty<IJobDependency>());
@@ -992,8 +1001,16 @@ internal static class ClientBridge
         catch (Exception) { return true; }
     }
 
+    private static void ClassicRawCardText(string __0, ref string __result)
+    {
+        if (__0 == "VAN_EX1_320" && (staged || NativeUIProbe.Active) && __result != null)
+            __result = __result.Replace("$3", "$2");
+    }
+
     private static bool LocalRawCardText(string __0, ref string __result)
     {
+        // The installed Classic printing provides the native text in the active client locale.
+        if (__0 != null && __0.StartsWith("VAN_", StringComparison.Ordinal)) return true;
         if (!LocalNativeText.TryGetOverride(staged || NativeUIProbe.Active, __0, TextUtils.GetDefaultTextVariant, out string text))
             return true;
         __result = text;
@@ -1129,7 +1146,7 @@ internal static class ClientBridge
             // The board is the player's cosmetic (owner 2026-10-25), NPC matches too.
             var profile = LocalLadder.Profile;
             selected = profile?.SelectedBoard ?? 0;
-            board = BoardChoice.ForPlayer(match.Seed, present, forced, selected, profile?.OwnedBoards ?? new int[0]);
+            board = BoardChoice.ForPlayer(match.Seed, present, forced, selected, profile?.OwnedBoards ?? new int[0], match.IsClassic);
             // A mission plays on its own board: the encounter's, else its run definition's (the scenario table names none).
             EncounterSpec encounter = match.ActiveEncounter;
             int mission = encounter?.MissionId ?? 0;

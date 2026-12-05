@@ -127,7 +127,7 @@ namespace SabberStoneCore.Model
 		internal bool LegacyPoolReplay => _gameConfig.LegacyPoolReplay;
 		internal bool UnversionedRandomPoolReplay => _gameConfig.UnversionedRandomPoolReplay;
 		/// <summary>The match's random pool policy (see <see cref="GameConfig.PoolFormat"/>).</summary>
-		public GenerationFormat PoolFormat => _gameConfig.PoolFormat;
+		public GenerationFormat PoolFormat => _gameConfig.EffectivePoolFormat;
 
 		internal Util.DeepCloneableRandom Random { get; set; }
 
@@ -810,7 +810,7 @@ namespace SabberStoneCore.Model
 		{
 			if (OfflinePools == null)
 			{
-				OfflinePools = _gameConfig.ReplayPools ?? OfflinePoolManifest.Installed;
+				OfflinePools = _gameConfig.ReplayPools ?? (FormatType == FormatType.FT_CLASSIC ? OfflinePoolManifest.Classic : OfflinePoolManifest.Installed);
 				// Filling consumes RNG; pin first, preserving player 1/player 2/start draw order.
 				if (_gameConfig.FillDecks)
 				{

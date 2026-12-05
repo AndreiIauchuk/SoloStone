@@ -62,30 +62,31 @@ internal static class WildY0aL1AExpertProof
         var held = Add(p, id);
         PlayEntity(g, p, held);
         var knight = (Minion)held;
-        Core2026Proof.Check(p.BoardZone.Count == 4 && p.BoardZone[knight.ZonePosition + 1].Card.Id == "CS2_152", id + " summons a Squire " + string.Join(",", p.BoardZone.Select(x => x.Card.Id)));
+        string squireId = id == "VAN_CS2_151" ? "VAN_CS2_152" : "CS2_152";
+        Core2026Proof.Check(p.BoardZone.Count == 4 && p.BoardZone[knight.ZonePosition + 1].Card.Id == squireId, id + " summons a Squire " + string.Join(",", p.BoardZone.Select(x => x.Card.Id)));
         var squire = p.BoardZone[knight.ZonePosition + 1];
         Core2026Proof.Check(squire.AttackDamage == 2 && squire.Health == 2 && squire.Card.Cost == 1 && p.Opponent.BoardZone.Count == 1,
             "Squire is a 2/2 on my side only");
         Core2026Proof.Check(knight.AttackDamage == 4 && knight.Health == 4, id + " is a 4/4 with the Squire to its right");
         var left = Add(p, id);
         Core2026Proof.Check(g.Process(new PlayCardTask(p, left, null, 0)), id + " played at the left edge");
-        Core2026Proof.Check(p.BoardZone[0] == left && p.BoardZone[1].Card.Id == "CS2_152", id + " Squire lands immediately right of the knight");
+        Core2026Proof.Check(p.BoardZone[0] == left && p.BoardZone[1].Card.Id == squireId, id + " Squire lands immediately right of the knight");
         Core2026Proof.Check(p.BoardZone.Count == 6, "six minions on my board");
         Kill(g, a); Kill(g, b); Kill(g, p.BoardZone[1]);
         Silence(g, knight); Kill(g, knight);
-        Core2026Proof.Check(p.BoardZone.Count == 2 && p.BoardZone.Count(x => x.Card.Id == "CS2_152") == 1, id + " Silence and death keep the Squire and add none");
+        Core2026Proof.Check(p.BoardZone.Count == 2 && p.BoardZone.Count(x => x.Card.Id == squireId) == 1, id + " Silence and death keep the Squire and add none");
         StandardSetsProof.ParkBoard(p);
         for (int i = 0; i < 5; i++) Summon(p, "CS2_182");
         Play(g, p, id);
-        Core2026Proof.Check(p.BoardZone.Count == 7 && p.BoardZone.Count(x => x.Card.Id == "CS2_152") == 1, id + " with room for exactly one more summons the Squire");
+        Core2026Proof.Check(p.BoardZone.Count == 7 && p.BoardZone.Count(x => x.Card.Id == squireId) == 1, id + " with room for exactly one more summons the Squire");
         StandardSetsProof.ParkBoard(p);
         for (int i = 0; i < 6; i++) Summon(p, "CS2_182");
         Play(g, p, id);
-        Core2026Proof.Check(p.BoardZone.Count == 7 && p.BoardZone.All(x => x.Card.Id != "CS2_152"), id + " on a board of six is full and finds no room for a Squire");
+        Core2026Proof.Check(p.BoardZone.Count == 7 && p.BoardZone.All(x => x.Card.Id != squireId), id + " on a board of six is full and finds no room for a Squire");
         End(g);
         var theirs = Add(p.Opponent, id);
         PlayEntity(g, p.Opponent, theirs);
-        Core2026Proof.Check(p.Opponent.BoardZone.Count == 3 && p.Opponent.BoardZone.Count(x => x.Card.Id == "CS2_152") == 1, id + " opponent copy summons for the opponent");
+        Core2026Proof.Check(p.Opponent.BoardZone.Count == 3 && p.Opponent.BoardZone.Count(x => x.Card.Id == squireId) == 1, id + " opponent copy summons for the opponent");
         Resume(g, next => Core2026Proof.Check(next.Player2.BoardZone.Count == 3, id + " board survives clone and snapshot"));
         End(g);
     }

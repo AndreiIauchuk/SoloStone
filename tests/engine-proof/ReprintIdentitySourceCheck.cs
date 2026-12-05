@@ -85,6 +85,7 @@ internal static class ReprintIdentitySourceCheck
         ("Effects/DiscoverEntitiesWithDarkGiftThenContinueTask.cs", "p.Card.Identity).Distinct()", "already identity keys"),
         ("Effects/EffectContext.cs", "card.DbfId == (recipeDbfId ?? Source.Card.AssetId)", "pool declaration lookup by the declaring card's dbf"),
         ("Kettle/PowerHistory.cs", "Entity.Id == card.Id", "entity ids"),
+        ("Loader/ClassicMatchCatalog.cs", "cards.Select(c => c.AssetId).Distinct()", "each installed Classic printing must have its own dbf"),
         ("Loader/AssembleCatalog.cs", "entry.DbfId == card.AssetId", "catalog lookup of one exact printing"),
         ("Loader/ClientOverlay.cs", "c.AssetId == definition.DbfId", "overlay load integrity check"),
         ("Loader/TargetingPredicates.cs", "ent[m] == span[i].Card.AssetId", "targeting table lookup by dbf"),

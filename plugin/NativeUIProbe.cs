@@ -206,6 +206,8 @@ internal static partial class NativeUIProbe
         Hook(harmony, typeof(GameUtils), "IsFakePackOpeningEnabled", nameof(FakePack));
         Hook(harmony, typeof(GameUtils), "GetFakePackCount", nameof(FakeCount));
         Hook(harmony, typeof(UnopenedPack), "CanOpenPack", nameof(OpenLocalPack), new[] { typeof(string).MakeByRefType() });
+        Hook(harmony, typeof(BoosterDbfRecord), "get_Name", nameof(LegacyPackName), Type.EmptyTypes);
+        Hook(harmony, typeof(BoosterDbfRecord), "get_ShortName", nameof(LegacyPackName), Type.EmptyTypes);
         try
         {
             harmony.Patch(Required(typeof(PackOpening), "OpenBooster", new[] { typeof(UnopenedPack), typeof(int) }),
@@ -496,7 +498,7 @@ internal static partial class NativeUIProbe
         decks.Clear();
         foreach (LocalCustomDeck custom in Profile.CustomDecks)
         {
-            var localCustom = LocalProfile.LedgerDeck(custom.Name, custom.Hero, custom.Cards, custom.Sideboards, false);
+            var localCustom = LocalProfile.LedgerDeck(custom.Name, custom.Hero, custom.Cards, custom.Sideboards, false, custom.Format);
             decks.Add(custom.Id, localCustom);
         }
         if (Profile.PackRevealPending) RememberPendingReceipt();
@@ -513,7 +515,8 @@ internal static partial class NativeUIProbe
             && NativeUIProjection.LoadTestLoanerGroup(NativeUIProjection.TestLoanerGroupPath, message => { }) != "11")
             log.LogWarning("TEST_LOANER_GROUP ignored: test decks need a Sandbox save.");
 #endif
-        foreach (string key in NativeUIProjection.VisibleLoanerKeys(NativeUIProjection.ProjectedLoanerKeys(decks.Count, testLoanerGroup), Profile.HiddenLoaners))
+        foreach (string key in NativeUIProjection.VisibleLoanerKeys(NativeUIProjection.ProjectedLoanerKeys(decks.Count, testLoanerGroup), Profile.HiddenLoaners)
+            .Concat(LocalDecks.ClassicStarters.Select(deck => deck.Id)))
             decks.Add(NativeUIProjection.DeckId(key), LocalDecks.Get(key));
 #if !SOLOSTONE_RELEASE
         AuditCards();
@@ -530,7 +533,7 @@ internal static partial class NativeUIProbe
             // Retail inferred 2 (medium confidence, docs/design/pet-xp.md). NativeMatch answers packets 68/67 and enforces the cap.
             MaxPetTreatsAllowedPerGame = NativeMatch.MaxPetTreatsPerGame
         };
-        // Standard ranked and Standard Casual are playable (GameUtils.IsFormatPlayable); Wild stays visible but disabled.
+        // The client packet has switches for Standard, Wild and Casual. NativeClassicFormatUi supplies Classic availability.
         features.Games.Forge = true; features.Games.Tournament = true; features.Games.Casual = true; features.Games.RankedStandard = true; features.Games.RankedWild = false;
         features.Collection.Manager = true; features.Collection.Crafting = CraftingLedgerRegistry.Current != null;
         // Upgrades consume Normal copies through the same atomic crafting ledger.
@@ -575,7 +578,7 @@ internal static partial class NativeUIProbe
         SaveLocal(new GameSaveDataManager.SubkeySaveRequest(GameSaveKeyId.PLAYER_FLAGS, GameSaveKeySubkeyId.PLAYER_FLAGS_UNLOCKED_WILD, 1L));
         SaveLocal(new GameSaveDataManager.SubkeySaveRequest(GameSaveKeyId.PLAYER_FLAGS, GameSaveKeySubkeyId.PLAYER_FLAGS_HAS_SEEN_MASS_PACK_OPENING_TOOLTIP, Profile.SeenMassPackTooltip ? 1L : 0L));
         SaveLocal(new GameSaveDataManager.SubkeySaveRequest(GameSaveKeyId.PLAYER_FLAGS, GameSaveKeySubkeyId.PLAYER_FLAGS_HAS_COMPLETED_APPRENTICE, 1L));
-        Options.SetFormatType(LocalDeckFormat);
+        NativeFormatLock.Restore(Profile);
         NativeUIProjection.CasualPlayMode = Profile.PrefersCasual;
         Options.SetInRankedPlayMode(!NativeUIProjection.CasualPlayMode);
         if (CollectionManager.Get() != null) throw new InvalidOperationException("CollectionManager was initialized before probe");
@@ -632,7 +635,7 @@ internal static partial class NativeUIProbe
 #if !STANDARD_PROOF
     private static bool CorePlayable(string __0, ref bool __result)
     {
-        if (!NativeUIProjection.ForcesCorePlayability(active, __0)
+        if (!(active && LocalDecks.IsLegalClassicCard(__0)) && !NativeUIProjection.ForcesCorePlayability(active, __0)
             && !NativeUIProjection.ForcesTestPlayability(active, __0)
             && !NativeUIProjection.ForcesHeroPlayability(active, __0)) return true;
         __result = true; return false;
@@ -1021,7 +1024,7 @@ internal static partial class NativeUIProbe
             // Standard only weakens the native editor's refusal (the save still refuses it at Play), so it is logged.
             if (owned.TryGetValue(id, out int count) && count > 0 && engineStandard && (!inStandard || nativeWildCard))
                 missingOwned.Add(id + " set=" + set + " standard");
-            else if (count > 0 && !engineStandard && (!inWild || inStandard || !nativeWildCard))
+            else if (count > 0 && !engineStandard && !LocalDecks.IsLegalClassicCard(id) && (!inWild || inStandard || !nativeWildCard))
                 log.LogWarning("NATIVE_FORMAT_WILD_MISMATCH id=" + id + " set=" + set + " inWild=" + inWild + " inStandard=" + inStandard + " nativeWild=" + nativeWildCard);
         }
         audit.Add("#displayableSets\t" + string.Join(",", displayable.Select(set => (int)set + ":" + set)));
@@ -1077,7 +1080,7 @@ internal static partial class NativeUIProbe
     }
 
 
-    internal static LeagueDbfRecord ResolveMedalLeague(LadderPosition ladder, out LadderMedal projected)
+    internal static LeagueDbfRecord ResolveMedalLeague(LadderPosition ladder, out LadderMedal projected, bool classic = false)
     {
         // Projection of the ledger's LadderState; the native floor flags only drive visuals.
         var leagues = GameDbf.League.GetRecords().Where(r => r != null && r.ID > 0 && r.Ranks.Count > 0)
@@ -1088,7 +1091,7 @@ internal static partial class NativeUIProbe
         {
             int top = record.Ranks.Max(r => r.StarLevel);
             try { projected = LadderRules.Medal(ladder, record.ID, record.Ranks.Select(r => new LadderRankRow {
-                StarLevel = r.StarLevel, Stars = r.Stars, Legend = r.StarLevel == top }), Profile.LadderArrivedByWin, Profile.GrindTier.Ladder); league = record; break; }
+                StarLevel = r.StarLevel, Stars = r.Stars, Legend = r.StarLevel == top }), Profile.ArrivedByWin(classic), Profile.GrindTier.Ladder); league = record; break; }
             catch (ArgumentException) { }
         }
         if (projected == null)
@@ -1108,8 +1111,17 @@ internal static partial class NativeUIProbe
         var league = ResolveMedalLeague(ladder, out LadderMedal projected);
         var ranked = Profile.RankedHistory;
         var medal = ProjectMedal(projected, ladder.Rating, ranked.Count, ranked.Count(m => m.Result == "Won"));
+        if (LocalDecks.ClassicStarters.Count != 0)
+        {
+            var classicLadder = Profile.ClassicLadder;
+            ResolveMedalLeague(classicLadder, out var classicNumbers, true);
+            var classicHistory = Profile.ClassicRankedHistory;
+            var classicPacket = ProjectMedal(classicNumbers, classicLadder.Rating, classicHistory.Count,
+                classicHistory.Count(m => m.Result == "Won"), classic: true);
+            medal.MedalData.Add(FormatType.FT_CLASSIC, classicPacket.MedalData[FormatType.FT_CLASSIC]);
+        }
         var translated = new MedalInfoTranslator(medal);
-        if (!translated.IsDisplayable() || !translated.GetCurrentMedal(LocalDeckFormat).IsValid())
+        if (!translated.IsDisplayable() || !translated.GetCurrentMedal(FormatType.FT_STANDARD).IsValid())
             throw new InvalidOperationException("Native medal translation invalid");
         var legendRow = league.Ranks.OrderByDescending(r => r.StarLevel).First();
         Publish(medal); log.LogInfo("NATIVE_MEDAL league=" + league.ID + " index=" + ladder.StarIndex + " level=" + projected.StarLevel
@@ -1121,13 +1133,13 @@ internal static partial class NativeUIProbe
     // playerLegendRating: set only for an NPC opponent's medal while the player is in Legend; the NPC is then numbered with the
     // player counted beside it (NpcLegendField.OpponentLegendNumber), so the two never share a number.
     internal static NetCache.NetCacheMedalInfo ProjectMedal(LadderMedal numbers, double? rating, int seasonGames, int seasonWins,
-        double? playerLegendRating = null)
+        double? playerLegendRating = null, bool classic = false)
     {
         int? legendRank = !numbers.IsLegend || !rating.HasValue ? null
             : playerLegendRating.HasValue ? NpcWorldRuntime.OpponentLegendNumber(rating.Value, seasonGames, playerLegendRating)
             : NpcWorldRuntime.LegendNumber(rating.Value, seasonGames);
         var medal = new NetCache.NetCacheMedalInfo();
-        foreach (FormatType format in new[] { FormatType.FT_STANDARD, FormatType.FT_WILD })
+        foreach (FormatType format in classic ? new[] { FormatType.FT_CLASSIC } : new[] { FormatType.FT_STANDARD, FormatType.FT_WILD })
         {
             var data = new PegasusUtil.MedalInfoData { FormatType = format, LeagueId = numbers.LeagueId,
                 StarLevel = numbers.StarLevel, Stars = numbers.Stars, BestStarLevel = numbers.BestStarLevel,
@@ -1407,7 +1419,7 @@ internal static partial class NativeUIProbe
             if (SideboardSignature(custom.Sideboards) != SideboardSignature(ReadSideboards(native)))
                 throw new InvalidOperationException("Native sideboard differs from saved selections.");
             NativeUIProjection.ValidateDraftProjection(native.ID, custom.Name, custom.Hero, custom.Cards.ToArray(),
-                native.Name, NativeBaseHero(native), ids, NativeUIProjection.TotalOwned(Profile));
+                native.Name, NativeBaseHero(native), ids, NativeUIProjection.TotalOwned(Profile), custom.Format);
         }
         if (native.Name != (custom?.Name ?? "Loaner: " + local.Name) || NativeBaseHero(native) != local.Hero
             || !ids.OrderBy(id => id).SequenceEqual(local.CardIds.OrderBy(id => id)))
@@ -1458,12 +1470,19 @@ internal static partial class NativeUIProbe
             var local = ValidateNative(native);
             selected = native.ID + "|" + native.Name + "|" + native.HeroCardID + "|" + string.Join(",", native.GetCardsWithCardID().OrderBy(id => id));
             LocalCustomDeck custom = Profile.GetDraft(native.ID);
-            var wild = custom == null ? Array.Empty<string>() : Profile.WildCards(custom.Id);
+            var wild = custom == null || local.IsClassic ? Array.Empty<string>() : Profile.WildCards(custom.Id);
             string format = custom?.Format ?? LocalProfile.StandardFormat;
-            if (format != LocalProfile.StandardFormat) {
+            if (format != LocalProfile.StandardFormat && format != LocalProfile.ClassicFormat) {
                 log.LogInfo("NATIVE_PICKER_FORMAT_REFUSED deck=" + custom.Id + " format=" + format);
                 DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
                     m_headerText = NativeStandardText.FormatDeckHeader, m_text = NativeStandardText.FormatDeckBody(format),
+                    m_responseDisplay = AlertPopup.ResponseDisplay.OK
+                });
+                return;
+            }
+            if (!NativeUIProjection.CasualPlayMode && local.IsClassic != (Options.GetFormatType() == FormatType.FT_CLASSIC)) {
+                DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
+                    m_headerText = NativeStandardText.FormatDeckHeader, m_text = "Choose a deck for the selected ranked format.",
                     m_responseDisplay = AlertPopup.ResponseDisplay.OK
                 });
                 return;
@@ -1485,7 +1504,7 @@ internal static partial class NativeUIProbe
             }
             if (custom != null)
                 NativeUIProjection.ValidateCustomSelection(native.ID, custom.Hero, custom.Cards.ToArray(),
-                    NativeBaseHero(native), native.GetCardsWithCardID().ToArray(), NativeUIProjection.TotalOwned(Profile));
+                    NativeBaseHero(native), native.GetCardsWithCardID().ToArray(), NativeUIProjection.TotalOwned(Profile), custom.Format);
             lastSelectedId = native.ID;
             bool casual = NativeUIProjection.CasualPlayMode;
             log.LogInfo((rematch ? "NATIVE_PICKER_REMATCH " : "NATIVE_PICKER_START ") + selected + (casual ? " mode=Casual" : ""));
@@ -1522,6 +1541,8 @@ internal static partial class NativeUIProbe
             Fail(new InvalidOperationException("Local HUB dependencies were not ready"));
             return false;
         }
+        // Collection's hero picker can temporarily use a different format than the saved Play preference.
+        NativeFormatLock.Restore(Profile);
         if (boundHubBox != box)
         {
             if (boundHubBox != null) boundHubBox.RemoveButtonPressListener(OnLocalHubButton);
@@ -2612,6 +2633,14 @@ internal static partial class NativeUIProbe
             "failure=" + failure.Replace('\r',' ').Replace('\n',' ')
         });
 #endif
+    }
+
+    private static bool LegacyPackName(BoosterDbfRecord __instance, ref DbfLocValue __result)
+    {
+        if (!active || __instance.ID != FairPackRules.LegacyBoosterId) return true;
+        __result = new DbfLocValue();
+        __result.SetString("Legacy Pack");
+        return false;
     }
 
     internal static bool SceneSettled => ready && !sceneWaiting && SceneMgr.IsInitialized()

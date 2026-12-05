@@ -7,6 +7,66 @@ New to the tests? Start with the short [testing guide](TESTING-GUIDE.md): why th
 This page says which tests are in this repository, how to run them, and which ones are not here yet. Run every command
 from the repository root.
 
+## Testing Classic card rules and replaying a Classic match
+
+With the client references in place, run these PowerShell commands from the worktree.
+Use a Python environment with UnityPy installed and set `$client` to your installed SoloStone client directory.
+
+```powershell
+$env:SOLOSTONE_CLASSIC_MATCH_CACHE = (Resolve-Path (python tools/classic_match_cache.py $client private/cache)).Path
+dotnet run -c Release --project tests/classic-cards/ClassicCards.csproj -- --coverage private/classic-coverage.tsv
+dotnet run -c Release --project tests/native-match/NativeMatchTests.csproj -- --classic-match-only
+python tests/run.py --suite classic-profile-client
+```
+
+The cache contains all 503 installed Classic definitions and stays under the ignored `private/` directory. The `classic-cards-client` suite plays each of the 382 collectibles and runs targeted scenarios for the historical rules. The `classic-legacy-client` suite also runs the shared card proofs against the installed Classic printings. The `classic-cards` CI suite uses synthetic definitions.
+The proof starts two disposable profiles, plays the same seed twice, compares the action traces, and checks settlement and reload.
+Remove the process environment variable when finished to return to the ordinary test catalog.
+
+`classic-profile-client` also verifies the V18-to-V19 migration and opens a populated save in fresh processes with a missing Classic UI binding or an incomplete card table. It plays and settles Standard, then reopens the save with Classic restored and compares the collection, decks, ladder, purchases and pack counters. An interrupted Classic match releases its slot without a loss. A previously committed pack reveal finishes without drawing again. The launcher suite checks that a missing shared binding still refuses startup. Classic-only binding rows are listed by exact signature in `plugin/classic-bindings.txt`.
+
+### Testing the default Classic facts overlay
+
+The game verifies the installed Classic gameplay definitions against HearthSim build `254477`, then stores a sparse
+overlay at `cache/classic/overlay-254477.xml` under the SoloStone installation. It verifies the cached overlay and native
+card IDs on later launches. The generated data stays on the machine, and startup needs no download. If the installed
+rules differ from the pin, Classic needs an overlay from the pinned source. Standard can still open the same profile.
+
+To test cold and warm starts, begin with the v2 cache above and run this command twice against a new scratch directory.
+
+```powershell
+dotnet run -c Release --project tests/classic-cards/ClassicCards.csproj -- --pinned-bootstrap private/classic-overlay-proof
+```
+
+The first run generates an overlay, and the second reuses it. To provision a compatible client whose rules differ from
+the pin, set `$cardDefs` to the [exact `254477` CardDefs.xml](https://github.com/HearthSim/hsdata/blob/254477/CardDefs.xml)
+and `$install` to your SoloStone installation folder.
+
+```powershell
+python tools/classic_facts_overlay.py --hsdata $cardDefs (Join-Path $install 'cache/classic/overlay-254477.xml')
+```
+
+The tool verifies the source file's SHA-256. Keep the source XML and generated overlay out of Git.
+
+### Classic NPC deck gauntlet
+
+With the same catalog configured, run a schedule through the shipped NPC pilots on both seats.
+
+```powershell
+dotnet run -c Release --project tests/npc-world/NpcWorldTests.csproj -- --classic-bench private/schedule.tsv private/recipes.tsv private/games.tsv
+```
+
+Each headerless schedule row has five tab-separated fields: game label, first deck ID, second deck ID,
+integer seed and skill ID (such as `skilled` or `elite`). Swap the two decks on a second row with the
+same seed for a paired game. The recipe input may be empty for curated decks. For each installed
+recipe adaptation, supply its base NPC deck ID and the selected native template's 30 space-separated
+card IDs in ordinal order as two tab-separated fields. Keep these client-derived inputs private.
+
+The output appends winner, half-turns, actions, driver fallbacks and diagnostics to each schedule row.
+The adjacent `.actions` file records individual moves. To audit passes on selected games, use
+`--classic-bench-audit` with a separate output path. It searches for lethal before each end turn
+and records a witness only when the line also wins on an exact copy of the authoritative position.
+
 ## Two tiers
 
 | Tier | Needs | Where it runs |
@@ -89,6 +149,11 @@ These suites read data that is exported from a Hearthstone client and so is neve
 | `data/carddb/37.0.0.254477/cards.json.gz` (the client's card export) | `engine-proof-client`, `native-match`, `transport-invariants`, `progression-standard-batches`; optional for `engine-proof` |
 | `data/carddb/37.0.0.254477/set-overrides.json` | `engine-proof-client`, `progression-standard-batches` |
 | `data/fx/empty-playeffect-37.0.0.254477.tsv` | `native-match` |
+
+For a compatibility run of `native-match` and `transport-invariants` on another local build, set
+`SOLOSTONE_TEST_CLIENT_BUILD` to the four-part `clientVersion` in the card export.
+Put the matching inputs in `data/carddb/<build>/cards.json.gz` and `data/fx/empty-playeffect-<build>.tsv`.
+The historical fixture default remains 37.0.0.254477.
 
 The tools that export these files from a client are not in this repository yet. Until they are, those suites are
 **skipped on any machine that does not already have the files**, and the runner prints which file is missing. A skip is

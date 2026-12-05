@@ -217,7 +217,7 @@ partial class NativeBundleHarness
             string style = section.Attributes.TryGetValue("style", out var value) ? value : "default";
             int repeats = section.Attributes.TryGetValue("max_layout_count", out var count) ? int.Parse(count) : style == "default" ? 1 : 3;
             check(section.ProductOrder.Count <= (style == "standardsingle" ? 4 : 2) * repeats, "section stays within native layout capacity: " + section.InternalName);
-            if (section.InternalName != "local-packs")
+            if (!section.InternalName.StartsWith("local-packs", StringComparison.Ordinal))
                 check(section.Attributes["style"] == (section.InternalName.StartsWith("local-decks-") ? deckStyle : "standardsingle"), "native section geometry");
         }
         if (any("HeroSkin"))

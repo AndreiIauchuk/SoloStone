@@ -93,12 +93,17 @@ class Suite:
             return 'its tests use unix paths and tools, so they do not run on Windows'
         if self.kind == 'mono' and os.name != 'nt' and not shutil.which('mono'):
             return 'needs mono on PATH (the client runs on Mono, and this suite patches under it)'
+        if self.name in ('classic-cards-client', 'classic-profile-client', 'classic-legacy-client') and not Path(os.environ.get('SOLOSTONE_CLASSIC_MATCH_CACHE', '')).is_file():
+            return 'set SOLOSTONE_CLASSIC_MATCH_CACHE to the local Classic catalog (docs/TESTING.md)'
         if self.needs_client:
             missing = [name for name in CLIENT_FILES if not (GAME_REFERENCES / name).is_file()]
             if missing:
                 return ('needs your own Hearthstone client: references/game lacks ' + ', '.join(missing[:3])
                         + (' and %d more' % (len(missing) - 3) if len(missing) > 3 else '') + ' (run with --client DIR)')
-        absent = [path for path in self.needs_local if not (ROOT / path).exists()]
+        paths = self.needs_local
+        if self.name in ('native-match', 'transport-invariants'):
+            paths = [client_input(path) if path in (CARDDB, FX_CENSUS) else path for path in paths]
+        absent = [path for path in paths if not (ROOT / path).exists()]
         if absent:
             return 'needs data built locally from your client, not found: ' + ', '.join(absent)
         return None
@@ -111,6 +116,8 @@ class Suite:
 GOLDENS = ('classic-source', 'modern', 'core-reprints', 'core-2026', 'offline-standard-pools-v1')
 
 SUITES = [
+    Suite('classic-cards', 'dotnet', 'Classic catalog admission and pool isolation with synthetic definitions',
+          'tests/classic-cards/ClassicCards.csproj', args=['--synthetic']),
     Suite('cards', 'dotnet', 'card catalog and pool counts, rarity rules, and card scenarios on the engine (damage, auras, deathrattles, secrets)', 'tests/cards/CardsTests.csproj'),
     Suite('fair-packs', 'dotnet', 'pack opening: fair rolls, pity rules and the frozen pack results', 'tests/fair-packs/FairPackTests.csproj'),
     Suite('ladder-rules', 'dotnet', 'ranked ladder rules (stars, floors, rewards) and a simulated climb through a synthetic opponent world',
@@ -192,7 +199,23 @@ SUITES += [
 # repository, except what is built locally from a client (needs_local).
 # Card and shop data exported from your own client with maintainer tools (docs/TESTING.md, "Data built locally"). Never committed.
 CARDDB = 'data/carddb/37.0.0.254477/cards.json.gz'
+FX_CENSUS = 'data/fx/empty-playeffect-37.0.0.254477.tsv'
+
+
+def client_input(path):
+    build = os.getenv('SOLOSTONE_TEST_CLIENT_BUILD') or '37.0.0.254477'
+    if not all(part.isascii() and part.isdecimal() for part in build.split('.')) or len(build.split('.')) != 4:
+        raise ValueError('SOLOSTONE_TEST_CLIENT_BUILD must be a four-part numeric version')
+    return path.replace('37.0.0.254477', build)
+
 SUITES += [
+    Suite('classic-profile-client', 'dotnet', 'Classic decks, save round trips, ladder isolation, milestones and economy',
+          'tests/native-match/NativeMatchTests.csproj', args=['--classic-profile-only'], needs_client=True,
+          needs_local=PLUGIN_REFERENCES),
+    Suite('classic-cards-client', 'dotnet', 'installed Classic inventory, card plays and historical rules',
+          'tests/classic-cards/ClassicCards.csproj', needs_client=True),
+    Suite('classic-legacy-client', 'dotnet', 'shared card proofs against installed Classic printings',
+          'tests/engine-proof/EngineProof.csproj', args=['--classic-legacy-fixtures'], needs_client=True),
     Suite('engine-proof-client', 'dotnet', 'engine proofs that compare the engine with your client (card definitions file, hero powers, '
           'independent pool derivation) and the native transport halves of engine proofs',
           'tests/engine-proof/EngineProof.csproj', props=['-p:ClientTransport=true'], artifacts='engine-proof-client', needs_client=True,
@@ -204,7 +227,7 @@ SUITES += [
           'tests/native-bindings/NativeBindingTests.csproj', needs_client=True, needs_local=PLUGIN_REFERENCES),
     Suite('native-match', 'dotnet', 'the native match: plugin match logic on recorded games, and the recipe editor of the built plugin (the checks that need no client are in native-match-logic)',
           'tests/native-match/NativeMatchTests.csproj', needs_client=True, prebuild=['plugin/OfflineProbe.csproj'],
-          needs_local=PLUGIN_REFERENCES + (CARDDB, 'data/fx/empty-playeffect-37.0.0.254477.tsv')),
+          needs_local=PLUGIN_REFERENCES + (CARDDB, FX_CENSUS)),
     Suite('transport-invariants', 'dotnet', 'engine-to-client transport: invariants over recorded and random games (long)',
           'tests/transport-invariants/TransportInvariants.csproj', args=['--strict'], needs_client=True, needs_local=(CARDDB,)),
 ]
@@ -245,12 +268,15 @@ def collect_client(given):
     # only a link to the client is fine: replacing the link loses nothing.
     if managed.resolve() == GAME_REFERENCES.resolve():
         raise Usage(f'--client {given} is references/game itself: its libraries are already in place, run without --client')
-    for name in CLIENT_FILES:
+    files = list(CLIENT_FILES)
+    if (managed / 'Blizzard.T5.Game.dll').is_file():
+        files.append('Blizzard.T5.Game.dll')
+    for name in files:
         target = GAME_REFERENCES / name
         if target.exists() and not target.is_symlink() and os.path.samefile(managed / name, target):
             raise Usage(f'--client {given}: {name} there is the same file as the copy in references/game, so there is '
                         'nothing to copy; run without --client')
-    for name in CLIENT_FILES:
+    for name in files:
         target = GAME_REFERENCES / name
         partial = target.with_name(target.name + '.partial')
         partial.unlink(missing_ok=True)

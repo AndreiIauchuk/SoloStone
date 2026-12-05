@@ -75,6 +75,21 @@ internal static class ClientBindings
         return missing;
     }
 
+    // Classification uses complete manifest rows (including overload signatures). Any unclassified row is required.
+    internal static List<string> CheckFeatures(IEnumerable<string> rows, Client client, IEnumerable<string> classicRows,
+        Action<string, string> unavailable)
+    {
+        var features = classicRows.Select(line => line.Split(new[] { '\t' }, 2)).ToDictionary(p => p[1], p => p[0], StringComparer.Ordinal);
+        var required = new List<string>();
+        foreach (var group in rows.GroupBy(row => features.TryGetValue(row, out var feature) ? feature : null))
+        {
+            var missing = Missing(group, client);
+            if (group.Key == null) required.AddRange(missing);
+            else if (missing.Count != 0) unavailable(group.Key, Summary("client code targets", missing));
+        }
+        return required;
+    }
+
     internal static string Describe(string[] p)
     {
         switch (p[0])

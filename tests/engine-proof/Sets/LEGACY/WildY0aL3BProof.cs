@@ -18,20 +18,22 @@ internal static class WildY0aL3BLegacyProof
         WildSetsProof.Case("CS2_080", (g, p, id) => {
             var enemy = Summon(p.Opponent, Yeti);
             Play(g, p, id);
+            int attack = id == "VAN_CS2_080" ? 3 : 2;
+            int durability = id == "VAN_CS2_080" ? 4 : 5;
             var blade = p.Hero.Weapon;
-            Core2026Proof.Check(blade != null && blade.Card.Id == id && blade.AttackDamage == 2 && blade.Durability == 5 && p.Hero.AttackDamage == 2,
-                "Assassin's Blade equips a 2/5 weapon with no other effect");
+            Core2026Proof.Check(blade != null && blade.Card.Id == id && blade.AttackDamage == attack && blade.Durability == durability && p.Hero.AttackDamage == attack,
+                "Assassin's Blade equips the printed weapon with no other effect");
             HeroAttack(g, p, enemy);
-            Core2026Proof.Check(enemy.Damage == 2 && p.Hero.Damage == 4 && blade.Durability == 4, "the hero attacks with 2 Attack and the blade loses 1 Durability");
+            Core2026Proof.Check(enemy.Damage == attack && p.Hero.Damage == 4 && blade.Durability == durability - 1, "the hero attacks for the printed damage and the blade loses 1 Durability");
             End(g); End(g);
             HeroAttack(g, p, p.Opponent.Hero);
-            Core2026Proof.Check(p.Opponent.Hero.Damage == 2 && blade.Durability == 3, "the blade hits the enemy hero");
+            Core2026Proof.Check(p.Opponent.Hero.Damage == attack && blade.Durability == durability - 2, "the blade hits the enemy hero");
             End(g); Play(g, p.Opponent, id);
-            Core2026Proof.Check(p.Opponent.Hero.Weapon.Durability == 5 && p.Hero.Weapon.Durability == 3 && p.Hero.Weapon == blade,
+            Core2026Proof.Check(p.Opponent.Hero.Weapon.Durability == durability && p.Hero.Weapon.Durability == durability - 2 && p.Hero.Weapon == blade,
                 "the opponent's Assassin's Blade is independent of mine");
             End(g);
             Play(g, p, id);
-            Core2026Proof.Check(p.Hero.Weapon != blade && p.Hero.Weapon.Durability == 5 && blade.Zone.Type != Zone.PLAY, "a new Assassin's Blade replaces the old weapon");
+            Core2026Proof.Check(p.Hero.Weapon != blade && p.Hero.Weapon.Durability == durability && blade.Zone.Type != Zone.PLAY, "a new Assassin's Blade replaces the old weapon");
             p.Hero.Weapon.Durability = 1; HeroAttack(g, p, p.Opponent.Hero);
             Core2026Proof.Check(p.Hero.Weapon == null, "the blade breaks at 0 Durability");
         });

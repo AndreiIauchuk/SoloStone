@@ -12,7 +12,7 @@ internal static class NativeShopLedgerTests
         var offeredIds = NativeShopPurchase.Products.Select(p => p.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
         var expectedIds = LocalShop.Default.Products.Where(p => !p.verify && !LocalShop.Default.Withheld(p)).Select(p => p.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
         check(offeredIds.SequenceEqual(expectedIds) && !NativeShopPurchase.Products.Any(p => p.verify)
-            && NativeShopPurchase.Products.Count(p => p.Kind == "Pack") == 6
+            && NativeShopPurchase.Products.Count(p => p.Kind == "Pack") == FairPackRules.PackTypes.Count
             && LocalShop.Default.Products.Where(p => (p.Kind is "Pack" or "Recipe" or "Deck") && !LocalShop.Default.Withheld(p)).All(p => !p.verify && offeredIds.Contains(p.Id)),
             "native shop offers exactly the non-pending products (verified packs/recipes/decks plus admitted cosmetics)");
         foreach (var pending in LocalShop.Default.Products.Where(p => p.verify))
@@ -33,7 +33,7 @@ internal static class NativeShopLedgerTests
         check(products.Select(NativeShopPurchase.PmtId).Distinct().Count() == products.Count, "all PMT ids unique");
         foreach (var product in products) {
             long expected = product.Kind switch {
-                "Pack" => product.PackType == "STANDARD" ? 1900000001 : 1900000000L + FairPackRules.NativeBoosterId(product.PackType),
+                "Pack" => product.PackType == "STANDARD" ? 1900000001 : product.PackType == "CLASSIC" ? 1900000713 : 1900000000L + FairPackRules.NativeBoosterId(product.PackType),
                 "CardBack" => 1910000000L + product.CardBack.Value,
                 "Coin" => 1980000000L + product.Coin.Value,
                 "HeroSkin" => 1920000000L + GameUtils.TranslateCardIdToDbId(product.HeroSkin),

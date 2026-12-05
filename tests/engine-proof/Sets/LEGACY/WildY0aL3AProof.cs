@@ -15,6 +15,7 @@ internal static class WildY0aL3ALegacyProof
     {
         // held: used by Standard (plugin/LocalCardCatalog.cs) until #87
         WildSetsProof.Held("CS2_022", (g, p, id) => {
+            string sheepId = id == "VAN_CS2_022" ? "VAN_CS2_tk1" : "CS2_tk1";
             var taunt = Summon(p.Opponent, Shieldmasta); var shield = Summon(p.Opponent, Squire); var frozen = Summon(p.Opponent, Yeti);
             var mine = Summon(p, Yeti); taunt.Damage = 2; frozen.IsFrozen = true;
             Core2026Proof.Check(taunt.HasTaunt && shield.HasDivineShield, "Polymorph targets have Taunt and Divine Shield first");
@@ -24,14 +25,14 @@ internal static class WildY0aL3ALegacyProof
                 "Polymorph targets any minion on either side, never a hero");
             Play(g, p, id, taunt);
             var sheep = p.Opponent.BoardZone[0];
-            Core2026Proof.Check(sheep.Card.Id == "CS2_tk1" && sheep.AttackDamage == 1 && sheep.Health == 1 && sheep.Damage == 0 && !sheep.HasTaunt
+            Core2026Proof.Check(sheep.Card.Id == sheepId && sheep.AttackDamage == 1 && sheep.Health == 1 && sheep.Damage == 0 && !sheep.HasTaunt
                 && sheep.Controller == p.Opponent && p.Opponent.BoardZone.Count == 3, "Polymorph makes a clean 1/1 Sheep in place, losing Taunt and damage");
             Play(g, p, id, shield);
-            Core2026Proof.Check(p.Opponent.BoardZone[1].Card.Id == "CS2_tk1" && !p.Opponent.BoardZone[1].HasDivineShield, "Polymorph removes Divine Shield");
+            Core2026Proof.Check(p.Opponent.BoardZone[1].Card.Id == sheepId && !p.Opponent.BoardZone[1].HasDivineShield, "Polymorph removes Divine Shield");
             Play(g, p, id, frozen);
-            Core2026Proof.Check(p.Opponent.BoardZone[2].Card.Id == "CS2_tk1", "Polymorph transforms a Frozen minion");
+            Core2026Proof.Check(p.Opponent.BoardZone[2].Card.Id == sheepId, "Polymorph transforms a Frozen minion");
             Play(g, p, id, mine);
-            Core2026Proof.Check(p.BoardZone[0].Card.Id == "CS2_tk1" && p.BoardZone[0].Controller == p, "Polymorph may target a friendly minion");
+            Core2026Proof.Check(p.BoardZone[0].Card.Id == sheepId && p.BoardZone[0].Controller == p, "Polymorph may target a friendly minion");
             Core2026Proof.Check(Targets(p, Add(p, id)).Count == 4, "Polymorph may re-target a Sheep");
             ((Minion)p.Opponent.BoardZone[0]).Silence(); g.DeathProcessingAndAuraUpdate();
             Core2026Proof.Check(p.Opponent.BoardZone[0].AttackDamage == 1 && p.Opponent.BoardZone[0].Health == 1, "Silence leaves the Sheep a 1/1");
@@ -86,21 +87,22 @@ internal static class WildY0aL3ALegacyProof
         });
         // held: used by Standard (plugin/LocalCardCatalog.cs) until #87
         WildSetsProof.Held("CS2_027", (g, p, id) => {
+            string imageId = id == "VAN_CS2_027" ? "VAN_CS2_mirror" : "CS2_mirror";
             var enemy = Summon(p.Opponent, Yeti);
             Play(g, p, id);
-            Core2026Proof.Check(p.BoardZone.Count == 2 && p.BoardZone.All(m => m.Card.Id == "CS2_mirror" && m.AttackDamage == 0 && m.Health == 2 && m.HasTaunt)
+            Core2026Proof.Check(p.BoardZone.Count == 2 && p.BoardZone.All(m => m.Card.Id == imageId && m.AttackDamage == 0 && m.Health == 2 && m.HasTaunt)
                 && p.Opponent.BoardZone.Count == 1 && p.Opponent.BoardZone[0] == enemy, "Mirror Image summons two 0/2 Taunt images on own side only");
             p.BoardZone[0].Silence(); g.DeathProcessingAndAuraUpdate();
             Core2026Proof.Check(!p.BoardZone[0].HasTaunt && p.BoardZone[1].HasTaunt, "Silence removes one image's Taunt only");
             for (int i = 0; i < 3; i++) Summon(p, Yeti);
             Play(g, p, id);
-            Core2026Proof.Check(p.BoardZone.Count == 7 && p.BoardZone.Count(m => m.Card.Id == "CS2_mirror") == 4 - 0, "Mirror Image fills to seven (two on five minions)");
+            Core2026Proof.Check(p.BoardZone.Count == 7 && p.BoardZone.Count(m => m.Card.Id == imageId) == 4 - 0, "Mirror Image fills to seven (two on five minions)");
             var spell = Add(p, id);
             Core2026Proof.Check(!p.Options().Any(t => t.Source?.Id == spell.Id), "Mirror Image unplayable on a full board");
             var m6 = p.BoardZone.Last(); m6.ToBeDestroyed = true; g.DeathProcessingAndAuraUpdate();
             Core2026Proof.Check(p.BoardZone.Count == 6, "setup six minions");
             PlayEntity(g, p, spell);
-            Core2026Proof.Check(p.BoardZone.Count == 7 && p.BoardZone.Count(m => m.Card.Id == "CS2_mirror") == 4, "Mirror Image with one slot summons exactly one");
+            Core2026Proof.Check(p.BoardZone.Count == 7 && p.BoardZone.Count(m => m.Card.Id == imageId) == 4, "Mirror Image with one slot summons exactly one");
             End(g);
             Play(g, p.Opponent, id);
             Core2026Proof.Check(p.Opponent.BoardZone.Count == 3 && p.BoardZone.Count == 7, "Opponent's Mirror Image fills their own side");

@@ -81,6 +81,9 @@ internal static partial class Program
         foreach (string moved in new[] { "--rematch-only", "--canonical-privacy-assertions-only" })
             if (args.Contains(moved)) throw new ArgumentException(moved + " moved to the native-match-logic suite");
         ControllerAdmissionInvariant.Install();
+        if (args.Length == 3 && args[0] == "--classic-fallback") { ClassicFallback(args[1], args[2]); return; }
+        if (args.Contains("--classic-profile-only")) { ClassicProfileProof(); return; }
+        if (args.Contains("--classic-match-only")) { ClassicMatchProof(); return; }
         if (args.Contains("--choice-timeout-only")) { NativeMatch.ClockFreeBot = true; TimedChoiceCompletionNative(); return; }
         if (args.Contains("--softlock-only")) { NativeMatch.ClockFreeBot = true; ForefatherGuessNative(); AnnouncerRewindDeathKnightNative(); ForefatherFromDiscoverNative(); ForefatherNpcGuessNative(); NpcGuessForcedPicksNative(); NpcGuessTwoHeldNative(); NpcGuessHeldThenHumanGuessNative(); GlimmerrootGuessNative(); TimedChoiceCompletionNative(); return; }
         if (args.Contains("--ledgerline-only")) { NativeMatch.ClockFreeBot = true; NpcWorldIntegrationTests.LedgerlineForefatherGuess(); return; }
@@ -606,7 +609,7 @@ internal static partial class Program
     }
 
     private static readonly Lazy<HashSet<string>> PinnedClientIds = new Lazy<HashSet<string>>(() => {
-        using var file = File.OpenRead("data/carddb/37.0.0.254477/cards.json.gz");
+        using var file = File.OpenRead(ClientTestInputs.CardDatabase);
         using var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress);
         using var export = System.Text.Json.JsonDocument.Parse(gzip);
         return export.RootElement.GetProperty("cards").EnumerateArray()
@@ -1579,7 +1582,7 @@ internal static partial class Program
 
     private static void StandardBatchLoanerTransport(bool admissionOnly = false, string admissionCard = null)
     {
-        using var input = File.OpenRead("data/carddb/37.0.0.254477/cards.json.gz");
+        using var input = File.OpenRead(ClientTestInputs.CardDatabase);
         using var gzip = new GZipStream(input, CompressionMode.Decompress);
         using var export = JsonDocument.Parse(gzip);
         var definitions = export.RootElement.GetProperty("cards").EnumerateArray()
@@ -1606,7 +1609,7 @@ internal static partial class Program
             }
         }
         Check(NativeMatch.TransportCardId("DS1h_292") == "HERO_05bp", "Hunter hero power uses the native identity");
-        var standardLoaners = LocalDecks.TestLoaners.ToArray();
+        var standardLoaners = LocalDecks.TestLoaners.Where(deck => !deck.IsClassic).ToArray();
         Check(standardLoaners.Length == 105, "all 105 test loaners reach native transport");
         var transportIds = standardLoaners.SelectMany(deck => deck.CardIds).Distinct(StringComparer.Ordinal).ToArray();
         // Preserve the three pre-existing historical compatibility seats; new Past modules stay generated-only.

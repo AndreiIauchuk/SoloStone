@@ -9,6 +9,7 @@
     <GameReferences>$(MSBuildThisFileDirectory)../../references/game</GameReferences>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../shared/ClientTestInputs.cs" />
     <Compile Include="../../plugin/NativeStallClock.cs" Link="NativeStallClock.cs" />
     <!-- The installed Unity HarmonyX runtime is Mono-specific; 2.4.2 supports net10 and Apple Silicon. -->
     <PackageReference Include="Lib.Harmony" Version="2.4.2" />

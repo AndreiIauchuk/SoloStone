@@ -31,6 +31,8 @@ internal static partial class Program
         StandardBatchLoanerTransport(admissionOnly: true, admissionCard: onlyCard);
         AutomaticAdmissionFixtures(onlyCard);
         if (onlyCard == null || onlyCard == "EX1_323") LegacyHeroAdmission();
+        if ((onlyCard == null || onlyCard == "VAN_EX1_323") && LocalDecks.ClassicStarters.Count != 0)
+            ClassicJaraxxusHistory(admission: true);
         RunTreasureAdmission(onlyCard);
         FinishAdmissionSweep();
         if (onlyCard == null) ChaosStrikeHistory();
