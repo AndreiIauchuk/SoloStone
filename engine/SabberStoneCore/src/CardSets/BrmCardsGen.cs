@@ -319,7 +319,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("BRM_017", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_NUM_MINION_SLOTS,1},{PlayReq.REQ_FRIENDLY_MINION_DIED_THIS_GAME,0}}, new Power
 			{
 				PowerTask = ComplexTask.SummonRandomMinionThatDied()
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 		}
 

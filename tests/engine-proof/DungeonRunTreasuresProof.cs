@@ -1,5 +1,7 @@
 using System.Linq;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Config;
+using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -11,12 +13,12 @@ internal static class DungeonRunTreasuresProof
 {
     private static void Check(bool value, string message) => Core2026Proof.Check(value, "dungeon run treasures: " + message);
 
-    private static Game Fight(string treasure, string[] deck = null, int health = 0, CardClass hero = CardClass.MAGE, int copies = 1)
+    private static Game Fight(string treasure, string[] deck = null, int health = 0, CardClass hero = CardClass.MAGE, int copies = 1, string[] bossDeck = null)
     {
         var config = new GameConfig {
             StartPlayer = 1, Player1HeroClass = hero, Player2HeroCard = Cards.FromId("LOOTA_BOSS_42h"), Player2HeroClass = CardClass.SHAMAN,
             Player1Deck = (deck ?? Enumerable.Repeat("CS2_182", 10).ToArray()).Select(Cards.FromId).ToList(),
-            Player2Deck = Enumerable.Repeat("CS2_120", 10).Select(Cards.FromId).ToList(),
+            Player2Deck = (bossDeck ?? Enumerable.Repeat("CS2_120", 10).ToArray()).Select(Cards.FromId).ToList(),
             Shuffle = false, SkipMulligan = true, History = true, RandomSeed = 11, SkipCoin = true,
             Player1StartingHealth = health, Player1Loadout = treasure == null ? null : Enumerable.Repeat(treasure, copies).ToArray(),
         };
@@ -75,22 +77,7 @@ internal static class DungeonRunTreasuresProof
         // Crystal Gem: one more Mana Crystal than usual on the first turn.
         Check(Fight("LOOTA_801").Player1.BaseMana == plain.Player1.BaseMana + 1, "Crystal Gem: an extra Mana Crystal");
 
-        // Glyph of Warding: the boss's minions cost (1) more.
-        Game glyph = Fight("LOOTA_831");
-        Check(glyph.Player2.HandZone.Concat(glyph.Player2.DeckZone).All(p => p.Cost == 3), "Glyph of Warding: enemy minions cost (1) more");
-
-        // Grommash's Armguards: weapons cost (1); Khadgar's Scrying Orb: spells cost (1) less; Scepter of Summoning: minions
-        // costing (5) or more cost (5). Only cards present at the start: a card added later keeps its cost.
-        string[] mixed = { "CS2_106", "CS2_106", "CS2_029", "CS2_029", "EX1_620", "EX1_620", "CS2_182", "CS2_182", "CS2_200", "CS2_200" };
-        Game arms = Fight("LOOTA_818", mixed);
-        Check(arms.Player1.HandZone.Concat(arms.Player1.DeckZone).Where(p => p is Weapon).All(p => p.Cost == 1), "Grommash's Armguards: weapons cost (1)");
-        Game orb = Fight("LOOTA_824", mixed);
-        Check(orb.Player1.HandZone.Concat(orb.Player1.DeckZone).Where(p => p.Card.Id == "CS2_029").All(p => p.Cost == 3), "Khadgar's Scrying Orb: (1) less");
-        Check(Add(orb.Player1, "CS2_029").Cost == 4, "Khadgar's Scrying Orb: a Fireball added later costs (4)");
-        Game scepter = Fight("LOOTA_803", mixed);
-        var all = scepter.Player1.HandZone.Concat(scepter.Player1.DeckZone).ToList();
-        Check(all.Where(p => p.Card.Id == "EX1_620" || p.Card.Id == "CS2_200").All(p => p.Cost == 5) && all.Where(p => p.Card.Id == "CS2_182").All(p => p.Cost == 4),
-            "Scepter of Summoning: big minions cost (5)");
+        CostPassives();
 
         // Justicar's Ring: the Hero Power is the upgraded one and costs (1).
         foreach (var (cls, upgraded) in new[] { (CardClass.MAGE, "AT_132_MAGE"), (CardClass.WARRIOR, "AT_132_WARRIOR"), (CardClass.PRIEST, "AT_132_PRIEST") })
@@ -130,4 +117,111 @@ internal static class DungeonRunTreasuresProof
         Check(Fight("LOOTA_804", copies: 2).Player1.HandZone.Count == plain.Player1.HandZone.Count + 4,
             "two Small Backpacks: 4 cards");
     }
+    private static void CostPassives()
+    {
+        foreach (var (treasure, id, cost, opponent) in new[] {
+            ("LOOTA_831", "CS2_120", 3, true), ("LOOTA_818", "CS2_106", 1, false),
+            ("LOOTA_824", "CS2_029", 3, false), ("LOOTA_803", "CS2_200", 5, false)
+        })
+        {
+            var deck = Enumerable.Repeat(id, 12).ToArray();
+            var original = Fight(treasure, deck, bossDeck: deck);
+            foreach (var game in new[] { original, original.CloneExact(), Reload(original) })
+            {
+                var p = opponent ? game.Player2 : game.Player1;
+                var card = Cards.FromId(id);
+                Check(p.HandZone.Any() && p.DeckZone.Any() && p.HandZone.Concat(p.DeckZone).All(c => c.Cost == cost),
+                    $"{treasure}: opening hand and starting deck receive cost {cost}");
+                Check(p.Opponent.HandZone.Concat(p.Opponent.DeckZone).All(c => c.Cost == card.Cost),
+                    $"{treasure}: other player unaffected");
+
+                var starting = p.DeckZone.TopCard;
+                var drawn = Generic.Draw(p, starting);
+                game.AuraUpdate();
+                Check(drawn == starting && drawn.Cost == cost, $"{treasure}: drawing applies the aura once");
+
+                var generated = Add(p, id);
+                game.AuraUpdate();
+                Check(generated.Cost == cost, $"{treasure}: generated hand card receives its cost");
+                var newDeck = p.DeckZone.AddGenerated(card, p.Hero);
+                game.AuraUpdate();
+                Check(newDeck.Cost == cost, $"{treasure}: generated deck card receives its cost");
+                Check(Generic.Draw(p, newDeck) == newDeck, $"{treasure}: generated deck card drawn");
+                game.AuraUpdate();
+                Check(newDeck.Cost == cost, $"{treasure}: generated draw keeps the same cost");
+
+                if (opponent) End(game);
+                PlayEntity(game, p, generated, generated is Spell ? p.Opponent.Hero : null);
+                Check(p.UsedMana == cost && generated.Cost == card.Cost,
+                    $"{treasure}: pays discounted or increased cost and leaves the aura on play");
+                if (generated is Minion minion)
+                {
+                    Check(Generic.ReturnToHandBlock(p, minion), $"{treasure}: minion returned to hand");
+                    game.AuraUpdate();
+                    Check(minion.Cost == cost, $"{treasure}: bounced minion receives its cost once");
+                }
+            }
+        }
+
+        var scepter = Fight("LOOTA_803");
+        var cheap = Add(scepter.Player1, "CS2_182");
+        var exact = Add(scepter.Player1, "CS2_155");
+        scepter.AuraUpdate();
+        Check(cheap.Cost == 4 && exact.Cost == 5, "Scepter distinguishes minions below and at the threshold");
+        Effects.AddCost(4).ApplyTo(cheap);
+        Check(cheap.Cost == 5, "Scepter caps the same Yeti when its cost rises from 4 to 8");
+        Effects.SetCost(1).ApplyTo(cheap);
+        Check(cheap.Cost == 1, "Scepter leaves that Yeti at 1 after a downward crossing");
+        PlayEntity(scepter, scepter.Player1, cheap);
+        Check(scepter.Player1.UsedMana == 1, "Scepter pays the new lower cost");
+
+        var p1 = scepter.Player1;
+        var yeti = Cards.FromId("CS2_182");
+        var ogre = Cards.FromId("CS2_200");
+        foreach (bool inDeck in new[] { false, true })
+        {
+            var held = inDeck ? p1.DeckZone.AddGenerated(yeti, p1.Hero) : Add(p1, yeti.Id);
+            scepter.AuraUpdate();
+            Check(held.Cost == 4, "Yeti cost cached before transform");
+            Check(Generic.ChangeEntityBlock(p1, held, ogre, false) == held, "same-type transform keeps the entity");
+            scepter.AuraUpdate();
+            Check(held.Card == ogre && held.Cost == 5, $"Scepter caps transformed Ogre (in deck={inDeck})");
+            Effects.ReduceCost(1).ApplyTo(held);
+            Generic.ChangeEntityBlock(p1, held, yeti, false);
+            scepter.AuraUpdate();
+            Check(held.Card == yeti && held.Cost == 3, $"transform back preserves -1 cost modifier (in deck={inDeck})");
+        }
+
+        var orb = Fight("LOOTA_824");
+        var fireball = orb.Player1.DeckZone.AddGenerated(Cards.FromId("CS2_029"), orb.Player1.Hero);
+        var clone = orb.CloneExact();
+        foreach (var game in new[] { clone, orb })
+        {
+            var owner = game.Player1;
+            var generated = owner.DeckZone.Single(card => card.Id == fireball.Id);
+            game.AuraUpdate();
+            Check(generated.Cost == 3, "Orb preserves pending deck aura work across CloneExact");
+            Generic.Draw(owner, generated);
+            game.AuraUpdate();
+            PlayEntity(game, owner, generated, owner.Opponent.Hero);
+            Check(owner.UsedMana == 3, "pending deck aura charges 3 for Fireball after draw in both games");
+        }
+
+        foreach (string id in new[] { "CS1_112", "CORE_CS1_112" })
+        {
+            orb = Fight("LOOTA_824", Enumerable.Repeat(id, 12).ToArray(), hero: CardClass.PRIEST);
+            var owner = orb.Player1;
+            var nova = owner.DeckZone.TopCard;
+            int deckCost = nova.Cost;
+            Check(Generic.Draw(owner, nova) == nova, "Holy Nova draws from the discounted deck list");
+            orb.AuraUpdate();
+            int drawnCost = nova.Cost;
+            PlayEntity(orb, owner, nova);
+            int paid = orb.HistoryFacts.Query.LatestPlay(nova.Id).PaidCost;
+            Check(deckCost == nova.Card.Cost - 1 && drawnCost == deckCost && paid == deckCost && owner.UsedMana == paid,
+                $"{id}: deck-list cost {deckCost}, drawn cost {drawnCost}, mana paid {paid}");
+            Console.WriteLine($"PASS Orb Holy Nova {id}: deck-list {deckCost}, drawn {drawnCost}, paid {paid}");
+        }
+    }
+
 }

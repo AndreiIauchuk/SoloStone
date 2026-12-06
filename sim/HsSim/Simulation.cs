@@ -447,6 +447,6 @@ public static class Simulation
         record.Winner = game.Player1.PlayState == PlayState.WON ? 1 : game.Player2.PlayState == PlayState.WON ? 2 : 0;
         record.HistorySha = Canonical.Sha(Canonical.History(game));
         record.DecisionsSha = Canonical.Sha(Canonical.DecisionTrace(game));
-        record.StateSha = Canonical.Sha(Canonical.State(game));
+        record.StateSha = Canonical.Sha(Canonical.RecordedState(game));
     }
 }

@@ -1327,13 +1327,8 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("LOOT_187", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_FRIENDLY_MINION_DIED_THIS_GAME,0}}, new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new IncludeTask(EntityType.GRAVEYARD),
-					new FilterStackTask(SelfCondition.IsDeathrattleMinion, SelfCondition.IsTagValue(GameTag.TO_BE_DESTROYED, 1)),
-					new RandomTask(2, EntityType.STACK),
-					new CopyTask(EntityType.STACK, Zone.PLAY, addToStack: true),
-					new AddEnchantmentTask("LOOT_187e", EntityType.STACK))
-			}));
+				PowerTask = ComplexTask.SummonFriendlyDeathrattles(twilight: true)
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ----------------------------------------- SPELL - PRIEST
 			// [LOOT_278] Unidentified Elixir - COST:3
@@ -1388,7 +1383,7 @@ namespace SabberStoneCore.CardSets
 					TriggerActivation = TriggerActivation.HAND,
 					SingleTask = ComplexTask.ProgressSpellStoneUpdate("LOOT_507t")
 				}
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ---------------------------------------- WEAPON - PRIEST
 			// [LOOT_209] Dragon Soul - COST:3
@@ -1403,7 +1398,9 @@ namespace SabberStoneCore.CardSets
 			cards.Add("LOOT_209", new CardDef(new Power
 			{
 				Trigger = new MultiTrigger(
-					new Trigger(TriggerType.CAST_SPELL)
+					// AFTER_CAST: the 5/5 Dragon appears after the third spell resolves, so it cannot be
+					// buffed by that spell's own effect (#362).
+					new Trigger(TriggerType.AFTER_CAST)
 					{
 						TriggerSource = TriggerSource.FRIENDLY,
 						SingleTask = ComplexTask.Create(
@@ -1413,9 +1410,9 @@ namespace SabberStoneCore.CardSets
 							new SetGameTagNumberTask(GameTag.CUSTOM_KEYWORD_EFFECT, EntityType.SOURCE),
 							new NumberConditionTask(3, RelaSign.EQ),
 							new FlagTask(true, ComplexTask.Create(
-								new SummonTask("LOOT_209t"),
 								new SetGameTagTask(GameTag.TAG_SCRIPT_DATA_NUM_1, 0, EntityType.SOURCE),
-								new SetGameTagTask(GameTag.CUSTOM_KEYWORD_EFFECT, 0, EntityType.SOURCE))))
+								new SetGameTagTask(GameTag.CUSTOM_KEYWORD_EFFECT, 0, EntityType.SOURCE),
+								new SummonTask("LOOT_209t"))))
 					},
 					new Trigger(TriggerType.TURN_END)
 					{
@@ -1545,7 +1542,7 @@ namespace SabberStoneCore.CardSets
 					TriggerActivation = TriggerActivation.HAND,
 					SingleTask = ComplexTask.ProgressSpellStoneUpdate("LOOT_507t2")
 				}
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ----------------------------------------- SPELL - PRIEST
 			// [LOOT_507t2] Greater Diamond Spellstone (*) - COST:7
@@ -1556,7 +1553,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("LOOT_507t2", new CardDef(new Power
 			{
 				PowerTask = SpecificTask.DiamondSpellstone(4)
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 		}
 

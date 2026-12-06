@@ -512,14 +512,15 @@ public static class Program
                 Opponent = second, Seed = gameSeed, Policy = "random" };
             try
             {
-                Simulation.Finish(record, Simulation.Run(record, processed: task => {
+                Game initial = Simulation.Run(record, processed: task => {
                     if (task.PlayerTaskType == PlayerTaskType.PLAY_CARD && Simulation.IsCoreReprint(task.Source?.Card))
                         reprintsPlayed.Add(task.Source.Card.Id);
 #if SOURCE_ENGINE
                     if (task.PlayerTaskType == PlayerTaskType.TRADE_CARD && Simulation.IsCoreReprint(task.Source?.Card))
                         reprintsTraded.Add(task.Source.Card.Id);
 #endif
-                }));
+                });
+                Simulation.Finish(record, initial);
                 completed++;
                 Game repeat = Simulation.Run(record, replay: true);
 #if SOURCE_ENGINE
@@ -529,7 +530,7 @@ public static class Program
 #endif
                 if (Canonical.Sha(Canonical.History(repeat)) != record.HistorySha)
                     throw new InvariantException("determinism.history", "repeat history differs");
-                if (Canonical.Sha(Canonical.State(repeat)) != record.StateSha)
+                if (Canonical.Sha(Canonical.State(repeat)) != Canonical.Sha(Canonical.State(initial)))
                     throw new InvariantException("determinism.state", "repeat state differs");
                 deterministic++;
                 if (cloneProbes)

@@ -273,6 +273,7 @@ namespace SabberStoneCore.Model.Entities
 			_zonePosition = playable._zonePosition;
 
 			_modifiedCost = playable._modifiedCost;
+            _explicitCost = playable._explicitCost;
 			_costManager = playable._costManager?.Clone();
             _costOverlay = playable._costOverlay?.Clone();
 		}
@@ -547,17 +548,10 @@ namespace SabberStoneCore.Model.Entities
 										break;
 									}
 
-								case PlayReq.REQ_FRIENDLY_MINION_DIED_THIS_GAME:
-									{
-										if (!Controller.GraveyardZone.Any(p => p is Minion && p.ToBeDestroyed))
-										{
-											Game.Log(LogLevel.VERBOSE, BlockType.PLAY, "Playable", !Game.Logging ? "" : $"No friendly minions died this game.");
-											return false;
-										}
-										break;
-									}
-
 								// implemented in Targeting
+								case PlayReq.REQ_FRIENDLY_MINION_DIED_THIS_GAME:
+								case PlayReq.REQ_FRIENDLY_MINION_OF_RACE_DIED_THIS_TURN:
+								case PlayReq.REQ_FRIENDLY_MINIONS_OF_RACE_DIED_THIS_GAME:
 								case PlayReq.REQ_TARGET_FOR_COMBO:
 								case PlayReq.REQ_FROZEN_TARGET:
 								case PlayReq.REQ_MINION_OR_ENEMY_HERO:

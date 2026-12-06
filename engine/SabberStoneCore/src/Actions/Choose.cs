@@ -233,15 +233,14 @@ namespace SabberStoneCore.Actions
 						//if (c.Choice.ChoiceQueue.Count == 0)
 						if (c.Choice.NextChoice == null)
 						{
-							Card firstCard = g.IdEntityDic[c.Choice.LastChoice].Card.Clone();
-							Card secondCard = playable.Card;
-							Card zombeastCard = Card.CreateZombeastCard(in firstCard, in secondCard, g.History, g.IdEntityDic[c.Choice.SourceId].Card.Id == "TLC_EVENT_400");
-
 							bool storm = g.IdEntityDic[c.Choice.SourceId].Card.Id == "TLC_EVENT_400";
+							Card firstCard = g.IdEntityDic[c.Choice.LastChoice].Card;
+							Card secondCard = playable.Card;
+							Card zombeastCard = Card.CreateZombeastCard(in firstCard, in secondCard, g.History, storm);
                             IPlayable zombeast = storm ? Entity.FromCard(c, zombeastCard, new EntityData { [GameTag.ZONE] = (int)Zone.HAND,
                                 [GameTag.CREATOR] = c.Choice.SourceId, [GameTag.DISPLAYED_CREATOR] = c.Choice.SourceId }) : Entity.FromCard(in c, in zombeastCard);
                             if (storm) CostRules.AddModifier((Playable)zombeast, EffectOperator.SUB, 3);
-							zombeast[GameTag.DISPLAYED_CREATOR] = playable[GameTag.DISPLAYED_CREATOR];
+                            else zombeast[GameTag.DISPLAYED_CREATOR] = playable[GameTag.DISPLAYED_CREATOR];
 
 							AddHandPhase.Invoke(c, zombeast);
 							break;

@@ -90,7 +90,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("GVG_035", new CardDef(new Power
 			{
-				PowerTask = new AddCardTo("GVG_035", EntityType.DECK)
+				DeathrattleTask = new MoveToDeck(EntityType.SOURCE)
 			}));
 
 			// ----------------------------------------- MINION - DRUID

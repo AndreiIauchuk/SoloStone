@@ -3744,7 +3744,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_621t37", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.SummonRandomMinionThatDied()
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ---------------------------------------- SPELL - NEUTRAL
 			// [CFM_621t38] Ichor of Undeath (*) - COST:5
@@ -3758,7 +3758,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_621t38", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.SummonRandomMinionThatDied(amount: 2)
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ---------------------------------------- SPELL - NEUTRAL
 			// [CFM_621t39] Ichor of Undeath (*) - COST:10
@@ -3772,7 +3772,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_621t39", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.SummonRandomMinionThatDied(amount: 3)
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ---------------------------------------- SPELL - NEUTRAL
 			// [CFM_621t4] Felbloom (*) - COST:1

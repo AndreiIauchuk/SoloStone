@@ -22,12 +22,13 @@ namespace SabberStoneCore.Actions
         private const string ComponentPrefix = "generated/component/v1/";
         private static readonly GameTag[] Keywords = {
             GameTag.TAUNT, GameTag.CHARGE, GameTag.RUSH, GameTag.STEALTH, GameTag.DIVINE_SHIELD,
-            GameTag.WINDFURY, GameTag.LIFESTEAL, GameTag.POISONOUS, GameTag.REBORN,
+            GameTag.WINDFURY, GameTag.MEGA_WINDFURY, GameTag.LIFESTEAL, GameTag.POISONOUS, GameTag.REBORN,
             GameTag.CANT_BE_TARGETED_BY_SPELLS, GameTag.CANT_BE_TARGETED_BY_HERO_POWERS,
             GameTag.BATTLECRY, GameTag.DEATHRATTLE, GameTag.COMBO, GameTag.FREEZE,
             GameTag.CANT_ATTACK, GameTag.OVERLOAD, GameTag.ECHO, GameTag.REWIND, GameTag.TRADEABLE, GameTag.OUTCAST,
+            GameTag.PREPARE, GameTag.DECK_ACTION_COST,
             (GameTag)1824, (GameTag)4548, (GameTag)32, (GameTag)3744, (GameTag)4028,
-            DeathContextRules.CaptureDeath, DeathContextRules.PositionAnchor
+            BonusEffects.Elusive, CombatRules.Cleave, DeathContextRules.CaptureDeath, DeathContextRules.PositionAnchor
         };
 
         public static Card Creation(Card dragon, Card undead)
@@ -56,6 +57,7 @@ namespace SabberStoneCore.Actions
                 requirements[dragon.MustHaveTargetToPlay || undead.MustHaveTargetToPlay
                     ? PlayReq.REQ_TARGET_TO_PLAY : PlayReq.REQ_TARGET_IF_AVAILABLE] = 0;
             var result = Build(template, tags, dragon.Text + "\n" + undead.Text, requirements);
+            result.ConsumesHistory = dragon.ConsumesHistory || undead.ConsumesHistory;
             result.UseGeneratedTargeting();
             result.Dormant = dragon.Dormant ?? undead.Dormant; // Unpinned (owner ruling 2026-11-18, #181): a Dormant part makes the creation Dormant.
             result.Entourage = dragon.Entourage.Concat(undead.Entourage).Distinct().ToArray();
@@ -199,6 +201,7 @@ namespace SabberStoneCore.Actions
             var requirements = new Dictionary<PlayReq, int>();
             if (first.Id == "CFM_621t2" || second.Id == "CFM_621t2") requirements[PlayReq.REQ_TARGET_TO_PLAY] = 0;
             var result = Build(template, tags, first.Text + "\n" + second.Text, requirements);
+            result.ConsumesHistory = first.ConsumesHistory || second.ConsumesHistory;
             result.Power = new Power { PowerTask = Chain(first.Power.PowerTask, second.Power.PowerTask) };
             return result;
         }

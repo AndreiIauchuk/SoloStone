@@ -569,8 +569,8 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 					choiceAction = ChoiceAction.SUMMON;
 					Card[][] cardSets =
 					{
-						controller.GraveyardZone.Where(p => p.ToBeDestroyed && p.Card.Type == CardType.MINION)
-							.Select(p => p.Card).ToArray()
+						controller.Game.HistoryFacts.Query.FriendlyDeaths(controller.Id)
+							.Select(death => death.Definition.ReadDefinition()).ToArray()
 					};
 					return cardSets;
 				}

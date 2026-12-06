@@ -4823,7 +4823,7 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("EX1_190", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.SummonAllFriendlyDiedThisTurn()
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// --------------------------------------- MINION - NEUTRAL
 			// [EX1_249] Baron Geddon - COST:7 [ATK:7/HP:5]

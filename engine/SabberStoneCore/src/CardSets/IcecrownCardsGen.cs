@@ -1050,8 +1050,8 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("ICC_825", new CardDef(new Power
 			{
-				DeathrattleTask = ComplexTask.SummonRandomMinionThatDied(SelfCondition.IsRace(Race.BEAST))
-			}));
+				DeathrattleTask = ComplexTask.SummonRandomMinionThatDied(Race.BEAST)
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ----------------------------------------- SPELL - HUNTER
 			// [ICC_049] Toxic Arrow - COST:2
@@ -1709,7 +1709,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("ICC_213", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_FRIENDLY_MINION_DIED_THIS_GAME,0},{PlayReq.REQ_NUM_MINION_SLOTS,1}}, new Power
 			{
 				PowerTask = new DiscoverTask(DiscoverType.DIED_THIS_GAME)
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ----------------------------------------- SPELL - PRIEST
 			// [ICC_235] Shadow Essence - COST:6
@@ -2920,12 +2920,17 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("ICC_098", new CardDef(new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new IncludeTask(EntityType.GRAVEYARD),
-					new FilterStackTask(SelfCondition.IsDeathrattleMinion),
-					new RandomTask(1, EntityType.STACK),
-					new CopyTask(EntityType.STACK, Zone.HAND))
-			}));
+				PowerTask = new CustomTask((g, c, s, t, stack) =>
+                {
+                    if (c.HandZone.IsFull) return;
+                    var deaths = ComplexTask.PickDeathrattles(c, 1);
+                    if (deaths.Length == 0) return;
+                    var copy = Entity.FromCard(c, deaths[0].Definition.ReadDefinition(),
+                        new EntityData { [GameTag.DISPLAYED_CREATOR] = s.Id });
+                    PayloadRules.MarkCopy(c, copy);
+                    Generic.AddHandPhase(c, copy);
+                })
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// --------------------------------------- MINION - NEUTRAL
 			// [ICC_099] Ticking Abomination - COST:4 [ATK:5/HP:6]

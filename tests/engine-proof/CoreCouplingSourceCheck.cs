@@ -3,8 +3,8 @@ using SabberStoneCore.Model;
 
 internal static class CoreCouplingSourceCheck
 {
-    // Re-baselined on main after Classic mode, #396, and #391 landed (Godfrey's discount still removes one).
-    private const int CardIdLimit = 1388;
+    // Re-baselined on main after Classic mode, #396, #391, and #395's legacy death snapshot aliases in ContinuationRegistry (+3).
+    private const int CardIdLimit = 1391;
     private const int ClientSetReferenceLimit = 38;
     private static readonly Regex ClientSetReference = new(@"\bCardSets\s*\.\s*Client\s*\.\s*Sets\s*[.;]");
 

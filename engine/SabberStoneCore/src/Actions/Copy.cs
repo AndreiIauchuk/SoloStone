@@ -72,11 +72,12 @@ namespace SabberStoneCore.Actions
                 if (source[HandProgressRules.PrivateAttachmentTarget] != 0)
                     copiedEntity[HandProgressRules.PrivateAttachmentTarget] = copiedEntity.Id;
 
-				int? modifiedCost = CostRules.CopyableScalar((Playable)source);
-                CostRules.ClearScalarAuraMemory((Playable)copiedEntity);
-
-				if (modifiedCost.HasValue && !CostRules.HasManaNumbers(source))
-					copiedEntity.Cost = modifiedCost.Value;
+                var costSource = (Playable)source;
+                var costCopy = (Playable)copiedEntity;
+                CostRules.ClearScalarAuraMemory(costCopy);
+                if (!CostRules.HasManaNumbers(source) && CostRules.CopyableScalar(costSource) is int cost)
+                    costCopy.SetCostValue(cost, persistent: false);
+                costCopy._explicitCost = costSource._explicitCost;
 
                 // Suppress printed powers first; realized buffs and copied attachments follow below.
                 if (!preserveBoardMinionState && source is Minion silencedSource && silencedSource.IsSilenced)

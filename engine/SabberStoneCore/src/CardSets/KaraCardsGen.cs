@@ -313,7 +313,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("KAR_204", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.SummonRandomMinionThatDied()
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ----------------------------------------- SPELL - PRIEST
 			// [KAR_013] Purify - COST:2

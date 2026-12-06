@@ -382,7 +382,7 @@ namespace SabberStoneCore.Actions
 		/// <param name="num1">ScriptTag1</param>
 		/// <param name="num2">ScriptTag2</param>
 		/// <param name="entityId">The entity ID to be stored in the enchantment. (e.g. carnivorous Cube)</param>
-		public static void AddEnchantmentBlock(in Game g, in Card definition, in IPlayable creator, IEntity target, int num1 = -1, int num2 = -1, int entityId = 0)
+		public static void AddEnchantmentBlock(in Game g, in Card definition, in IPlayable creator, IEntity target, int num1 = -1, int num2 = -1, int entityId = 0, Card capturedCard = null)
 		{
 			var enchantmentCard = Loader.ClassicMatchCatalog.Resolve(g, definition);
 			Power power = enchantmentCard.Power;
@@ -425,6 +425,7 @@ namespace SabberStoneCore.Actions
 				if (power.Enchant?.RemoveWhenPlayed ?? false)
 					Enchant.RemoveWhenPlayedTrigger.Activate(enchantment);
 
+                if (capturedCard != null) enchantment.CapturedCard = capturedCard;
 				if (entityId > 0)
 				{
 					enchantment.CapturedCard = g.IdEntityDic[entityId].Card;
@@ -507,12 +508,15 @@ namespace SabberStoneCore.Actions
 				p.OngoingEffect?.Remove();
 
 				HandZone hand = p.Zone as HandZone;
+				DeckZone deck = p.Zone as DeckZone;
 				BoardZone board = p.Zone as BoardZone;
 				int id = p.Id;
 
 				// Detach the target from Auras
 				if (hand != null)
 					hand.Auras.ForEach(a => a.DeApply(p));
+				else if (deck != null)
+					deck.Auras.ForEach(a => a.DeApply(p));
 				else if
 					(board != null && p is Minion)
 				{
@@ -571,9 +575,7 @@ namespace SabberStoneCore.Actions
 					p.Card = newCard;
 					// Detaching the old auras above read Attack and Health, which cached the old card's printed values.
 					if (removeEnchantments && p is Minion fresh) fresh.DropCachedStats();
-					Playable pp = (Playable)p;
-					if (pp._costManager != null)
-						pp._modifiedCost = pp._costManager.EntityChanged(newCard.Cost);
+					((Playable)p).RebaseTransformedCost(newCard.Cost);
 				}
 				else
 				{
@@ -635,16 +637,16 @@ namespace SabberStoneCore.Actions
 					else if
 						(board != null && p is Minion oldMinion && entity is Minion newMinion)
 						board.ChangeEntity(oldMinion, newMinion);
-					else if (p.Zone is DeckZone deck)
+					else if (deck != null)
 						deck.ChangeEntity(p, entity);
 
 					c.Game.IdEntityDic[id] = entity;
 
 					Playable pp = (Playable)p;
-					if (pp._costManager != null)
-						entity._modifiedCost = pp._costManager.EntityChanged(newCard.Cost);
+					entity._explicitCost = pp._explicitCost;
 					entity._costManager = pp._costManager;
                     entity._costOverlay = pp._costOverlay;
+					entity.RebaseTransformedCost(newCard.Cost);
 					p = entity;
 				}
                 if (rebasePrepare)
@@ -693,6 +695,11 @@ namespace SabberStoneCore.Actions
 					hand.Auras.ForEach(a => a.EntityAdded(p));
                     CostRules.RefreshHandAuras(c.Game);
                     if (TemporaryRules.IsTemporary(p)) TemporaryRules.OnHandEntry(p);
+				}
+				else if (deck != null)
+				{
+					deck.Auras.ForEach(a => a.EntityAdded(p));
+					p.Power?.Trigger?.Activate(p, TriggerActivation.DECK);
 				}
 				else if (board != null && p is Minion m)
 				{

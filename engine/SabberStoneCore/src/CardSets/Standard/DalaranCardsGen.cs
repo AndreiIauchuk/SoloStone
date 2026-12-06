@@ -1201,7 +1201,7 @@ namespace SabberStoneCore.CardSets.Standard
 			{
 				Trigger = TriggerBuilder.Type(TriggerType.TURN_END)
 					.SetTask(ComplexTask.SummonRandomMinionThatDied())
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ---------------------------------------- MINION - PRIEST
 			// [DAL_729] Madame Lazul - COST:3 [ATK:3/HP:2]
@@ -1304,7 +1304,7 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("DAL_724", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_NUM_MINION_SLOTS,1},{PlayReq.REQ_FRIENDLY_MINION_DIED_THIS_GAME,0}}, new Power
 			{
 				PowerTask = ComplexTask.SummonRandomMinionThatDied(amount: 3)
-			}));
+			}) { Configure = card => card.ConsumesHistory = true });
 
 		}
 

@@ -137,7 +137,7 @@ internal static class OfflinePoolReplayProof
             }
         }
         var legacyPlayed = Simulation.Run(legacy, replay: true);
-        Check(Canonical.Sha(Canonical.State(legacyPlayed)) == record.StateSha &&
+        Check(Canonical.Sha(Canonical.RecordedState(legacyPlayed)) == record.StateSha &&
             Canonical.Sha(Canonical.History(legacyPlayed)) == record.HistorySha, "legacy mode keeps canonical bytes");
         Console.WriteLine("PASS offline pool replay: schema-3 JSON round trip/future draws; missing snapshot, complete XML checksum, manifest and malformed XML rejections before actions; schema-2 primitive blocked across clone/load");
     }

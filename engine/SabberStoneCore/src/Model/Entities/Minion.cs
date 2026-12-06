@@ -454,6 +454,7 @@ namespace SabberStoneCore.Model.Entities
             Actions.CostRules.ClearScalarAuraMemory(this);
 			_costManager?.ResetEnchantments();
 			_modifiedCost = null;
+            _explicitCost = null;
 			_modifiedStealth = null;
 			_modifiedTaunt = null;
 			_modifiedCantBeTargetedBySpells = null;

@@ -20,3 +20,6 @@ Batch-13 EDR_461 bytes remain verbatim in `B14F1HistoryDefinitionProof.cs`.
 `offline-standard-pools-v1-pool-pilot-paladin-v1-vs-pool-pilot-paladin-v1-s3-random`
 replay, `CardPlayedFact:783`. It preserves a historical definition with triggers
 so additive trigger fields cannot silently change old layouts.
+
+`pre-7bba54be-FIR_907.b64` is Amirdrassil's detached v0 definition emitted by
+the engine at `b94071d1`, before `LocationActivation.ClearsSlotBeforeFinalEffect`.

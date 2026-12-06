@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Auras;
+using SabberStoneCore.Conditions;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Identity;
@@ -14,11 +15,11 @@ using SabberStoneCore.Triggers;
 namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
 {
     // Dungeon Run's passive treasures (https://hearthstone.wiki.gg/wiki/Dungeon_Run): a run's loadout, set aside at the start
-    // of each fight and resolved as Start of Game after the mulligans (GameConfig.PlayerNLoadout). "These are applied at the
-    // start of the match, meaning some buffs that affect cards will not affect cards added to your hand or deck later": the
-    // cost treasures enchant the cards present then. The board-wide ones (Captured Flag, Cloak of Invisibility) are the
-    // client's player enchantments (an aura, a summon trigger); Battle Totem and Totem of the Dead, which have no enchantment card, keep
-    // their aura on the set-aside treasure itself.
+    // of each fight and resolved as Start of Game after the mulligans (GameConfig.PlayerNLoadout). The cost treasures are
+    // persistent hand-and-deck auras on the set-aside treasure, so cards that arrive later (drawn, generated, returned) are
+    // adjusted too (#376). The board-wide ones (Captured Flag, Cloak of Invisibility) are the client's player enchantments
+    // (an aura, a summon trigger); Battle Totem and Totem of the Dead, which have no enchantment card, keep their aura on
+    // the set-aside treasure itself.
     internal static class DungeonRunTreasures
     {
         private const string PlayerEnchantFlag = "LOOTA_828e2", PlayerEnchantCloak = "LOOTA_832e2";
@@ -51,12 +52,13 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
             // Crystal Gem: Start with an extra Mana Crystal (an empty one; the first turn fills it with the turn's own).
             register(46407, "LOOTA_801", card => Passive(card, s => Generic.ChangeManaCrystal(s.Controller, 1, true)));
 
-            // Glyph of Warding: Enemy minions cost (1) more (the opponent's minions in hand and deck at the start).
-            register(46925, "LOOTA_831", card => Passive(card, s => EnchantCards(s, s.Controller.Opponent, "LOOTA_831e", p => p is Minion)));
+            // Glyph of Warding: enemy minions cost (1) more — a persistent aura over the opponent's hand and deck,
+            // so enemy minions drawn, generated or returned later cost (1) more too (#376).
+            register(46925, "LOOTA_831", card => CostAura(card, Effects.AddCost(1), SelfCondition.IsMinion, opponent: true));
             register(46926, "LOOTA_831e", card => Enchantment(card, Effects.AddCost(1)));
 
-            // Grommash's Armguards: Your weapons cost (1).
-            register(46923, "LOOTA_818", card => Passive(card, s => EnchantCards(s, s.Controller, "LOOTA_818e", p => p is Weapon)));
+            // Grommash's Armguards: your weapons cost (1), also the ones drawn, generated or returned later (#376).
+            register(46923, "LOOTA_818", card => CostAura(card, Effects.SetCost(1), SelfCondition.IsWeapon));
             register(46924, "LOOTA_818e", card => Enchantment(card, Effects.SetCost(1)));
 
             // Justicar's Ring: Your Hero Power is upgraded and costs (1) (Genn's Worgen shape: the class power upgrades, then
@@ -64,8 +66,9 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
             register(46408, "LOOTA_802", card => Passive(card, JusticarsRing));
             register(47443, "LOOTA_802e", card => Enchantment(card, Effects.SetCost(1)));
 
-            // Khadgar's Scrying Orb: Your spells cost (1) less.
-            register(46428, "LOOTA_824", card => Passive(card, s => EnchantCards(s, s.Controller, "LOOTA_824e", p => p is Spell)));
+            // Khadgar's Scrying Orb: your spells cost (1) less — a persistent hand-and-deck aura, so spells drawn,
+            // generated or returned later are discounted too, not only the ones present at the start (#376).
+            register(46428, "LOOTA_824", card => CostAura(card, Effects.AddCost(-1), SelfCondition.IsSpell));
             register(46427, "LOOTA_824e", card => Enchantment(card, Effects.AddCost(-1)));
 
             // Mysterious Tome: At the start of the game, play 3 random Secrets (distinct ones, of any class).
@@ -78,8 +81,9 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
             register(46430, "LOOTA_825", card => Passive(card, s => PlayerEnchant(s, "LOOTA_825e")));
             register(46429, "LOOTA_825e", card => Enchantment(card, new Effect(GameTag.SPELLPOWER, EffectOperator.ADD, 3)));
 
-            // Scepter of Summoning: Your minions that cost (5) or more cost (5).
-            register(46410, "LOOTA_803", card => Passive(card, s => EnchantCards(s, s.Controller, "LOOTA_803e", p => p is Minion && p.Cost > 5)));
+            // Scepter of Summoning: your minions that cost (5) or more cost (5), whenever they arrive (#376).
+            register(46410, "LOOTA_803", card => CostAura(card, new Effect(GameTag.COST, EffectOperator.CAP, 5),
+                SelfCondition.IsMinion));
             register(46409, "LOOTA_803e", card => Enchantment(card, Effects.SetCost(5)));
 
             // Small Backpacks: At the start of the game, draw 2 cards.
@@ -103,11 +107,11 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
         private static void PlayerEnchant(IPlayable source, string id) =>
             Generic.AddEnchantmentBlock(source.Game, Cards.FromId(id), source, source.Controller);
 
-        private static void EnchantCards(IPlayable source, Controller owner, string id, Func<IPlayable, bool> which)
+        private static void CostAura(Card card, IEffect effect, SelfCondition which, bool opponent = false)
         {
-            Card enchantment = Cards.FromId(id);
-            foreach (var target in owner.HandZone.Concat(owner.DeckZone).Where(which).ToList())
-                Generic.AddEnchantmentBlock(source.Game, enchantment, source, target);
+            Passive(card, s => s.Card.Power.Aura.Activate(s));
+            card.Power.Aura = new Aura(opponent ? AuraType.OP_HAND_AND_DECK : AuraType.HAND_AND_DECK,
+                effect) { Condition = which };
         }
 
         // The basic powers the client's data gives no upgrade for (tag 1086) map like Justicar Trueheart's.
