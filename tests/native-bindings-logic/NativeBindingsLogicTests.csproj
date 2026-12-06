@@ -20,12 +20,14 @@
     <Exec Command="&quot;$(SoloStonePython)&quot; -X utf8 &quot;$(MSBuildProjectDirectory)/extract_matchmaking.py&quot; &quot;$(IntermediateOutputPath)Matchmaking.g.cs&quot;" />
     <Exec Command="&quot;$(SoloStonePython)&quot; -X utf8 &quot;$(MSBuildProjectDirectory)/extract_gameplay_rank.py&quot; &quot;$(IntermediateOutputPath)GameplayRank.g.cs&quot;" />
     <Exec Command="&quot;$(SoloStonePython)&quot; -X utf8 &quot;$(MSBuildProjectDirectory)/extract_board_scene.py&quot; &quot;$(IntermediateOutputPath)BoardScene.g.cs&quot;" />
+    <Exec Command="&quot;$(SoloStonePython)&quot; -X utf8 &quot;$(MSBuildProjectDirectory)/extract_local_link.py&quot; &quot;$(IntermediateOutputPath)ClientLink.g.cs&quot;" />
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)Arena.g.cs" />
       <Compile Include="$(IntermediateOutputPath)CraftingBatch.g.cs" />
       <Compile Include="$(IntermediateOutputPath)Matchmaking.g.cs" />
       <Compile Include="$(IntermediateOutputPath)GameplayRank.g.cs" />
       <Compile Include="$(IntermediateOutputPath)BoardScene.g.cs" />
+      <Compile Include="$(IntermediateOutputPath)ClientLink.g.cs" />
     </ItemGroup>
   </Target>
 </Project>

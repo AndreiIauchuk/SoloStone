@@ -327,7 +327,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
         File.Move(marker + ".tmp", marker);
 #else
 #if !SOLOSTONE_INSTALLER
-        File.WriteAllText(Path.Combine(Reports, "plugin-loaded.txt"), runId + "\n" + identity + "\n" + DateTime.UtcNow.ToString("o"));
+        ProfileStartupStatus.WriteLaunchMarker(Path.Combine(Reports, "plugin-loaded.txt"), runId + "\n" + identity + "\n" + DateTime.UtcNow.ToString("o"));
 #endif
 #endif
     }
@@ -375,7 +375,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
 #if SOLOSTONE_INSTALLER
             // The launcher's health check: this release runs on this client, checks included. It waits for this file.
             string marker = launch.RunId + "\n" + WindowsIdentity.GetCurrent().Name + "\n" + DateTime.UtcNow.ToString("o");
-            InstallerRuntime.Prepare(() => File.WriteAllText(Path.Combine(Reports, "plugin-loaded.txt"), marker));
+            InstallerRuntime.Prepare(() => ProfileStartupStatus.WriteLaunchMarker(Path.Combine(Reports, "plugin-loaded.txt"), marker));
 #endif
         }
         catch (Exception error) { Fatal(error); }

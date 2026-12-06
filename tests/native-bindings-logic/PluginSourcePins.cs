@@ -112,6 +112,21 @@ internal static class PluginSourcePins
             if (!creation.Contains(required)) failures.Add("Creation portrait hook lost: " + required);
         if (!File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs")).Contains("NativeCreationPortrait.Install(harmony, log)"))
             failures.Add("Creation portrait hook is not installed by ClientBridge");
+        // #185 (review follow-up): the menu idle kick is suppressed at its own source, InactivePlayerKicker.CheckInactivity,
+        // and the game-server connection hooks stay installed. DisconnectFromGameServer keeps its retail meaning outside a
+        // staged match: the client's own cleanup for Unload and GameCanceled must still run.
+        string bridge = File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs"));
+        if (!bridge.Contains("\"IsConnectedToGameServer\", nameof(Connected)") || !bridge.Contains("\"DisconnectFromGameServer\", nameof(Disconnect)"))
+            failures.Add("the game-server connection hooks must stay installed (QueueDispatcher.IsConnectedToGameServer, Network.DisconnectFromGameServer)");
+        if (!bridge.Contains("\"CheckInactivity\", nameof(SuppressIdleKick)"))
+            failures.Add("the client's idle kicker must be patched at its own source (InactivePlayerKicker.CheckInactivity, #185)");
+        int disconnectAt = bridge.IndexOf("private static bool Disconnect(Network.DisconnectReason __0)", StringComparison.Ordinal);
+        int disconnectEnd = bridge.IndexOf("private static bool DropSend(", disconnectAt, StringComparison.Ordinal);
+        string disconnectBody = disconnectAt < 0 || disconnectEnd < 0 ? "" : bridge.Substring(disconnectAt, disconnectEnd - disconnectAt);
+        if (!disconnectBody.Contains("if (!staged) return true;"))
+            failures.Add("DisconnectFromGameServer stays scoped to staged matches: outside one the client's own cleanup (Unload, GameCanceled) must run (#185 review)");
+        if (!disconnectBody.Contains("private static bool SuppressIdleKick() => false;"))
+            failures.Add("the idle-kick guard must stay trivial and off (InactivePlayerKicker.Update calls it every frame, #185 review)");
         DeckImportPins(root, failures);
         RunModePins(root, failures);
         CollectionUiPins(root, failures);

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -123,6 +125,7 @@ static partial class Program
         SuggestedDestination();
         WizardPages();
         WizardRuns();
+        FirewallBatchWizardTests();
         LauncherStart();
         LauncherButtons();
         GuiWording();
@@ -310,6 +313,97 @@ static partial class Program
         public void RemovePartial() => inner.RemovePartial();
         public void Log(string l) => inner.Log(l);
         public string LogPath => inner.LogPath;
+    }
+    // #review (wizard + batch runner): declining the second of several UAC prompts must reach the window with the
+    // batch runner's own sentence — the finished batch count included — and asking again must re-run every batch and
+    // finish the rules. The test never builds the cancelled-permission exception itself: it comes out of
+    // FirewallBatches.Run, the same loop WindowsHost.Firewall drives, from a declined prompt (Win32 error 1223).
+    // The fake also models the firewall rule table every netsh command of a batch that really ran would change,
+    // so the test can see the partial rules a decline leaves and the exact one-rule-per-executable a retry finishes.
+    sealed class BatchPromptOps : IWizardOps
+    {
+        readonly ProcessStartInfo[] starts; readonly FakeWizardOps inner = new FakeWizardOps();
+        public int DeclineFrom = int.MaxValue;
+        public readonly List<string> Ran = new List<string>();
+        // One entry per add: (rule name, program path, is the dir=out action=block add). netsh values cannot contain
+        // quotes (CmdSafe), so the regex reads each sub-command's name="..." program="..." pair straight off the batch
+        // command line. Adds append and a delete removes only its own name and program, so a retry that skipped a
+        // deletion or deleted the wrong name would leave a duplicate or leftover the one-per-executable checks catch.
+        public readonly List<(string Name,string Program,bool Block)> Rules = new List<(string,string,bool)>();
+        static readonly Regex RuleCommand = new Regex("(?<op>delete|add) rule name=\"(?<name>[^\"]*)\" program=\"(?<program>[^\"]*)\"(?<block> dir=out action=block)?");
+        public BatchPromptOps(ProcessStartInfo[] starts) { this.starts = starts; inner.Current = InstallState.Committed; }
+        public string[] FindClients() => inner.FindClients();
+        public string DefaultTarget => inner.DefaultTarget;
+        public bool UpdatesConfigured => inner.UpdatesConfigured;
+        public Verdict CheckClient(string folder) => inner.CheckClient(folder);
+        public TargetResult CheckTarget(string target, string source) => inner.CheckTarget(target, source);
+        public InstallState State() => inner.State();
+        public IDisposable Exclusive() => inner.Exclusive();
+        public InstallRecord Setup(string a, string b, bool c, Action<SetupProgress> p, CancellationToken t) => inner.Setup(a, b, c, p, t);
+        public InstallRecord Recover(Action<SetupProgress> p, CancellationToken t) => inner.Recover(p, t);
+        public InstallRecord Load() => inner.Load();
+        public void ApplyFirewall(InstallRecord record) => FirewallBatches.Run(starts, true, start => {
+            Ran.Add(FirewallPlan.CommandLine(start));
+            if (Ran.Count >= DeclineFrom) throw new Win32Exception(1223); // the player clicks No: this batch never ran
+            foreach (Match match in RuleCommand.Matches(FirewallPlan.CommandLine(start))) {
+                if (match.Groups["op"].Value == "delete")
+                    Rules.RemoveAll(r => r.Name.Equals(match.Groups["name"].Value, StringComparison.OrdinalIgnoreCase)
+                        && r.Program.Equals(match.Groups["program"].Value, StringComparison.OrdinalIgnoreCase));
+                else Rules.Add((match.Groups["name"].Value, match.Groups["program"].Value, match.Groups["block"].Success));
+            }
+            return 0;
+        });
+        public static string[] AddedPrograms(ProcessStartInfo start) =>
+            RuleCommand.Matches(FirewallPlan.CommandLine(start)).Where(m => m.Groups["op"].Value == "add").Select(m => m.Groups["program"].Value).ToArray();
+        public void SaveSettings(bool on) => inner.SaveSettings(on);
+        public void RemovePartial() => inner.RemovePartial();
+        public void Log(string line) => inner.Log(line);
+        public string LogPath => inner.LogPath;
+    }
+    static void FirewallBatchWizardTests() {
+        // /private/tmp, not GetTempPath: the firewall plan link-checks the whole client path, and macOS's own
+        // temp folder sits behind the /var symlink.
+        string baseFolder = Path.Combine(OperatingSystem.IsMacOS() ? "/private/tmp" : Path.GetTempPath(), "solostone-firewall-batches-" + Guid.NewGuid().ToString("N"));
+        var record = new InstallRecord { Schema = InstallRecord.CurrentSchema, InstallId = Guid.NewGuid().ToString("N"),
+            Root = Path.Combine(baseFolder, "root"),
+            ClientPath = Path.Combine(baseFolder, "a quite long installation folder for the copied game", "client"),
+            Files = new Dictionary<string, string>() };
+        for (int i = 0; i < 40; i++)
+            record.Files["Hearthstone_Data/StreamingAssets/subfolder with a long name/module-" + i.ToString("00") + "/copied executable with a longer name-" + i.ToString("00") + ".exe"] = new string('A', 64);
+        record.Files["Hearthstone.exe"] = new string('B', 64);
+        var starts = FirewallPlan.Elevation(record, true, Path.Combine(baseFolder, "Windows", "System32"));
+        Check(starts.Length > 1, "the fixture splits into several elevated batches: " + starts.Length);
+        var ops = new BatchPromptOps(starts);
+        var m = AtReview(ops); m.Next();
+        var runner = new WizardRunner(m, ops, Inline);
+        ops.DeclineFrom = 2; // the second UAC prompt is declined
+        runner.Run(m.Args(), CancellationToken.None);
+        Check(m.Phase == RunPhase.NeedsFirewall && m.RetryText == Texts.AskAgain && m.CanRetry && !m.CanRemovePartial,
+            "declining a later prompt keeps the copy and offers to ask again");
+        Check(m.Message.Contains("1 of " + starts.Length + " permission steps"),
+            "the window shows the cancellation's own reason with the finished batch count: " + m.Message);
+        Check(m.Message.Contains("may already be in place") && m.Message.Contains(Texts.AskAgain),
+            "the reason says what may have changed and how to go on: " + m.Message);
+        Check(ops.Ran.Count == 2, "the first batch finished and the decline stopped the second: " + ops.Ran.Count + " attempted");
+        string[] everyExe = FirewallPlan.Programs(record);
+        string[] firstBatchExes = BatchPromptOps.AddedPrograms(starts[0]);
+        Check(firstBatchExes.Length > 0 && firstBatchExes.Length < everyExe.Length,
+            "the fixture's first batch covers only part of the executables: " + firstBatchExes.Length + " of " + everyExe.Length);
+        Check(ops.Rules.Count == firstBatchExes.Length && firstBatchExes.All(exe => ops.Rules.Any(r => r.Program.Equals(exe, StringComparison.OrdinalIgnoreCase))),
+            "after the decline only the finished batch's rules exist — partial coverage, as the message says: "
+            + ops.Rules.Count + " rules for " + firstBatchExes.Length + " first-batch executables, " + everyExe.Length + " in total");
+        ops.DeclineFrom = int.MaxValue; // Ask again: every prompt is answered this time
+        runner.Run(m.Args(), CancellationToken.None);
+        Check(m.Phase == RunPhase.Done && m.ExitCode == 0, "asking again finishes the firewall rules");
+        Check(ops.Ran.Count == 2 + starts.Length, "the retry re-ran every batch: " + ops.Ran.Count + " of " + (2 + starts.Length));
+        Check(ops.Ran.Skip(2).SequenceEqual(starts.Select(FirewallPlan.CommandLine)), "the retry repeats the same batches in the same order");
+        Check(ops.Rules.Count == everyExe.Length && everyExe.All(exe => ops.Rules.Count(r => r.Program.Equals(exe, StringComparison.OrdinalIgnoreCase)) == 1),
+            "the finished rules are exactly one per executable, no duplicate from the re-run first batch: " + ops.Rules.Count + " of " + everyExe.Length);
+        foreach (string exe in everyExe) {
+            var rules = ops.Rules.Where(r => r.Program.Equals(exe, StringComparison.OrdinalIgnoreCase)).ToList();
+            Check(rules.Count == 1 && rules[0].Block && rules[0].Name == FirewallPlan.Name(record, exe),
+                "the retry left exactly the expected block rule for " + exe);
+        }
     }
     static LauncherModel Started(FakeLauncherOps ops, bool preAccepted = false, string restartNote = null) {
         var m = new LauncherModel(preAccepted);
@@ -524,9 +618,11 @@ static partial class Program
         Check(!how.Contains("approved") && !how.Contains("legal") && !how.Contains("licensed"), "and makes no legal claim");
         Check(Messages.Friendly(new UnauthorizedAccessException()).Contains("denied") && Messages.Friendly(new IOException()).Contains("Battle.net") && Messages.Friendly(new OperationCanceledException()).StartsWith("Stopped"), "plain messages for system errors");
         Check(new FirewallCancelledException() is InvalidOperationException && new FirewallCancelledException().Message.Contains("cancelled"), "the cancelled prompt is its own error but still an invalid operation");
-        // Uninstall removes the rules first, so a refused or timed-out prompt there has removed nothing. Inno shows exit 6 as the same short line.
+        // Uninstall removes the rules first, so a refused or timed-out first prompt has removed nothing. Several
+        // batches (#236) mean an earlier prompt may already have removed its share; Inno's exit-6 line stays honest
+        // about that, and says may: a batch whose rules were already absent still exits zero.
         string iss = Source("SoloStone.iss");
         Check(new FirewallCancelledException(true).Message == FirewallCancelledException.RemovingText && Source("Program.cs").Contains("e is FirewallCancelledException?6:")
-            && iss.Contains("(Code = 6)") && iss.Contains("Permission wasn''t given, so nothing was removed. Click Uninstall again.") && !iss.Contains("unused sibling"), "a refused uninstall prompt says nothing was removed");
+            && iss.Contains("(Code = 6)") && iss.Contains("Permission wasn''t given.") && iss.Contains("may already have been removed") && !iss.Contains("were already removed") && !iss.Contains("unused sibling"), "a refused uninstall prompt keeps its facts straight");
     }
 }

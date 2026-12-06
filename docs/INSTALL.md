@@ -58,8 +58,11 @@ Closing the window or clicking Cancel in steps 1 to 4 leaves no copy of Hearthst
 installed, and its shortcut opens setup again until a copy exists.
 
 5. In step 5, **Windows asks for permission** (a UAC prompt for Windows' own `cmd.exe` and `netsh.exe`). Say
-   Yes. It adds one outbound block rule per program in the copy. If you say No, the copy is kept and SoloStone
-   cannot start; the window offers "Ask again". Windows asks again if you later remove or re-apply the rules,
+   Yes. It adds one outbound block rule per program in the copy. A copy with unusually many programs needs one
+   prompt per batch, because a single command line cannot carry them all; the window says how it is going. If you
+   say No at any prompt, the batches that already finished stay changed and the window offers "Ask again", which
+   re-runs every batch (removals first, so a part-finished state repairs itself). The copy is kept and SoloStone
+   cannot start until all rules are in place. Windows asks again if you later remove or re-apply the rules,
    and at uninstall.
 
 If setup stops half-way, step 5 offers **Try again**, **Remove partial copy** and **Open log**

@@ -124,6 +124,10 @@ internal static class ClientBridge
         Patch(harmony, typeof(Network), "Concede", nameof(SendConcede));
         Patch(harmony, typeof(GameMenu), "ConcedeButtonPressed", nameof(MenuConcede));
         Patch(harmony, typeof(Network), "DisconnectFromGameServer", nameof(Disconnect));
+        // #185: the client's idle kicker is stopped at its own source (see SuppressIdleKick), not by muting the disconnect.
+        // The pinned client's method is the parameterless instance one; selecting by name alone would drift onto any overload
+        // a later client adds, so the empty parameter list is part of the pin (and of the binding manifest row).
+        Patch(harmony, typeof(InactivePlayerKicker), "CheckInactivity", nameof(SuppressIdleKick), Type.EmptyTypes);
         Patch(harmony, typeof(CardTextBuilder), "GetDefaultCardName", nameof(LocalCardName));
         Patch(harmony, typeof(CardTextBuilder), "GetRawCardTextInHand", nameof(LocalRawCardText), new[] { typeof(string) }, nameof(ClassicRawCardText));
         // Pinned builder names the Soldier from the CONTROLLER's tag 4534 only; a cross-class card in hand needs its own (NativeHeraldText).
@@ -1267,6 +1271,10 @@ internal static class ClientBridge
         return false;
     }
 
+    // #185: a staged local match owns the link, so the client's own disconnect never runs its original while
+    // one is up. Everywhere else the original keeps its retail meaning: the client's own cleanup for reasons such
+    // as Unload and GameCanceled must still run, exactly as before. The menu idle kick that used to strand the
+    // reconnect UI is stopped at its own source, InactivePlayerKicker.CheckInactivity (SuppressIdleKick below).
     private static bool Disconnect(Network.DisconnectReason __0)
     {
         if (!staged) return true;
@@ -1275,6 +1283,12 @@ internal static class ClientBridge
         log.LogWarning("LOCAL_DISCONNECT " + __0);
         return false;
     }
+
+    // #185: InactivePlayerKicker.CheckInactivity is what actually kicks an idle player after the client's idle
+    // timeout (~30 minutes at the main menu): it raises the client's fatal-error path and opens the reconnect
+    // helper dialog for a game server that does not exist offline. It never runs its original here. The kicker's
+    // Update calls it every frame, so the guard stays trivial, silent and allocation-free.
+    private static bool SuppressIdleKick() => false;
 
     private static bool DropSend(int __0, IProtoBuf __1, Action __2)
     {

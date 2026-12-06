@@ -196,6 +196,8 @@ var hooks = new[] {
     ("BnetBar", "HandleEscapeKey", "NativeReportUI", "BeforeEscape"),
     ("BnetBar", "HandleEscapeKey", "NativeProfileSelector", "BeforeEscape"),
     ("MulliganManager", "IsCoinCard", "ClientBridge", "RecognizeStartingCoin"),
+    // #185: the menu idle kick is stopped at its own source; the pinned client must keep this exact private method.
+    ("InactivePlayerKicker", "CheckInactivity", "ClientBridge", "SuppressIdleKick"),
     ("CosmeticCoinManager", "RequestSetFavoriteCosmeticCoin", "NativeUIProbe", "SelectLocalCoin"),
     ("TransitionPopup", "EnableCancelButtonIfPossible", "NativeMatchmaking", "AllowCancel"),
     ("MatchingPopupDisplay", "OnNavigateBack", "NativeMatchmaking", "BlockBack"),
@@ -433,6 +435,11 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
             new[] { "Option", "System.Boolean" }, "System.Void", qualifiedSignatures),
         ("CraftingManager", "GetCardValue") => MethodSignature(gameMetadata, typeName, methodName,
             new[] { "String", "TAG_PREMIUM", "CardValueDbfRecord&" }, "CardValue", signatures),
+        // #185: the idle-kick patch selects the parameterless overload with Type.EmptyTypes, so the pinned client
+        // must keep exactly instance void CheckInactivity() — a new overload or a signature change is a drift this
+        // check names, not a silent patch onto whatever still matches the bare name.
+        ("InactivePlayerKicker", "CheckInactivity") => MethodSignature(gameMetadata, typeName, methodName,
+            Array.Empty<string>(), "Void", signatures),
         ("UnopenedPack", "CanOpenPack") => MethodSignature(gameMetadata, typeName, methodName,
             new[] { "String&" }, "Boolean", signatures),
         ("RewardUtils", "ShowReward") => MethodSignature(gameMetadata, typeName, methodName,
@@ -442,6 +449,8 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
     };
     var patch = Method(pluginMetadata, patchType, patchName);
     var arguments = Parameters(gameMetadata, original);
+    if (typeName == "InactivePlayerKicker" && methodName == "CheckInactivity" && (original.Attributes & MethodAttributes.Static) != 0)
+        failures.Add("InactivePlayerKicker::CheckInactivity must stay an instance method: the idle-kick patch pins instance System.Void()");
     if (typeName == "UnopenedPack"
         && ((original.Attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public
             || (arguments.Single().Attributes & ParameterAttributes.Out) == 0))

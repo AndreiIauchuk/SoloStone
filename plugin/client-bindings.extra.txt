@@ -27,6 +27,7 @@ site ClientBridge.HumanChoicePresentation | Property | ChoiceCardMgr.m_friendlyC
 
 # ClientBridge.Initialize
 row M PrefabInstanceLoadTracker InstantiatePrefab # GetMethods().Single(name == InstantiatePrefab && 5 parameters): board load hook; a miss leaves a failed board load unretried
+row M InactivePlayerKicker CheckInactivity System.Void() # #185: the idle kicker is patched at its own source; the pinned client's method is the parameterless instance void one, and Type.EmptyTypes alone pins no return type
 row E PackOpeningDirector NewHighlightsReadyImpl # mass pack opening page iterator, transpiled by NativeUIProbe.MassPageMoveNext
 row M CollectionDeck CountCardsByStatus # NativeUIProbe.Hook with a Nullable<FormatType> parameter list, spelled differently by the scanner
 row M GameSaveDataManager Request # NativeUIProbe.Hook with a List<GameSaveKeyId> and delegate parameter list, spelled differently by the scanner

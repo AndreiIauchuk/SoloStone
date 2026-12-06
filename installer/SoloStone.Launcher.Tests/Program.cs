@@ -63,6 +63,7 @@ static partial class Program
             FinalRoundHealth(temp);
             LastRoundTests(temp);
             ElevationSourceRegressions();
+            LaunchHandshakeTests(temp);
             PreflightRegressions(temp);
             AppOnlyPreflight(temp);
             PhysicalPathRegressions(temp);
@@ -118,6 +119,26 @@ static partial class Program
             payload.PluginSha256=payload.Files["BepInEx/plugins/SoloStone.Plugin.dll"];
             payload.EngineSha256=payload.Files["BepInEx/plugins/SabberStoneCore.dll"];
             Json.Save(Path.Combine(bundle,"payload.json"),payload);
+            // #186: client.config is the one file a third-party tool rewrites; its refusal names the file,
+            // the likely tools and the way out. Every other file keeps the generic integrity message. The way
+            // out is the tracker exclusion (#review): advising a read-only file only trades this refusal for
+            // update trouble later.
+            string payloadFolder=Path.Combine(bundle,"payload");
+            string configPath=Path.Combine(payloadFolder,"client.config"), configOriginal=File.ReadAllText(configPath);
+            File.WriteAllText(configPath,"a deck tracker rewrote me");
+            string configProblem=null;
+            try { payload.Verify(payloadFolder); } catch(InvalidOperationException e) { configProblem=e.Message; }
+            Check(configProblem!=null && configProblem.Contains("client.config") && configProblem.Contains("Hearthstone Deck Tracker")
+                && configProblem.Contains("Firestone") && configProblem.Contains("NetEase Toolbox") && configProblem.Contains("exclude the SoloStone folder")
+                && !configProblem.Contains("read-only") && configProblem.Contains("setup again"),
+                "a changed client.config names the file, the likely tools and the fixes");
+            Check(configProblem.IndexOf("reinstall",StringComparison.OrdinalIgnoreCase)<0,"the client.config refusal keeps the honest setup steps");
+            File.WriteAllText(configPath,configOriginal);
+            string loaderPath=Path.Combine(payloadFolder,"doorstop_config.ini"), loaderOriginal=File.ReadAllText(loaderPath);
+            File.WriteAllText(loaderPath,"changed");
+            RejectsBecause(()=>payload.Verify(payloadFolder),"File check failed: doorstop_config.ini. Only the supported, unchanged client","another payload file keeps the generic message");
+            File.WriteAllText(loaderPath,loaderOriginal);
+            payload.Verify(payloadFolder); Check(true,"the restored payload verifies again");
             RecoveryRegressions(temp,source,bundle,supported,payload,saves);
             ClientIdentityTests(temp,bundle);
             ClientIdentityUninstallTests(temp);

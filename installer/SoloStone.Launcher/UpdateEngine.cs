@@ -231,7 +231,10 @@ namespace SoloStone
             scan.Count++; scan.MaxVersion=Math.Max(scan.MaxVersion,version);
             string pack=node.SelectSingleNode("PackRevealPending")?.InnerText;
             if(pack!="false" && pack!="true") { bad("unknown pack state"); return; }
-            if(HasContent(node.SelectSingleNode("Pending"))) scan.Pending=scan.Pending??"A match is still pending. Finish or concede it in the game first.";
+            // #149: a stored <Pending> match alone never blocks an update, rollback or restore. The game settles an
+            // interrupted match itself on its next start (a real match is booked Abandoned, a debug match dropped:
+            // LocalProfile.RecoverInterrupted), and the running game is already refused by the .lock check above.
+            // Rewards and pack reveals have no such settle-on-start path, so they still wait for the player.
             if(HasContent(node.SelectSingleNode("PendingRewardPresentationId"))) scan.Pending=scan.Pending??"Match rewards are still waiting. Open the game and collect them first.";
             if(pack=="true") scan.Pending=scan.Pending??"A pack reveal is still pending. Open the game and finish it first.";
         }
@@ -419,6 +422,12 @@ namespace SoloStone
         public const int FirstStartSeconds=120, RetryStartSeconds=300;
         // The plugin confirms only after its card check, and that can outlast a slow first start. While it reports a hold it is alive and working, so it gets this long, past its own limit.
         public const int ChecksWaitSeconds=330;
+        // #197: while the client is alive and its log still advances (a first boot doing BepInEx extraction or
+        // an antivirus scan), the marker wait extends to this bound instead of killing a slow healthy start.
+        public const int SlowStartSeconds=600;
+        // The extension lasts only this long past the log's last change: a log that writes even once a second
+        // keeps the wait alive, and one that stopped ends it promptly instead of holding the full cap.
+        public const int SlowQuietSeconds=3;
         // Health means the mod loaded: the plugin's marker. Its save picker can wait for a person, so a bound save is not part of it.
         // 40 and 42: the mod itself failed. A timeout, a startup error (50) or any other crash may be this machine: restore, wait a day, try once more.
         // Exit 0 means the player closed it. 41, 46, 47 and 48 are the plugin refusing this launch, and 49 a full disk or bad save, which say nothing about the release.
@@ -715,39 +724,43 @@ namespace SoloStone
         // One file, idempotent from any crash state of this same move. Plan proved dst was absent, so a wrong dst is our own partial write.
         void MoveFile(string from,string to,string sha,string label) {
             string temp=to+".solostone-tmp", reverseTemp=from+".solostone-tmp";
-            Atomic.Delete(temp);
-            Atomic.Delete(reverseTemp); // A crash may have left it going the other way.
+            // Writable: a crash after the cross-volume copy can leave either temp read-only (File.Copy carries the
+            // source's attributes, and client.config is read-only on some machines, #186), and Windows refuses to
+            // delete a read-only file, which would stop the undo of an update that never happened.
+            Atomic.DeleteWritable(temp);
+            Atomic.DeleteWritable(reverseTemp); // A crash may have left it going the other way.
             bool hasFrom=File.Exists(from), hasTo=File.Exists(to);
             if(hasTo && Safety.Same(Hashes.FileHash(to),sha)) {
-                if(hasFrom) { Point(label+":drop"); Atomic.Transient(()=>File.Delete(from)); Point(label+":dropped"); }
+                if(hasFrom) { Point(label+":drop"); Atomic.DeleteWritable(from); Point(label+":dropped"); }
                 return;
             }
             if(!hasFrom || !Safety.Same(Hashes.FileHash(from),sha)) throw new InvalidOperationException("An update file is missing or changed ("+Path.GetFileName(from)+"). "+InstallRecord.StartOver);
-            if(hasTo) { Point(label+":clear"); Atomic.Transient(()=>File.Delete(to)); }
+            if(hasTo) { Point(label+":clear"); Atomic.DeleteWritable(to); }
             Directory.CreateDirectory(Path.GetDirectoryName(to));
             if(SameVolume(from,to)) { Point(label+":rename"); Atomic.Transient(()=>File.Move(from,to)); Point(label+":renamed"); return; }
             Point(label+":copy"); CopyFresh(from,temp); Point(label+":copied");
-            if(!Safety.Same(Hashes.FileHash(temp),sha)) { Atomic.Delete(temp); throw new InvalidOperationException("An update file changed while it was copied."); }
-            Atomic.Transient(()=>File.Move(temp,to)); Point(label+":placed"); Atomic.Transient(()=>File.Delete(from)); Point(label+":dropped");
+            if(!Safety.Same(Hashes.FileHash(temp),sha)) { Atomic.DeleteWritable(temp); throw new InvalidOperationException("An update file changed while it was copied."); }
+            Atomic.Transient(()=>File.Move(temp,to)); Point(label+":placed"); Atomic.DeleteWritable(from); Point(label+":dropped");
         }
-        static void CopyFresh(string from,string to) => Atomic.Transient(()=>{ if(File.Exists(to)) File.Delete(to); File.Copy(from,to,false); });
+        // DeleteWritable, not an inline clear+delete: a read-only leftover (client.config, #186) must not stop the retry.
+        static void CopyFresh(string from,string to) => Atomic.Transient(()=>{ Atomic.DeleteWritable(to); File.Copy(from,to,false); });
         void Forward(SwapMove move) {
             if(move.Op=="move") { MoveFile(move.Src,move.Dst,move.Sha,"move:"+Path.GetFileName(move.Dst)); return; }
             string temp=move.Dst+".solostone-tmp";
-            Atomic.Delete(temp);
+            Atomic.DeleteWritable(temp);
             if(File.Exists(move.Dst) && Safety.Same(Hashes.FileHash(move.Dst),move.Sha)) return;
-            Atomic.Delete(move.Dst);
+            Atomic.DeleteWritable(move.Dst);
             Directory.CreateDirectory(Path.GetDirectoryName(move.Dst));
             Point("copy:"+Path.GetFileName(move.Dst)); CopyFresh(move.Src,temp); Point("copied:"+Path.GetFileName(move.Dst));
-            if(!Safety.Same(Hashes.FileHash(temp),move.Sha)) { Atomic.Delete(temp); throw new InvalidOperationException("An update file changed while it was copied."); }
+            if(!Safety.Same(Hashes.FileHash(temp),move.Sha)) { Atomic.DeleteWritable(temp); throw new InvalidOperationException("An update file changed while it was copied."); }
             Atomic.Transient(()=>File.Move(temp,move.Dst)); Point("placed:"+Path.GetFileName(move.Dst));
         }
         void Backward(SwapMove move) {
             if(move.Op=="move") { MoveFile(move.Dst,move.Src,move.Sha,"undo:"+Path.GetFileName(move.Src)); return; }
             if(move.Op=="keep") return; // The previous launcher: Undo replaces the exe from this copy last.
             string temp=move.Dst+".solostone-tmp";
-            Atomic.Delete(temp);
-            if(File.Exists(move.Dst)) { Point("undo-copy:"+Path.GetFileName(move.Dst)); Atomic.Transient(()=>File.Delete(move.Dst)); Point("undo-copied:"+Path.GetFileName(move.Dst)); }
+            Atomic.DeleteWritable(temp);
+            if(File.Exists(move.Dst)) { Point("undo-copy:"+Path.GetFileName(move.Dst)); Atomic.DeleteWritable(move.Dst); Point("undo-copied:"+Path.GetFileName(move.Dst)); }
         }
         void VerifyForward(SwapJournal journal) {
             foreach(var move in journal.Moves)
@@ -757,10 +770,10 @@ namespace SoloStone
         // One atomic step. Never run by a process whose image is this file: Windows will not replace a running exe.
         void ReplaceExe(string source,string sha) {
             string temp=AppExe+".solostone-new";
-            Atomic.Delete(temp);
+            Atomic.DeleteWritable(temp);
             if(File.Exists(AppExe) && Safety.Same(Hashes.FileHash(AppExe),sha)) return;
             Point("exe:copy"); CopyFresh(source,temp); Point("exe:copied");
-            if(!Safety.Same(Hashes.FileHash(temp),sha)) { Atomic.Delete(temp); throw new InvalidOperationException("The launcher file failed its hash check."); }
+            if(!Safety.Same(Hashes.FileHash(temp),sha)) { Atomic.DeleteWritable(temp); throw new InvalidOperationException("The launcher file failed its hash check."); }
             Point("exe:replace");
             Atomic.Publish(temp,AppExe); // Antivirus may still hold a file just written, or a process that just exited: Publish waits a moment for both.
             Point("exe:replaced");
@@ -794,7 +807,7 @@ namespace SoloStone
                 ReplaceExe(keep.Dst,journal.ExeOld);
             }
             string temp=AppExe+".solostone-new";
-            Atomic.Delete(temp);
+            Atomic.DeleteWritable(temp);
             Point("undo:exe");
             // Whichever process runs this may be in one of these folders, and Windows will not delete a running exe. Stage and Resume clear leftovers.
             // A version that may be tried again keeps its verified zip, so a retry downloads nothing. Stage unpacks it again, because the helper can't delete all of the folder it runs from.
