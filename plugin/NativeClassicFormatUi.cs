@@ -15,12 +15,7 @@ internal static class NativeClassicFormatUi
 {
     private const string Icon = "Icon_Classic.mat:0cb55844ed9d9cf428ec3159d69d9ee5";
     private const string Badge = "SwitchFormatButton_Classic.mat:38fa392aef58eb345981787169443408";
-    private static Material icon, badge, previousBadge;
-    private static MeshRenderer badgeOwner;
-    private static Renderer yearOverlay;
-    private static bool yearWasEnabled;
-    private static MeshFilter badgeMesh;
-    private static Mesh previousMesh;
+    private static Material icon, badge;
     private static Mesh classicIconFace;
     private static FieldInfo setFilterTray, formatConfig, selectedSetFilter, setFilterToggle;
     private static Transform failedWrapper;
@@ -207,17 +202,93 @@ internal static class NativeClassicFormatUi
         }
     }
 
-    private static void RestoreBadge(MeshRenderer ___m_buttonRenderer)
+    private sealed class ClassicBadgeGuard : MonoBehaviour
     {
-        if (badgeOwner == null || badgeOwner != ___m_buttonRenderer) return;
-        if (badgeOwner.sharedMaterial == badge) badgeOwner.sharedMaterial = previousBadge;
-        if (yearOverlay != null) yearOverlay.enabled = yearWasEnabled;
-        if (badgeMesh != null) badgeMesh.sharedMesh = previousMesh;
-        yearOverlay = null;
-        badgeMesh = null;
-        previousMesh = null;
-        badgeOwner = null;
-        previousBadge = null;
+        private SwitchFormatButton button;
+        private MeshRenderer owner;
+        private Material classic, previousBadge;
+        private bool replacedBadge, replacedMesh;
+        private Renderer yearOverlay;
+        private bool yearWasEnabled;
+        private MeshFilter badgeMesh;
+        private Mesh previousMesh, classicSourceMesh;
+
+        internal void Apply(SwitchFormatButton target, MeshRenderer renderer, Material classicBadge)
+        {
+            button = target;
+            owner = renderer;
+            classic = classicBadge;
+            enabled = true;
+            Enforce();
+        }
+
+        internal void Restore(MeshRenderer renderer)
+        {
+            enabled = false;
+            if (owner == null || owner != renderer) return;
+            if (replacedBadge && owner.sharedMaterial == classic) owner.sharedMaterial = previousBadge;
+            if (yearOverlay != null) yearOverlay.enabled = yearWasEnabled;
+            if (replacedMesh && badgeMesh != null) badgeMesh.sharedMesh = previousMesh;
+            replacedBadge = replacedMesh = false;
+            button = null;
+            owner = null;
+            classic = null;
+            previousBadge = null;
+            yearOverlay = null;
+            yearWasEnabled = false;
+            badgeMesh = null;
+            previousMesh = null;
+            classicSourceMesh = null;
+        }
+
+        private void LateUpdate()
+        {
+            if (button == null || owner == null || classic == null)
+            {
+                enabled = false;
+                return;
+            }
+            Enforce();
+        }
+
+        private void Enforce()
+        {
+            if (owner.sharedMaterial != classic)
+            {
+                previousBadge = owner.sharedMaterial;
+                owner.sharedMaterial = classic;
+                replacedBadge = true;
+            }
+            if (yearOverlay == null || classicSourceMesh == null)
+            {
+                var renderers = button.GetComponentsInChildren<MeshRenderer>(true);
+                if (yearOverlay == null)
+                    yearOverlay = renderers.FirstOrDefault(r => r.name == "IconYear_Quad");
+                if (classicSourceMesh == null)
+                {
+                    var classicMesh = renderers.FirstOrDefault(r => r != owner && r.sharedMaterial == classic);
+                    classicSourceMesh = classicMesh == null ? null : classicMesh.GetComponent<MeshFilter>()?.sharedMesh;
+                }
+            }
+            if (yearOverlay != null && yearOverlay.enabled)
+            {
+                yearWasEnabled = true;
+                yearOverlay.enabled = false;
+            }
+            if (badgeMesh == null) badgeMesh = owner.GetComponent<MeshFilter>();
+            if (badgeMesh != null && classicSourceMesh != null && badgeMesh.sharedMesh != classicSourceMesh)
+            {
+                previousMesh = badgeMesh.sharedMesh;
+                badgeMesh.sharedMesh = classicSourceMesh;
+                replacedMesh = true;
+            }
+        }
+    }
+
+    private static void RestoreBadge(SwitchFormatButton __instance, MeshRenderer ___m_buttonRenderer)
+    {
+        var guard = __instance == null ? null : __instance.GetComponent<ClassicBadgeGuard>();
+        if (guard != null) guard.Restore(___m_buttonRenderer);
     }
 
     private static void UpdateBadge(SwitchFormatButton __instance, VisualsFormatType ___m_visualsFormatType, MeshRenderer ___m_buttonRenderer)
@@ -228,24 +299,9 @@ internal static class NativeClassicFormatUi
             if (badge == null) badge = LoadMaterial(Badge);
             if (badge != null)
             {
-                badgeOwner = ___m_buttonRenderer;
-                previousBadge = badgeOwner.sharedMaterial;
-                badgeOwner.sharedMaterial = badge;
-                var renderers = __instance.GetComponentsInChildren<MeshRenderer>(true);
-                yearOverlay = renderers.FirstOrDefault(r => r.name == "IconYear_Quad");
-                if (yearOverlay != null)
-                {
-                    yearWasEnabled = yearOverlay.enabled;
-                    yearOverlay.enabled = false;
-                }
-                var classicMesh = renderers.FirstOrDefault(r => r != badgeOwner && r.sharedMaterial == badge);
-                var source = classicMesh == null ? null : classicMesh.GetComponent<MeshFilter>();
-                badgeMesh = badgeOwner.GetComponent<MeshFilter>();
-                if (badgeMesh != null)
-                {
-                    previousMesh = badgeMesh.sharedMesh;
-                    if (source != null) badgeMesh.sharedMesh = source.sharedMesh;
-                }
+                // The button's initial Standard VisualController state can finish after UpdateIcon and re-enable IconYear_Quad.
+                var guard = __instance.GetComponent<ClassicBadgeGuard>() ?? __instance.gameObject.AddComponent<ClassicBadgeGuard>();
+                guard.Apply(__instance, ___m_buttonRenderer, badge);
             }
         }
         catch (Exception error) { log.LogWarning("Classic switcher badge: " + error.Message); }

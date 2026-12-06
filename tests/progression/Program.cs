@@ -72,6 +72,7 @@ if (args.Length == 0)
     DeckInferenceOptionChecks.Run();
     PlainCardsOptionChecks.Run();
     OpponentPetsOptionChecks.Run();
+    TouchUiOptionChecks.Run();
     MasteryChecks.Run();
     CurrentV14ProgressionChecks.Run();
     // The gate runs only this no-argument path; keep the save-catalog/cheat checks in it.

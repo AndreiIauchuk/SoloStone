@@ -11,6 +11,8 @@
     <Compile Include="../../plugin/DeckInferenceSettings.cs" />
     <Compile Include="../../plugin/PlainCardsSettings.cs" />
     <Compile Include="../../plugin/OpponentPetsSettings.cs" />
+    <Compile Include="../../plugin/TouchUiMode.cs" />
+    <Compile Include="../../plugin/TouchUiSettings.cs" />
     <Compile Include="../shared/BepInExStandIns.cs" Link="BepInExStandIns.cs" />
     <Compile Include="../shared/CosmeticsFixture.cs" Link="CosmeticsFixture.cs" /><Compile Include="../shared/StandardDeckFixture.cs" Link="StandardDeckFixture.cs" />
     <Compile Include="../shared/StandardBatchData.cs" Link="StandardBatchData.cs" />

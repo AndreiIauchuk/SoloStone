@@ -96,7 +96,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
         SaveHold.Engage();
 #endif
         string identity = WindowsIdentity.GetCurrent().Name;
-        string executable = Process.GetCurrentProcess().MainModule.FileName;
+        string executable = CurrentExecutablePath();
         string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string[] args = Environment.GetCommandLineArgs();
         bool wine = RunningUnderWine();
@@ -181,6 +181,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
             prefix: new HarmonyMethod(typeof(OfflineProbe), nameof(Disconnected)));
         // The client can request LOCALE while its card database is loading.
         NativeLanguageOption.Initialize(Logger, Config);
+        NativeTouchUiOption.Initialize(harmony, Logger, Config);
         harmony.Patch(launchOptions,
             prefix: new HarmonyMethod(typeof(OfflineProbe), nameof(LaunchOption)));
         harmony.Patch(AccessTools.Method(GameTypes.ByName("Blizzard.T5.Core.Utils.GeneralUtils"), "ExitApplication", Type.EmptyTypes),
@@ -393,12 +394,27 @@ public sealed class OfflineProbe : BaseUnityPlugin
 
     [DllImport("kernel32", CharSet = CharSet.Ansi)] private static extern IntPtr GetModuleHandleA(string name);
     [DllImport("kernel32", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint GetModuleFileNameW(IntPtr module, System.Text.StringBuilder buffer, uint size);
 
     // Wine's ntdll exports wine_get_version; Windows' never does.
     private static bool RunningUnderWine()
     {
         IntPtr ntdll = GetModuleHandleA("ntdll.dll");
         return ntdll != IntPtr.Zero && GetProcAddress(ntdll, "wine_get_version") != IntPtr.Zero;
+    }
+
+    // Under Proton Experimental / Unity 6 Mono, Process.MainModule.FileName can return "[In Memory] mscorlib".
+    // Querying kernel32 GetModuleFileNameW(0) returns the actual process image path on both Windows and Wine/Proton.
+    private static string CurrentExecutablePath()
+    {
+        try
+        {
+            var buffer = new System.Text.StringBuilder(32768);
+            uint length = GetModuleFileNameW(IntPtr.Zero, buffer, (uint)buffer.Capacity);
+            if (length > 0 && length < buffer.Capacity) return buffer.ToString(0, (int)length);
+        }
+        catch (Exception) { }
+        return Process.GetCurrentProcess().MainModule.FileName;
     }
 
     private static void DisableLoginIntent(ref bool __0) { __0 = false; }

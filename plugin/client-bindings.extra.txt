@@ -10,6 +10,14 @@ site BlockingDiagnostics.Read | Field | (unknown type) # diagnostic: only logs, 
 site BlockingDiagnostics.Read | Method | (unknown type) # diagnostic: only logs, a missing member degrades to null
 site BlockingDiagnostics.Read | Property | (unknown type) # diagnostic: only logs, a missing member degrades to null
 
+# Phone hand hit testing and Harmony-injected input fields
+row M UniversalInputManager GetInputHitInfo System.Boolean(UnityEngine.Camera,UnityEngine.LayerMask,UnityEngine.RaycastHit&,System.Boolean,System.Boolean) # NativeTouchUiOption.HitInfoMask delegate
+row F InputManager m_dragging System.Boolean # AfterMiniHandPress and BeforeExpandedHandHold
+row F InputManager m_lastObjectMousedDown UnityEngine.GameObject # AfterMiniHandPress and BeforeExpandedHandHold
+row F InputManager m_lastMouseDownPosition UnityEngine.Vector3 # BeforeExpandedHandHold resets the grab origin when gliding between cards
+row F InputManager m_lastObjectTwoFingerDown UnityEngine.GameObject # AfterMiniHandPress
+row F UniversalInputManager m_isTouchMode System.Boolean # AfterUpdateIsTouchMode writes the saved Touch Controls preference
+
 # Native Classic picker and switcher
 row M DeckPickerTrayDisplay OnFormatTypePickerPopupEvent (System.String) # the Classic release uses the native popup event handler
 row M CollectionManagerDisplay CanPasteShareableDeck (ShareableDeck,System.String&) # Classic clipboard gate postfix

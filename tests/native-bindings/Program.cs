@@ -6,7 +6,7 @@ using System.Reflection.Emit;
 using System.Reflection.Metadata.Ecma335;
 using System.Text.RegularExpressions;
 
-// Inspect metadata without loading Unity or invoking the client.
+// Inspect metadata and rewrite client IL without starting Unity or invoking the client.
 string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 if (!Directory.Exists(Path.Combine(root, "references/game"))) root = Directory.GetCurrentDirectory();
 var argumentsList = args.ToList();
@@ -376,7 +376,27 @@ var hooks = new[] {
     ("GraphicsManager", "Shutdown", "LaneWindow", "KeepSharedWindowOptions"),
     ("GraphicsManager", "InitializeScreen", "LaneWindow", "KeepSharedWindowOptions"),
     ("OptionsMenu", "Awake", "NativeOptionsPanels", "AddButtons"),
+    ("OptionsMenu", "Awake", "NativeTouchUiOption", "PatchGraphicsSetup"),
     ("BnetBar", "HandleEscapeKey", "NativeOptionsPanels", "BeforeEscape"),
+    ("PlatformSettings", "RecomputeDeviceSettings", "NativeTouchUiOption", "AfterRecompute"),
+    ("UniversalInputManager", "UpdateIsTouchMode", "NativeTouchUiOption", "AfterUpdateIsTouchMode"),
+    ("UIBScrollable", "Awake", "NativeTouchUiOption", "EnableDragScroll"),
+    ("InputManager", "HandleLeftMouseDown", "NativeTouchUiOption", "AfterMiniHandPress"),
+    ("InputManager", "HandleLeftMouseUp", "NativeTouchUiOption", "PatchMiniHandRelease"),
+    ("ZoneHand", "GetMousedOverCard", "NativeTouchUiOption", "AfterHandMouseOver"),
+    ("InputManager", "HandleUpdateWhileNotHoldingCard", "NativeTouchUiOption", "AfterHoverBoardToHand"),
+    ("InputManager", "HandleUpdateWhileLeftMouseButtonIsDown", "NativeTouchUiOption", "BeforeExpandedHandHold"),
+    ("InputManager", "TryHandleClickOnCard", "NativeTouchUiOption", "BeforeExpandedHandRelease"),
+    ("BnetBarMenuButton", "ShowGameMenuTooltip", "NativeTouchUiOption", "SkipPhoneHoverTooltip"),
+    ("RankedPlayDisplay", "ShowMedalTooltip", "NativeTouchUiOption", "SkipPhoneHoverTooltip"),
+    ("RankedPlayDisplay", "ShowChestTooltip", "NativeTouchUiOption", "SkipPhoneHoverTooltip"),
+    ("TooltipZone", "ShowGameplayTooltip", "NativeTouchUiOption", "BeforePhoneGameplayTooltip"),
+    ("TooltipZone", "ShowGameplayTooltipLarge", "NativeTouchUiOption", "BeforePhoneGameplayTooltipLarge"),
+    ("TooltipZone", "ShowGameplayTooltipLarge", "NativeTouchUiOption", "AfterPhoneGameplayTooltipLarge"),
+    ("ManaCrystalMgr", "Start", "NativeTouchUiOption", "DisablePhoneManaTrayShadows"),
+    ("ManaCrystalMgr", "UpdateLayout", "NativeTouchUiOption", "DisablePhoneManaTrayShadows"),
+    ("InputManager", "HandleRightMouseUp", "NativeTouchUiOption", "BeforeRightClickClose"),
+    ("InputManager", "HandleRightMouseUp", "NativeTouchUiOption", "AfterRightClickClose"),
     ("GameMenu", "GetButtons", "NativeGameMenuTidy", "Tidy"),
     ("AlertPopup", "UpdateLayout", "NativeHelpUI", "WidenHelpText"),
     ("AlertPopup", "UpdateLayout", "NativeHelpUI", "FitHelpPopup"),
@@ -520,9 +540,18 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
         ("RewardUtils", "ShowReward") => MethodSignature(gameMetadata, typeName, methodName,
             new[] { "UserAttentionBlocker", "Reward", "Boolean", "Vector3", "Vector3", "DelOnShownWithPunch", "Object" },
             "Boolean", signatures),
+        ("TooltipZone", "ShowGameplayTooltip") or ("TooltipZone", "ShowGameplayTooltipLarge") => MethodSignature(gameMetadata, typeName, methodName,
+            new[] { "String", "String", "Vector3", "Int32" }, "Void", signatures),
         _ => Method(gameMetadata, typeName, methodName)
     };
     var patch = Method(pluginMetadata, patchType, patchName);
+    if (patchName == "PatchGraphicsSetup" || patchName == "PatchMiniHandRelease")
+    {
+        const string instructions = "IEnumerable`1<CodeInstruction>";
+        var parameters = patchName == "PatchMiniHandRelease" ? new[] { instructions, "ILGenerator" } : new[] { instructions };
+        MethodSignature(pluginMetadata, patchType, patchName, parameters, instructions, signatures);
+        continue;
+    }
     var arguments = Parameters(gameMetadata, original);
     if (typeName == "InactivePlayerKicker" && methodName == "CheckInactivity" && (original.Attributes & MethodAttributes.Static) != 0)
         failures.Add("InactivePlayerKicker::CheckInactivity must stay an instance method: the idle-kick patch pins instance System.Void()");
@@ -559,9 +588,9 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
         else if (name.StartsWith("___", StringComparison.Ordinal))
         {
             var field = Field(gameMetadata, typeName, name.Substring(3));
-            // These picker patches read native fields by value. The other pinned patches require field references.
-            bool readOnlyPickerField = patchName == "ClassicHeroIcon" || patchName == "RestoreBadge" || patchName == "UpdateBadge";
-            expected = field.DecodeSignature(signatures, (object)null) + (readOnlyPickerField ? "" : "&");
+            bool readOnlyField = patchName == "ClassicHeroIcon" || patchName == "RestoreBadge" || patchName == "UpdateBadge"
+                || patchName == "AfterMiniHandPress" || (patchName == "BeforeExpandedHandHold" && name == "___m_dragging");
+            expected = field.DecodeSignature(signatures, (object)null) + (readOnlyField ? "" : "&");
         }
         else
         {
@@ -1810,6 +1839,7 @@ try
 }
 catch (Exception error) { failures.Add("Dungeon Run: the plugin's run mode glue changed: " + error.Message); }
 PackHookIlChecks.Run(gameReferences, (ok, message) => { if (!ok) failures.Add(message); });
+TouchUiTranspilerChecks.Run(gameReferences, (ok, message) => { if (!ok) failures.Add(message); });
 if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
 Console.WriteLine("PASS native pack, deck, reward, crafting and onboarding hooks, scoped login sites, card audit APIs and reconcile contract against pinned metadata");
 

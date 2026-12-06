@@ -190,6 +190,7 @@ static partial class Program
             EngineTests(temp);
             PluginSubsetTests(temp);
             LanguageTests(temp);
+            TouchUiTests();
             LocalizedTextTests(temp);
             OptionsPanelTests();
             NativeStringsTests(temp);

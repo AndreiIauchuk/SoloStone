@@ -19,6 +19,7 @@
     <Compile Include="../SoloStone.Launcher/RuntimeProtection.cs" Link="Shared/RuntimeProtection.cs" />
     <Compile Include="../SoloStone.Launcher/Fs.cs" Link="Shared/Fs.cs" />
     <Compile Include="../SoloStone.Launcher/Install.cs" Link="Shared/Install.cs" />
+    <Compile Include="../SoloStone.Launcher/ClientUpgrade.cs" Link="Shared/ClientUpgrade.cs" />
     <Compile Include="../SoloStone.Launcher/ClientPolicy.cs" Link="Shared/ClientPolicy.cs" />
     <Compile Include="../SoloStone.Launcher/Minisign.cs" Link="Shared/Minisign.cs" />
     <Compile Include="../SoloStone.Launcher/ReleaseManifest.cs" Link="Shared/ReleaseManifest.cs" />
