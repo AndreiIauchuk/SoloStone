@@ -33,6 +33,7 @@ skipped, 2 the tool could not start (no SDK, unknown suite, bad --client folder,
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -446,10 +447,53 @@ class Runner:
         return self.step(log, [sys.executable, '-I', '-B', '-m', 'unittest', 'discover', '-s', suite.folder, '-p', 'test_*.py'], 'run', env)
 
 
+SHARD_WEIGHTS = {
+    'engine-proof': 680,
+    'launcher': 210,
+    'ai-golden': 200,
+    'goldens-rerecord': 155,
+    'npc-world-distribution': 85,
+    'shop': 60,
+    'progression': 45,
+    'fair-packs': 40,
+    'native-match-logic': 36,
+    'fuzz': 34,
+    'npc-world': 28,
+    'goldens': 22,
+    'classic-cards': 19,
+    'ladder-rules': 16,
+    'ladder': 14,
+}
+
+
+def parse_shard(spec):
+    if not re.fullmatch(r'[0-9]{1,9}/[0-9]{1,9}', spec):
+        raise Usage(f'invalid --shard {spec!r}: expected K/N (1-based, e.g. 1/4)')
+    index, total = (int(part) for part in spec.split('/'))
+    if total < 1 or index < 1 or index > total:
+        raise Usage(f'invalid --shard {spec!r}: K must be between 1 and N')
+    return index, total
+
+
+def select_shard(suites, index, total):
+    """Deterministic greedy bin-packing so every suite lands in exactly one shard."""
+    if total > len(suites):
+        raise Usage(f'invalid --shard {index}/{total}: cannot split {len(suites)} suite(s) into {total} shards')
+    loads = [0] * total
+    buckets = [[] for _ in range(total)]
+    ordered = sorted(enumerate(suites), key=lambda item: (-SHARD_WEIGHTS.get(item[1].name, 10), item[0]))
+    for original_index, suite in ordered:
+        bucket = min(range(total), key=lambda i: (loads[i], i))
+        buckets[bucket].append((original_index, suite))
+        loads[bucket] += SHARD_WEIGHTS.get(suite.name, 10)
+    return [suite for _, suite in sorted(buckets[index - 1], key=lambda item: item[0])]
+
+
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--list', action='store_true', help='list the suites and exit')
     parser.add_argument('--suite', action='append', default=[], metavar='NAME', help='run only this suite (repeatable)')
+    parser.add_argument('--shard', metavar='K/N', help='run deterministic shard K of N (1-based, e.g. 1/4)')
     parser.add_argument('--no-build', action='store_true', help='skip the builds; needs --artifacts of an earlier run')
     parser.add_argument('--artifacts', type=Path, help='keep build output and logs here (default: a temporary folder, removed after)')
     parser.add_argument('--dotnet', help='path of the dotnet program (default: DOTNET, then PATH)')
@@ -462,22 +506,27 @@ def parse(argv):
 
 def main(argv=None, *, strict_transport=None):
     args = parse(argv)
-    if args.list:
-        width = max(len(suite.name) for suite in SUITES)
-        for suite in SUITES:
-            say(f'{suite.name.ljust(width)}  [{suite.tier}]  {suite.what}')
-        return 0
     try:
         unknown = [name for name in args.suite if name not in BY_NAME]
         if unknown:
             raise Usage('unknown suite: ' + ', '.join(unknown) + ' (see --list)')
         if args.ci and args.client:
             raise Usage('--ci runs only the suites that need no client, so it cannot be combined with --client')
+        if args.shard is not None and args.suite:
+            raise Usage('--shard cannot be combined with --suite')
         chosen = [BY_NAME[name] for name in args.suite] if args.suite else SUITES
         if args.ci:
             if any(suite.tier == 'client' for suite in chosen) and args.suite:
                 raise Usage('--ci cannot run a client-tier suite: ' + ', '.join(suite.name for suite in chosen if suite.tier == 'client'))
             chosen = [suite for suite in chosen if suite.tier == 'ci']
+        if args.shard is not None:
+            index, total = parse_shard(args.shard)
+            chosen = select_shard(chosen, index, total)
+        if args.list:
+            width = max((len(suite.name) for suite in chosen), default=0)
+            for suite in chosen:
+                say(f'{suite.name.ljust(width)}  [{suite.tier}]  {suite.what}')
+            return 0
         managed = find_managed(args.client) if args.client else None
         if args.no_build and not args.artifacts:
             raise Usage('--no-build needs --artifacts, the folder of an earlier run')
