@@ -457,6 +457,9 @@ namespace SabberStoneCore.Model
 			PlayAvailabilityPredicate = original.PlayAvailabilityPredicate;
 			MustHaveTargetToPlay = original.MustHaveTargetToPlay;
 			TargetingType = original.TargetingType;
+			// A behaviour copy is the same card body (Watfin's mutated offers, reprints): its Dormant definition
+			// travels with it, or a copied Dormant minion would enter play active (#328).
+			Dormant = original.Dormant;
 		}
 
 		internal void SetPlayRequirements(Dictionary<PlayReq, int> playReqs)

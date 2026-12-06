@@ -26,6 +26,16 @@ if (args.Contains("--wrathspike-only")) { StandardSetsProof.Run(selectedProofs: 
 if (args.Contains("--brawl-only")) { BrawlProof.Run(); return; }
 if (args.Contains("--classic-legacy-fixtures")) { WildSetsProof.RunClassic(); return; }
 if (args.Contains("--wild-sets-only")) { WildSetsProof.Run(); return; }
+if (args.Contains("--track3"))
+{
+    foreach (var proof in new Action[] {
+        UntouchableBoardProof.Run, UntouchableBoardSourceCheck.Run, CoreCouplingSourceCheck.Run,
+        SnapshotSchemaExtensionProof.Run, ChooseOneElusiveProof.Run, HeroPowerSpellpowerProof.Run,
+        WindfuryAttackLimitProof.Run, DormantUnifiedRuleProof.Run, DormantRulesProof.Run, GodfreyReturnTaxProof.Run,
+        SecretPlayedMinionProof.Run, BreathOfDreamsProof.Run, TwigReplaceProof.Run })
+        proof();
+    return;
+}
 if (GroupProofs.TryRun(args, proof => StandardSetsProof.Run(selectedProofs: new[] { proof }), allowUnmatched: true,
     runWildCards: proof => WildSetsProof.Run(proof))) return;
 if (args.Length == 2 && args[0] == "--colossal-regression") { ColossalDestinationRegressionProof.Run(args[1]); return; }

@@ -1069,7 +1069,7 @@ namespace SabberStoneCore.CardSets.Standard
 				Trigger = new Trigger(TriggerType.AFTER_PLAY_MINION)
 				{
 					SingleTask = ComplexTask.Create(
-						new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsNotDead, SelfCondition.IsNotUntouchable),
+						new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsStillInPlay),
 						new FlagTask(true, ComplexTask.Secret(
 							new DamageTask(4, EntityType.TARGET, true))))
 				}
@@ -1496,7 +1496,7 @@ namespace SabberStoneCore.CardSets.Standard
 				Trigger = new Trigger(TriggerType.AFTER_PLAY_MINION)
 				{
 					SingleTask = ComplexTask.Create(
-						new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsNotDead, SelfCondition.IsNotUntouchable),
+						new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsStillInPlay),
 						new FlagTask(true, ComplexTask.Secret(
 							new SummonCopyTask(EntityType.EVENT_SOURCE))))
 				}
@@ -1829,7 +1829,7 @@ namespace SabberStoneCore.CardSets.Standard
 				Trigger = new Trigger(TriggerType.AFTER_PLAY_MINION)
 				{
 					SingleTask = ComplexTask.Create(
-						new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsNotDead, SelfCondition.IsNotUntouchable),
+						new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsStillInPlay),
 						new FlagTask(true, ComplexTask.Secret(
 							new AddEnchantmentTask("EX1_379e", EntityType.EVENT_SOURCE))))
 				}
@@ -2043,7 +2043,8 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("EX1_350", new CardDef(new Power
 			{
 				Aura = new Aura(AuraType.CONTROLLER,
-					new Effect(GameTag.SPELLPOWER_DOUBLE, EffectOperator.ADD, 1))
+					new Effect(GameTag.SPELLPOWER_DOUBLE, EffectOperator.ADD, 1),
+					new Effect(GameTag.HERO_POWER_DOUBLE, EffectOperator.ADD, 1))
 			}));
 
 			// ---------------------------------------- MINION - PRIEST

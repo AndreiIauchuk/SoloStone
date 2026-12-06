@@ -314,8 +314,10 @@ namespace SabberStoneCore.CardSets
 				Trigger = new Trigger(TriggerType.AFTER_PLAY_MINION)
 				{
 					SingleTask = ComplexTask.Create(
-						new ConditionTask(EntityType.SOURCE, SelfCondition.IsOpBoardCount(4, RelaSign.GEQ)),
-						new FlagTask(true, ComplexTask.Secret(new DestroyTask(EntityType.TARGET))))
+						new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsStillInPlay),
+						new FlagTask(true, ComplexTask.Create(
+							new ConditionTask(EntityType.SOURCE, SelfCondition.IsOpBoardCount(4, RelaSign.GEQ)),
+							new FlagTask(true, ComplexTask.Secret(new DestroyTask(EntityType.TARGET))))))
 				}
 			}));
 

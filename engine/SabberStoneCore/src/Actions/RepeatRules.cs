@@ -182,7 +182,9 @@ namespace SabberStoneCore.Actions
             if (id == 0 || !spell.Game.IdEntityDic.TryGetValue(id, out var entity) || !(entity is ICharacter target) ||
                 entity.Card.AssetId != spell[TargetDefinition] || entity[TargetWitness] != spell.Id ||
                 !(target == target.Controller.Hero || target.Zone == target.Controller.BoardZone)) return null;
-            var branch = chooseOne > 0 ? spell.ChooseOnePlayables[chooseOne - 1] : spell;
+            if (spell.ChooseOne && spell[ChooseBoth] != 0)
+                return spell.GetChooseBothPlayTargets().Contains(target) ? target : null;
+            var branch = spell.ChooseOne && chooseOne > 0 ? spell.ChooseOnePlayables[chooseOne - 1] : spell;
             return branch.IsValidPlayTarget(target) ? target : null;
         }
 

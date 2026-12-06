@@ -126,13 +126,6 @@ namespace SabberStoneCore.Enchants
 									m.AttackableByRush = false;
 								break;
 							}
-						case GameTag.WINDFURY when Value > 0:
-							{
-								var m = (Minion)entity;
-								if (m.NumAttacksThisTurn > 0 && m.IsExhausted)
-									m.IsExhausted = false;
-								break;
-							}
 						case GameTag.TAUNT:
 							((Character) entity).HasTaunt = Value > 0;
 							return;
@@ -187,6 +180,10 @@ namespace SabberStoneCore.Enchants
             else if (!hadAttackKeyword && Operator == EffectOperator.ADD && (Tag == GameTag.CHARGE || Tag == GameTag.RUSH)
                 && entity[Tag] > 0 && entity is Minion gainer)
                 gainer.UpdateAttackReadinessAfterKeywordGain();
+            // Gaining Windfury wakes an exhausted attacker only for the attacks the new limit still allows (#375):
+            // a re-grant (Vicious Fledgling adapting Lightning Speed twice) must never unlock a third attack.
+            else if (!hadAttackKeyword && Tag == GameTag.WINDFURY && entity is Minion windfury)
+                windfury.UpdateAttackReadinessAfterWindfuryGain();
 		}
 
 		/// <summary>
@@ -238,10 +235,6 @@ namespace SabberStoneCore.Enchants
 								if (m.AttackableByRush)
 									m.AttackableByRush = false;
 								break;
-                            case GameTag.WINDFURY when Value > 0:
-                                if (m.NumAttacksThisTurn > 0 && m.NumAttacksThisTurn < Actions.CombatRules.AttackLimit(m))
-                                    m.IsExhausted = false;
-                                break;
 							case GameTag.RUSH when Value > 0:
 								if (m.IsExhausted && m._numAttackThisTurn == 0)
 								{
@@ -261,6 +254,8 @@ namespace SabberStoneCore.Enchants
             else if (!hadAttackKeyword && Operator == EffectOperator.ADD && (Tag == GameTag.CHARGE || Tag == GameTag.RUSH)
                 && playable[Tag] > 0 && playable is Minion gainer)
                 gainer.UpdateAttackReadinessAfterKeywordGain();
+            else if (!hadAttackKeyword && Tag == GameTag.WINDFURY && playable is Minion windfury)
+                windfury.UpdateAttackReadinessAfterWindfuryGain();
             windfuryHero?.UpdateAttackReadinessAfterAttackLimitChange(previousAttackLimit);
 		}
 

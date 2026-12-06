@@ -282,22 +282,15 @@ namespace SabberStoneCore.CardSets
 			// PlayReq:
 			// - REQ_NUM_MINION_SLOTS = 1
 			// --------------------------------------------------------
-			cards.Add("ICC_829p", new CardDef(new[] {"ICC_829t2","ICC_829t3","ICC_829t4","ICC_829t5"}, new Dictionary<PlayReq, int>() {{PlayReq.REQ_NUM_MINION_SLOTS,1}}, new Power
+			string[] horsemen = { "ICC_829t2", "ICC_829t3", "ICC_829t4", "ICC_829t5" };
+			cards.Add("ICC_829p", new CardDef(horsemen, new Dictionary<PlayReq, int>() {{PlayReq.REQ_NUM_MINION_SLOTS,1}}, new Power
 			{
 				PowerTask = SpecificTask.TotemicCall,
 				Trigger = new Trigger(TriggerType.AFTER_SUMMON)
 				{
 					TriggerSource = TriggerSource.FRIENDLY,
-					Condition = new SelfCondition(p =>
-					{
-						if (p.Controller.BoardZone.Count < 4)
-							return false;
-						string[] boards = p.Controller.BoardZone.Select(m => m.Card.Id).OrderBy(x => x).ToArray();
-						for (int i = 0; i < boards.Length - 3; i++)
-							if (boards[i] == "ICC_829t2")
-								return boards[i + 3] == "ICC_829t5";
-						return false;
-					}),
+					Condition = new SelfCondition(p => p.Controller.BoardZone.CountExceptUntouchables >= 4
+						&& horsemen.All(id => p.Controller.BoardZone.AnyInteractable(m => m.Card.Id == id))),
 					SingleTask = new DestroyTask(EntityType.OP_HERO)
 				}
 			}));
@@ -1269,9 +1262,11 @@ namespace SabberStoneCore.CardSets
 				Trigger = new Trigger(TriggerType.AFTER_PLAY_MINION)
 				{
 					SingleTask = ComplexTask.Create(
-						new ConditionTask(EntityType.SOURCE, SelfCondition.IsHandFull),
-						new FlagTask(false, ComplexTask.Secret(
-							new CopyTask(EntityType.EVENT_SOURCE, Zone.HAND, 2))))
+						new ConditionTask(EntityType.EVENT_SOURCE, new SelfCondition(p => p.Zone?.Type == Zone.PLAY)),
+						new FlagTask(true, ComplexTask.Create(
+							new ConditionTask(EntityType.SOURCE, SelfCondition.IsHandFull),
+							new FlagTask(false, ComplexTask.Secret(
+								new CopyTask(EntityType.EVENT_SOURCE, Zone.HAND, 2))))))
 				}
 			}));
 

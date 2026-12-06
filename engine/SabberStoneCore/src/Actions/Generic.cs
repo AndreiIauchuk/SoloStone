@@ -532,14 +532,7 @@ namespace SabberStoneCore.Actions
                 }
 
                 if (p is Minion sleeping && sleeping.IsDormant)
-                {
-                    sleeping.RemoveDormantCondition();
-                    p[GameTag.DORMANT] = 0;
-                    p[GameTag.DORMANT_VISUAL] = 0;
-                    p[GameTag.UNTOUCHABLE] = 0;
-                    p[GameTag.TAG_SCRIPT_DATA_NUM_1] = 0;
-                    sleeping.AttackableByRush = false;
-                }
+                    sleeping.LeaveDormant();
 
 				if (p.Card.Type == newCard.Type)
 				{
@@ -663,8 +656,7 @@ namespace SabberStoneCore.Actions
 
 				if (newCard.ChooseOne || EitherSideRules.Supports(newCard))
 				{
-                    p.ChooseOnePlayables = ChooseOneOptions.Create(c, p, c.Game.History || EitherSideRules.Supports(newCard),
-                        c.Game.LegacyTwoBranchReplay);
+                    p.ChooseOnePlayables = ChooseOneOptions.Create(c, p, true);
 				}
 
 				//switch (p.Zone.Type)
@@ -719,7 +711,7 @@ namespace SabberStoneCore.Actions
                         DormantRules.CopyState(dormantCopy, m);
                     }
                     if (m.Card.Dormant != null || DormantRules.HasState(m)) DormantRules.Initialize(m);
-					if (m.Controller == c.Game.CurrentPlayer)
+					if (m.Controller == c.Game.CurrentPlayer && !(m.IsDormant && DormantRules.HasState(m)))
 					{
 						if (!m.HasCharge)
 						{

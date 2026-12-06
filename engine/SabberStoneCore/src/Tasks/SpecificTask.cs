@@ -501,7 +501,7 @@ namespace SabberStoneCore.Tasks
 
 		public static ISimpleTask ExplosiveRunes
 			=> ComplexTask.Create(
-				new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsNotDead, SelfCondition.IsNotUntouchable),
+				new ConditionTask(EntityType.EVENT_SOURCE, SelfCondition.IsStillInPlay),
 				new FlagTask(true, ComplexTask.Secret(
 					new IncludeTask(EntityType.SOURCE),
 					new IncludeTask(EntityType.EVENT_SOURCE, null, true),

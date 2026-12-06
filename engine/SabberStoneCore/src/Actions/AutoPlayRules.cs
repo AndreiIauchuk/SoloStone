@@ -100,7 +100,7 @@ namespace SabberStoneCore.Actions
             IDisposable effectPlay = null;
             try
             {
-                int mode = card.ChooseOne && !c.ChooseBoth ? game.Random.Next(1, card.ChooseOnePlayables.Length + 1) : 0;
+                int mode = card.ChooseOne && !Generic.UsesChooseBoth(card) ? game.Random.Next(1, card.ChooseOnePlayables.Length + 1) : 0;
                 var profile = card is Spell spellProfile ? Generic.SpellTargetingProfile(spellProfile, mode)
                     : mode > 0 ? card.ChooseOnePlayables[mode - 1] : card;
                 ICharacter target = null;

@@ -169,7 +169,7 @@ namespace SabberStoneCore.Actions
                     RemoveFromZone(c, spell);
                 bool failedSecret = spell.IsSecret && (c.SecretZone.IsFull || c.SecretZone.HasSameCard(spell.Card));
                 bool failedQuest = spell.IsQuest && !QuestRules.CanInstall(c, spell.Card);
-                var targeting = SpellTargetingProfile(spell, chooseOne);
+                var targeting = automatic || lockedTarget ? SpellTargetingProfile(spell, chooseOne) : spell;
                 if ((automatic || repeat) && (failedSecret || failedQuest
                     || automatic && !lockedTarget && targeting.Card.MustHaveTargetToPlay && !targeting.HasAnyValidPlayTargets))
                 {

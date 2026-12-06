@@ -756,6 +756,7 @@ namespace SabberStoneCore.CardSets
 							return null;
 						Entity.FromCard(originalTarget.Controller,
 							originalTarget.Card, null,
+							// untouchable-ok: Summon destination, no board enumeration.
 							originalTarget.Controller.BoardZone,
 							creator: p[0]);
 						return null;

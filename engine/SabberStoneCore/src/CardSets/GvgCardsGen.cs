@@ -1109,7 +1109,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("GVG_024", new CardDef(new Power
 			{
-				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD, p => p.Controller.BoardZone.Any(m => m.IsRace(Race.MECHANICAL)) ? 2 : 0)
+				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD, p => p.Controller.BoardZone.AnyInteractable(m => m.IsRace(Race.MECHANICAL)) ? 2 : 0)
 			}));
 
 		}
@@ -1589,6 +1589,7 @@ namespace SabberStoneCore.CardSets
 						var hit = pool[g.Random.Next(pool.Count)];
 						g.OnRandomHappened(true);
 						Generic.DamageCharFunc.Invoke(spell, hit, 1, true);
+						// untouchable-ok: Damage resolution must observe every pending death.
 						if (g.Player1.BoardZone.Any(m => m.ToBeDestroyed || m.Health <= 0) || g.Player2.BoardZone.Any(m => m.ToBeDestroyed || m.Health <= 0)) return;
 					}
 				})
@@ -1607,7 +1608,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("GVG_052", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
 			{
 				PowerTask = new DestroyTask(EntityType.TARGET),
-				Aura = new AdaptiveCostEffect(p => p.Controller.BoardZone.Any(m => m.Damage > 0) ? 4 : 0)
+				Aura = new AdaptiveCostEffect(p => p.Controller.BoardZone.AnyInteractable(m => m.Damage > 0) ? 4 : 0)
 			}));
 
 			// --------------------------------------- WEAPON - WARRIOR
@@ -1722,7 +1723,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("GVG_013", new CardDef(new Power
 			{
 				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD,
-					p => p.Controller.BoardZone.Any(m => m.IsRace(Race.MECHANICAL)) ? 2 : 0)
+					p => p.Controller.BoardZone.AnyInteractable(m => m.IsRace(Race.MECHANICAL)) ? 2 : 0)
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL

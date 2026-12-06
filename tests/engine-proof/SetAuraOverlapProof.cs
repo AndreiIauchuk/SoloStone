@@ -164,7 +164,8 @@ internal static class SetAuraOverlapProof
             game = B14H1StatsProof.NewGame(history);
             player = game.Player1;
             target = Summon(player, "CS2_182");
-            target.NumAttacksThisTurn = 1; target.IsExhausted = true;
+            End(game); End(game);
+            Attack(game, target, player.Opponent.Hero);
             var windfury = new Effect(GameTag.WINDFURY, EffectOperator.SET, 1);
             windfury.ApplyAuraTo(target, 11); windfury.ApplyAuraTo(target, 22);
             Check(target.HasWindfury && !target.IsExhausted, "Windfury aura grants second attack");
