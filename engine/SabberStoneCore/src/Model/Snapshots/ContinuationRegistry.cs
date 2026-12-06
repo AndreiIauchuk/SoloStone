@@ -51,6 +51,11 @@ namespace SabberStoneCore.Model.Snapshots
                 _keys.Add(recipe.Run, recipe.Key);
                 _definitions.Add(recipe.Key, recipe.Run);
             }
+            // Both historical taught tokens used the same callback, first encountered on the Treant.
+            const string taughtCastKey = "card/MEND_046t/v1/<Power>k__BackingField/<PowerTask>k__BackingField/_func";
+            Action<Game, Controller, IEntity, IPlayable, TaskStack> taughtCast = Actions.TaughtSpellRules.LegacyCast;
+            _keys.Add(taughtCast, taughtCastKey);
+            _definitions.Add(taughtCastKey, taughtCast);
             // Bus entries persist their ordinal beside these recipes; callback targets are graph
             // references, so restored subscription owners and trigger/aura owners stay identical.
             Handler<TriggerManager.TriggerHandler>("trigger/process/v1", typeof(Trigger), "Process");

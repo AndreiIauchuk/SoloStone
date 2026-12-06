@@ -1566,6 +1566,15 @@ namespace SabberStoneCore.Kettle
 	//    HistoryMeta.Type type = 3;
 	//    int32 data = 4;
 	//}
+    public sealed class PowerHistoryCardUpgrade : IPowerHistoryEntry
+    {
+        public PowerType PowerType => PowerType.META_DATA;
+        public int Player { get; set; }
+        public string CardId { get; set; }
+        public int PreviousDbfId { get; set; }
+        public string Print() => $"CARD_UPGRADE Player={Player} Previous={PreviousDbfId} Card={CardId}";
+    }
+
     // Native projects this frozen public burn onto a disposable actor, never the private retained identity.
     public sealed class PowerHistoryRetainedOverdraw : IPowerHistoryEntry
     {

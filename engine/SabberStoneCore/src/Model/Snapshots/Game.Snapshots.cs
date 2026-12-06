@@ -127,7 +127,7 @@ namespace SabberStoneCore.Model
                         choice.ChoiceType != ChoiceType.TARGET || !frame.OfferEntityIds.SequenceEqual(choice.Choices) ||
                         (current.Spec.Source == SelectorSource.Hand || current.Spec.Source == SelectorSource.CapturedEntities || current.Spec.Source == SelectorSource.HandOrBoard) &&
                             frame.OfferEntityIds.Any(id => IdEntityDic[id].Controller != controller) ||
-                        current.Spec.Source == SelectorSource.CapturedEntities && frame.OfferEntityIds.Any(id => !frame.CapturedCandidateIds.Contains(id)) ||
+                        current.Spec.UsesCapturedCandidates && frame.OfferEntityIds.Any(id => !frame.CapturedCandidateIds.Contains(id)) ||
                         current.Spec.ExcludePlayTarget && frame.OfferEntityIds.Contains(frame.TargetId) ||
                         current.Spec.ExcludeEarlierPicks && frame.OfferEntityIds.Intersect(frame.SelectedInGroup).Any())
                         throw new SerializationException("Selector frozen offers do not match pending choice.");

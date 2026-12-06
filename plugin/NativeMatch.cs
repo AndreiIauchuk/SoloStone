@@ -3540,6 +3540,11 @@ public sealed class NativeMatch
             RestoreRetiredChoiceActor(packet, entry);
 #if ENGINE_SOURCE
             EndEffectPlayScope(entry);
+            if (entry is PowerHistoryCardUpgrade upgrade)
+            {
+                AppendCardUpgrade(packet, upgrade);
+                continue;
+            }
             if (entry is PowerHistoryRetainedOverdraw overdraw)
             {
                 AppendRetainedOverdraw(packet, overdraw);
@@ -4167,6 +4172,13 @@ public sealed class NativeMatch
     {
         if (tag == GameTag.GHOSTLY) return Math.Max(entity[GameTag.GHOSTLY], entity[TemporaryCardTag]);
 #if ENGINE_SOURCE
+        if (tag == GameTag.DISPLAY_CARD_ON_MOUSEOVER && entity.Card.Id == "MEND_046t"
+            || entity.Card.Id == "BE_055t" && (tag == GameTag.DISPLAY_CARD_ON_MOUSEOVER || tag == GameTag.COLLECTION_RELATED_CARD_DATABASE_ID))
+        {
+            int reference = entity.Card.Id == "BE_055t" ? SabberStoneCore.Actions.PayloadRules.WeaponSpellReference(entity)
+                : entity[GameTag.TAG_SCRIPT_DATA_NUM_1];
+            return reference != 0 && !ReferenceHiddenFromHuman(entity.Game, reference) ? entity.Game.IdEntityDic[reference].Card.AssetId : 0;
+        }
         if (!entity.NativeTags.ContainsKey(tag) && HandBurnTag(entity.Card, tag, entity.Zone?.Type ?? (EngineZone)entity[GameTag.ZONE],
             entity[GameTag.TAG_SCRIPT_DATA_NUM_2]) is int burn) return burn;
         if (entity.Card.Id == "JAIL_EVENT_100t" && tag == GameTag.MODULAR_ENTITY_PART_1) return 0;
@@ -4327,11 +4339,6 @@ public sealed class NativeMatch
             yield return new KeyValuePair<GameTag, int>(GameTag.EXHAUSTED, location.IsExhausted ? 1 : 0);
             yield return new KeyValuePair<GameTag, int>(GameTag.LOCATION_ACTION_COOLDOWN, location[GameTag.LOCATION_ACTION_COOLDOWN]);
         }
-        if (entity.Card.Id == "BE_055t")
-            foreach (int tag in new[] { 1078, 1452 })
-                yield return new KeyValuePair<GameTag, int>((GameTag)tag,
-                    ReferenceHiddenFromHuman(entity.Game, SabberStoneCore.Actions.PayloadRules.WeaponSpellReference(entity))
-                        ? 0 : SabberStoneCore.Actions.PayloadRules.WeaponSpellDbfId(entity));
         if (SabberStoneCore.Actions.LeylineRules.IsLeyline(entity.Card))
         {
             yield return new KeyValuePair<GameTag, int>(GameTag.TAG_SCRIPT_DATA_NUM_1, SabberStoneCore.Actions.LeylineRules.Magnitude(entity));
@@ -7000,6 +7007,30 @@ public sealed class NativeMatch
                 }
     }
 
+    private void AppendCardUpgrade(NativePowerHistory packet, PowerHistoryCardUpgrade upgrade)
+    {
+        int display = nextDeckChoiceId--;
+        if (display <= Game.IdEntityDic.Values.Max(entity => entity.Id))
+            throw new InvalidOperationException("Card preview IDs exhausted.");
+        var card = EngineCards.FromId(upgrade.CardId);
+        // A named SETASIDE actor lets the native big card transform without a play, summon or deck move.
+        var actor = AnonymousReturnActor(display, upgrade.Player);
+        actor.FullEntity.Name = TransportCardId(card.Id);
+        actor.FullEntity.Tags.AddRange(new[] {
+            new NativeTag { Name = (int)GameTag.CARDTYPE, Value = (int)card.Type },
+            new NativeTag { Name = (int)GameTag.COST, Value = card.Cost },
+            new NativeTag { Name = (int)GameTag.ATK, Value = card.ATK },
+            new NativeTag { Name = (int)GameTag.HEALTH, Value = card.Health },
+            new NativeTag { Name = (int)GameTag.TRANSFORMED_FROM_CARD, Value = upgrade.PreviousDbfId }
+        });
+        packet.List.Add(actor);
+        TrackClientState(actor); // Rewind must retire previews below the pet's reset ID.
+        packet.List.Add(new PowerHistoryData { MetaData = new PegasusGame.PowerHistoryMetaData {
+            Type = (HistoryMeta.Type)SabberStoneCore.Enums.MetaDataType.SHOW_BIG_CARD, Data = 0,
+            Info = new List<int> { display }
+        } });
+    }
+
     private void AppendRetainedOverdraw(NativePowerHistory packet, PowerHistoryRetainedOverdraw overdraw)
     {
         int display = nextDeckChoiceId--;
@@ -7441,15 +7472,23 @@ public sealed class NativeMatch
                     tags.Add(new NativeTag { Name = (int)textTag, Value = value });
                 }
             }
-            // Tag 2 is the spell's entity reference (set above); the related-card panel keeps the dbfId.
-            if (raceDefinition.Id == "BE_055t")
+            // The text builder reads an entity ID. The hand hover reads the bound card's database ID.
+            if (raceDefinition.Id == "MEND_046t" || raceDefinition.Id == "BE_055t")
             {
-                int related = number != 0 && Game.IdEntityDic.TryGetValue(number, out var spellEntity) ? spellEntity.Card.AssetId : 0;
-                foreach (int tag in new[] { 1078, 1452 })
+                EngineHistoryEntity bound = null;
+                if (number != 0)
                 {
-                    tags.RemoveAll(value => value.Name == tag);
-                    tags.Add(new NativeTag { Name = tag, Value = related });
+                    if (resetEntities != null) resetEntities.TryGetValue(number, out bound);
+                    else bound = IdentityAt(identityPosition, number, true, true, definitionOnly: true);
                 }
+                int preview = LookupCard(bound?.Name)?.AssetId ?? 0;
+                void SetPreview(GameTag tag)
+                {
+                    tags.RemoveAll(item => item.Name == (int)tag);
+                    tags.Add(new NativeTag { Name = (int)tag, Value = preview });
+                }
+                SetPreview(GameTag.DISPLAY_CARD_ON_MOUSEOVER);
+                if (raceDefinition.Id == "BE_055t") SetPreview(GameTag.COLLECTION_RELATED_CARD_DATABASE_ID);
             }
             tags.RemoveAll(tag => tag.Name == (int)GameTag.CARDRACE);
             tags.Add(new NativeTag { Name = (int)GameTag.CARDRACE, Value = TextValue(GameTag.CARDRACE) });

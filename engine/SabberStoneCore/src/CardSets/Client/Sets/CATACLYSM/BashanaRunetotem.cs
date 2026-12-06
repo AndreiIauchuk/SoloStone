@@ -60,7 +60,7 @@ namespace SabberStoneCore.CardSets.Client.Sets
         internal static void ConfigureTreant(Card card)
         {
             card.Implemented = true; card.HistoryDisplay(GameTag.TAG_SCRIPT_DATA_NUM_1, PayloadRules.FirstReference);
-            TaughtSpellRules.ConfigureBattlecry(card);
+            TaughtSpellRules.ConfigureBattlecry(card, chooseMode: true);
         }
     }
 }
