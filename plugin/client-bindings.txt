@@ -1116,6 +1116,7 @@ M	Assembly-CSharp	ChoiceCardMgr	IsFriendlyShown	System.Boolean()
 M	Assembly-CSharp	ChoiceCardMgr	IsFriendlyWaitingToStartChoices	System.Boolean()
 M	Assembly-CSharp	CollectibleCard	get_CardId	System.String()
 M	Assembly-CSharp	CollectibleCard	get_DefaultMaxCopiesPerDeck	System.Int32()
+M	Assembly-CSharp	CollectibleCard	get_DisenchantCount	*
 M	Assembly-CSharp	CollectibleCard	get_IsCraftableDisenchantCount	System.Int32()
 M	Assembly-CSharp	CollectibleCard	get_OwnedCount	System.Int32()
 M	Assembly-CSharp	CollectibleCard	get_PremiumType	TAG_PREMIUM()
@@ -1271,10 +1272,13 @@ M	Assembly-CSharp	CraftingManager	GetCardValue	NetCache+CardValue(System.String,
 M	Assembly-CSharp	CraftingManager	GetNumClientTransactions	System.Int32()
 M	Assembly-CSharp	CraftingManager	GetPendingClientTransaction	CraftingPendingTransaction()
 M	Assembly-CSharp	CraftingManager	GetShownCardInfo	System.Boolean(EntityDef&,TAG_PREMIUM&) | M	Assembly-CSharp	CraftingManager	GetShownCardInfo	System.Boolean(EntityDef&,TAG_PREMIUM&,System.Int32&)
+M	Assembly-CSharp	CraftingManager	IsPendingTransactionForCard	*
 M	Assembly-CSharp	CraftingManager	OnCardCreated	System.Void(Network+CardSaleResult)
 M	Assembly-CSharp	CraftingManager	OnCardDisenchanted	System.Void(Network+CardSaleResult)
 M	Assembly-CSharp	CraftingManager	OnCardUpgraded	System.Void(Network+CardSaleResult)
 M	Assembly-CSharp	CraftingManager	ResetUnCommitedArcaneDustChanges	System.Void()
+M	Assembly-CSharp	CraftingManager	SetupActor	*
+M	Assembly-CSharp	CraftingManager	SwitchPremiumView	*
 M	Assembly-CSharp	CraftingManager	TellServerAboutWhatUserDid	*
 M	Assembly-CSharp	CraftingManager	UpdateBankText	System.Void()
 M	Assembly-CSharp	CraftingManager	get_IsInitialized	System.Boolean()
@@ -1680,6 +1684,9 @@ M	Assembly-CSharp	GameUtils	IsCardRotated	(EntityDef,System.DateTime)
 M	Assembly-CSharp	GameUtils	IsCardRotated	*
 M	Assembly-CSharp	GameUtils	IsCardValidForFormat	(PegasusShared.FormatType,EntityDef)
 M	Assembly-CSharp	GameUtils	IsCardValidForFormat	*
+M	Assembly-CSharp	GameUtils	IsClassicCard	(System.String)
+M	Assembly-CSharp	GameUtils	IsClassicCard	*
+M	Assembly-CSharp	GameUtils	IsClassicCard	System.Boolean(System.String)
 M	Assembly-CSharp	GameUtils	IsFakePackOpeningEnabled	*
 M	Assembly-CSharp	GameUtils	IsFormatPlayable	(VisualsFormatType)
 M	Assembly-CSharp	GameUtils	IsGameTypeRanked	()

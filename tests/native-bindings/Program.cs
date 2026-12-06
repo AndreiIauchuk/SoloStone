@@ -356,6 +356,7 @@ var hooks = new[] {
     ("Network", "RequestDeckContents", "NativeCrafting", "LocalOnly"),
     ("CraftingManager", "TellServerAboutWhatUserDid", "NativeCrafting", "BeforeClose"),
     ("CraftingManager", "TellServerAboutWhatUserDid", "NativeCrafting", "AfterClose"),
+    ("CollectibleCard", "get_DisenchantCount", "NativeCrafting", "ClassicDisenchantCount"),
     ("MassDisenchant", "BlockUI", "NativeCrafting", "MassUnblocked"),
     ("Network", "AckCardSeenBefore", "NativeCollectionStatus", "AckSeen"),
     ("Options", "GetFormatType", "NativeFormatLock", "ReadFormat"),
@@ -1148,6 +1149,21 @@ foreach (var target in new[] { ("CreateButton", "OnRelease", 1), ("DisenchantBut
     int count = Calls(game, gameMetadata, method).Count(call => call == ("Network", "IsLoggedIn"));
     if (count != target.Item3) failures.Add(target.Item1 + "::" + target.Item2 + " crafting login call sites changed: " + count);
 }
+// ClassicTransaction keeps Classic (VAN_*) pending transactions on their shown card ID instead of Legacy counterparts,
+// and ClassicDisenchantCount exposes craftable Normal Classic duplicates to Mass Disenchant without lighting up for premiums.
+MethodSignature(pluginMetadata, "NativeCrafting", "ClassicTransaction", new[] { "IEnumerable`1<CodeInstruction>", "MethodBase" },
+    "IEnumerable`1<CodeInstruction>", signatures);
+MethodSignature(pluginMetadata, "NativeCrafting", "RedirectClassicTransaction", new[] { "String" }, "Boolean", signatures);
+MethodSignature(pluginMetadata, "NativeCrafting", "ClassicDisenchantCount", new[] { "CollectibleCard", "Int32&" }, "Void", signatures);
+var isClassicById = MethodHandleSignature(gameMetadata, "GameUtils", "IsClassicCard", new[] { "String" }, "Boolean", signatures);
+foreach (var target in new[] { ("CraftingManager", "SetupActor"), ("CraftingManager", "SwitchPremiumView"),
+    ("CraftingManager", "IsPendingTransactionForCard") })
+{
+    var method = Method(gameMetadata, target.Item1, target.Item2);
+    int count = CallHandles(game, method).Count(handle => handle == isClassicById);
+    if (count != 1) failures.Add(target.Item1 + "::" + target.Item2 + " classic transaction IsClassicCard(String) call sites changed: " + count);
+}
+MethodSignature(gameMetadata, "CollectibleCard", "get_DisenchantCount", Array.Empty<string>(), "Int32", signatures);
 // MissingCardSet replaces exactly these native reads of a CardSet record that is null offline for timing-only sets.
 MethodSignature(pluginMetadata, "NativeCrafting", "MissingCardSet", new[] { "IEnumerable`1<CodeInstruction>" },
     "IEnumerable`1<CodeInstruction>", signatures);
@@ -1842,6 +1858,48 @@ PackHookIlChecks.Run(gameReferences, (ok, message) => { if (!ok) failures.Add(me
 TouchUiTranspilerChecks.Run(gameReferences, (ok, message) => { if (!ok) failures.Add(message); });
 if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
 Console.WriteLine("PASS native pack, deck, reward, crafting and onboarding hooks, scoped login sites, card audit APIs and reconcile contract against pinned metadata");
+
+static IEnumerable<MethodDefinitionHandle> CallHandles(PEReader pe, MethodDefinition method)
+{
+    var opcodes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Where(field => field.FieldType == typeof(OpCode)).Select(field => (OpCode)field.GetValue(null))
+        .ToDictionary(opcode => unchecked((ushort)opcode.Value));
+    byte[] il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes();
+    for (int offset = 0; offset < il.Length;)
+    {
+        ushort code = il[offset++];
+        if (code == 0xfe) code = (ushort)(0xfe00 | il[offset++]);
+        OpCode opcode = opcodes[code];
+        if (opcode == OpCodes.Call || opcode == OpCodes.Callvirt)
+        {
+            EntityHandle handle = MetadataTokens.EntityHandle(BitConverter.ToInt32(il, offset));
+            if (handle.Kind == HandleKind.MethodDefinition) yield return (MethodDefinitionHandle)handle;
+        }
+        offset += opcode.OperandType switch {
+            OperandType.InlineNone => 0,
+            OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+            OperandType.InlineVar => 2,
+            OperandType.InlineI8 or OperandType.InlineR => 8,
+            OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, offset),
+            _ => 4
+        };
+    }
+}
+
+static MethodDefinitionHandle MethodHandleSignature(MetadataReader reader, string typeName, string methodName, string[] parameterTypes, string returnType, TypeNames signatures)
+{
+    var matches = reader.TypeDefinitions.Where(handle => signatures.GetTypeFromDefinition(reader, handle, 0) == typeName)
+        .SelectMany(handle => reader.GetTypeDefinition(handle).GetMethods())
+        .Where(handle => {
+            var method = reader.GetMethodDefinition(handle);
+            return reader.GetString(method.Name) == methodName
+                && method.DecodeSignature(signatures, (object)null).ParameterTypes.SequenceEqual(parameterTypes)
+                && method.DecodeSignature(signatures, (object)null).ReturnType == returnType;
+        }).ToArray();
+    if (matches.Length != 1)
+        throw new Exception(typeName + "::" + methodName + "(" + string.Join(", ", parameterTypes) + ") -> " + returnType + " matches: " + matches.Length);
+    return matches[0];
+}
 
 static IEnumerable<(string Type, string Method)> Calls(PEReader pe, MetadataReader reader, MethodDefinition method)
 {
