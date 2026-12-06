@@ -99,11 +99,18 @@ namespace SabberStoneCore.CardSets
 			{
 				Trigger = new Trigger(TriggerType.DEATH)
 				{
-					TriggerSource = TriggerSource.FRIENDLY,
-					SingleTask = ComplexTask.Create(
-						new ConditionTask(EntityType.SOURCE, SelfCondition.IsHandFull),
-						new FlagTask(false, ComplexTask.Secret(
-							new CopyTask(EntityType.TARGET, Zone.HAND, 2))))
+					TriggerSource = TriggerSource.MINIONS,
+					OrderDeathByPlay = true,
+					SingleTask = ComplexTask.SecretWithHandSpace(new CustomTask((g, c, secret, victim, stack) =>
+                    {
+                        // An earlier Cheat Death may have moved and discounted the victim since its death.
+                        for (int i = 0; i < 2 && !c.HandZone.IsFull; i++)
+                        {
+                            var copy = Entity.FromCard(c, victim.Card, new EntityData { [GameTag.DISPLAYED_CREATOR] = secret.Id });
+                            PayloadRules.MarkCopy(victim, copy);
+                            Generic.AddHandPhase(c, copy);
+                        }
+                    }))
 				}
 			}) { Configure = card => {
                 card.Text = "<b>Secret:</b> When a friendly minion dies, put 2 copies of it into your hand.";

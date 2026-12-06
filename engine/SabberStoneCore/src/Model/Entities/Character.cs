@@ -193,7 +193,11 @@ namespace SabberStoneCore.Model.Entities
                     case GameTag.ARMOR:
                         int armorBefore=Armor;
                         base[t]=value;
-                        if(!(this is Hero) || ReferenceEquals(Controller.Hero,this)) Game.Facts.ArmorGained(this,Armor-armorBefore);
+                        if (!(this is Hero) || ReferenceEquals(Controller.Hero, this))
+                        {
+                            Game.Facts.ArmorGained(this, Armor - armorBefore);
+                            if (this is Hero activeHero) activeHero.Weapon?.PublishArmorAttackChange(Math.Max(0, armorBefore));
+                        }
                         return;
 					case GameTag.STEALTH:
 						HasStealth = value > 0;

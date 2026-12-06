@@ -73,27 +73,7 @@ namespace SabberStoneCore.Model.Entities
 		/// a result for the current state of the game.
 		/// </summary>
 		/// <value><c>true</c> if this entity is playable; otherwise, <c>false</c>.</value>
-		public override bool IsPlayableByPlayer
-		{
-			get
-			{
-				// check if we can play this secret
-				if (IsSecret && (Controller.SecretZone.IsFull || Controller.SecretZone.HasSameCard(Card)))
-				{
-					Game.Log(LogLevel.VERBOSE, BlockType.PLAY, "Playable",
-						!Game.Logging? "":$"{this} isn't playable, because secret already active on controller.");
-					return false;
-				}
-				if (IsQuest && !Actions.QuestRules.CanInstall(Controller, Card))
-				{
-					Game.Log(LogLevel.VERBOSE, BlockType.PLAY, "Playable",
-						!Game.Logging ? "" : $"{this} isn't playable, because controller already has a quest in play.");
-					return false;
-				}
-
-				return base.IsPlayableByPlayer;
-			}
-		}
+		public override bool IsPlayableByPlayer => Controller.SecretZone.CanPlay(this) && base.IsPlayableByPlayer;
 
 		public override IPlayable Clone(in Controller controller)
 		{
@@ -113,6 +93,7 @@ namespace SabberStoneCore.Model.Entities
 		public bool IsQuest => Card.IsQuest;
 
         public bool IsAura => Card[(GameTag)3429] == 1;
+        internal bool IsAuraSigilOrObjective => IsAura || Actions.SigilRules.IsSigil(this) || Actions.ObjectiveRules.IsObjective(this);
 
 		public bool IsCountered
 		{

@@ -121,6 +121,7 @@ internal static partial class Program
         if (args.Contains("--locations-only")) { NativeMatch.ClockFreeBot = true; LocationActivationHistory(); LocationOptions(); return; }
         if (args.Contains("--plague-only")) { NativeMatch.ClockFreeBot = true; PlagueAttackShuffle(); FreshDeckShuffleHistory(); ArrivalCastsWhenDrawn(); return; }
         if (args.Contains("--shuffle-choice-only")) { NativeMatch.ClockFreeBot = true; DiscoveredShuffleCompletion(); return; }
+        if (args.Contains("--gauntlet-only")) { NativeMatch.ClockFreeBot = true; BladedGauntletHistory(); return; }
         if (args.Contains("--adaptive-tag-only")) { NativeMatch.ClockFreeBot = true; AdaptiveTagHistory(); return; }
         if (args.Contains("--shuffle-only")) { NativeMatch.ClockFreeBot = true; GeneratedShuffleHistory(); return; }
         if (args.Contains("--shuffle-batch-only")) { NativeMatch.ClockFreeBot = true; ShuffleBatchHistory(); return; }
@@ -285,6 +286,7 @@ internal static partial class Program
         CthunNativeProof();
         HolyBolaHistory();
         AdaptiveTagHistory();
+        BladedGauntletHistory();
         GeneratedShuffleHistory();
         ShuffleBatchHistory();
         ModernSubSpellHistory();
@@ -2394,6 +2396,77 @@ internal static partial class Program
             capture.SerializeAll();
         }
         Console.WriteLine("PASS Defile pacing: four POWER waves, three client pauses, both seats");
+    }
+
+    private static void BladedGauntletHistory()
+    {
+        foreach (string id in new[] { "LOOT_044", "CORE_LOOT_044" })
+        {
+            var f = new PoweredUpGlowTests.Fixture();
+            var owner = f.Player;
+            var hero = owner.Hero;
+            hero.Armor = 8;
+            var weapon = (Weapon)f.Draw(id);
+            var corsair = f.Draw("NEW1_022");
+            var defender = f.Summon("CS2_182", owner.Opponent);
+
+            void Play(IPlayable card)
+            {
+                f.Mana(10);
+                f.Process(owner.Options().First(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == card.Id));
+            }
+
+            int Wire(IPlayable entity, GameTag tag) => ReplayNativeEntityTags(f.Entries, entity.Id).GetValueOrDefault((int)tag);
+
+            void Stats(int attack, int heroAttack, int cost)
+            {
+                Check(Wire(weapon, GameTag.ATK) == attack && weapon.AttackDamage == attack
+                    && f.Match.SnapshotVisibleTransportTags(weapon)[(int)GameTag.ATK] == attack,
+                    id + " equipped weapon Attack reaches the client");
+                Check(Wire(hero, GameTag.ATK) == heroAttack && hero.AttackDamage == heroAttack,
+                    id + " hero's separate effective Attack reaches the client");
+                Check(Wire(corsair, GameTag.COST) == cost && corsair.Cost == cost,
+                    id + " Dread Corsair cost follows weapon Attack");
+            }
+
+            Play(weapon);
+            Stats(8, 8, 0);
+            Check(Wire(hero, GameTag.CANNOT_ATTACK_HEROES) == 1
+                && !owner.Options().Any(t => t.PlayerTaskType == PlayerTaskType.HERO_ATTACK && t.Target is Hero),
+                id + " hero attack restriction reaches the client and excludes heroes");
+            Play(f.Draw("CS2_105")); // Heroic Strike
+            var raider = (Minion)f.Draw("NEW1_018");
+            Play(raider);
+            Check(Wire(raider, GameTag.ATK) == raider.Card.ATK + 8, id + " Bloodsail Raider uses weapon Attack");
+
+            void Poison(int expected)
+            {
+                var poison = f.Draw("CS2_074");
+                int cursor = f.Entries.Count();
+                Play(poison);
+                Check(f.Entries.Skip(cursor).All(e => !e.HasTagChange || e.TagChange.Entity != weapon.Id
+                    || e.TagChange.Tag != (int)GameTag.ATK || e.TagChange.Value == expected),
+                    id + " Deadly Poison never publishes a temporary Attack increase");
+            }
+
+            Poison(8);
+            Stats(8, 12, 0);
+            f.Process(owner.Options().Single(t => t.PlayerTaskType == PlayerTaskType.HERO_ATTACK && t.Target?.Id == defender.Id));
+            Stats(4, 8, 0);
+            var attacker = f.Summon("CS2_182", owner.Opponent);
+            f.Process(EndTurnTask.Any(owner));
+            Stats(4, 0, 0);
+            f.Process(owner.Opponent.Options().Single(t => t.PlayerTaskType == PlayerTaskType.MINION_ATTACK
+                && t.Source?.Id == attacker.Id && t.Target?.Id == hero.Id));
+            Check(attacker.Damage == 0, id + " sheathed weapon deals no retaliation");
+            Stats(0, 0, 4);
+            f.Process(EndTurnTask.Any(owner.Opponent));
+            Poison(0);
+            Stats(0, 0, 4);
+            Check(!NativeAdmission.ValidatePackets(f.Packets.Select(p => p.List))
+                .Any(fault => fault.Rule == "R7"), id + " fixture passes native PLAY admission rule R7");
+        }
+        Console.WriteLine("PASS both Bladed Gauntlet printings publish Armor Attack, sheathe and feed weapon Attack consumers");
     }
 
     private static void WeaponKeywordLossClearsHeroAndWeapon()

@@ -293,7 +293,9 @@ namespace SabberStoneCore.Enchants
 			switch (Operator)
 			{
 				case EffectOperator.ADD:
-					entity[Tag] -= Value;
+					if (Tag == GameTag.ATK && entity is Weapon { ArmorSetsAttack: true } weapon)
+						weapon[Tag] = Actions.AttributeArithmetic.Apply(weapon.GetNativeGameTag(Tag), EffectOperator.SUB, Value);
+					else entity[Tag] -= Value;
 					break;
 				case EffectOperator.SUB:
 					entity[Tag] = entity.NativeTags[Tag] + Value;
@@ -301,10 +303,8 @@ namespace SabberStoneCore.Enchants
 				case EffectOperator.SET:
 					entity[Tag] = 0;
 					entity.NativeTags.Remove(Tag);		// unstable
-					if (entity.Game.History)
-						entity.Game.PowerHistory.Add(
-							Kettle.PowerHistoryBuilder
-								.TagChange(entity.Id, Tag, entity.Card[Tag]));
+					if (entity.Game.History && !(Tag == GameTag.ATK && entity is Weapon { ArmorSetsAttack: true }))
+						entity.Game.PowerHistory.Add(Kettle.PowerHistoryBuilder.TagChange(entity.Id, Tag, entity.Card[Tag]));
 					break;
 			}
             if (hadAttackKeyword && entity[Tag] == 0 && entity is Minion minion)

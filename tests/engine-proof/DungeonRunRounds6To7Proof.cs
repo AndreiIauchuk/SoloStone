@@ -200,7 +200,14 @@ internal static class DungeonRunRounds6To7Proof
         Game tag = DungeonRunRound1Proof.Fight("LOOTA_BOSS_15h");
         Play(tag, tag.Player1, "CS2_029", tag.Player2.Hero);
         End(tag);
+        var gauntlet = (Weapon)Play(tag, tag.Player2, "LOOT_044");
+        tag.Player2.Hero.Armor = 4;
+        int beforeSwap = tag.PowerHistory.Full.Count;
         Play(tag, tag.Player2, "LOOTA_BOSS_110");
+        Check(tag.Player2.Hero.Weapon == gauntlet && gauntlet.AttackDamage == 0
+            && tag.PowerHistory.Full.Skip(beforeSwap).OfType<SabberStoneCore.Kettle.PowerHistoryTagChange>()
+                .Where(t => t.EntityId == gauntlet.Id && t.Tag == GameTag.ATK).Select(t => t.Value).SequenceEqual(new[] { 0 }),
+            "Tag Team publishes the equipped Gauntlet's change from George's four Armor to Karl's zero");
         Check(tag.Player2.Hero.Card.Id == "LOOTA_BOSS_32h" && tag.Player2.Hero.Damage == 0, "Tag Team: Karl in, unhurt");
         Check(tag[GameTag.MISSION_EVENT] == 102, "Tag Team: mission event 102 (Karl tagged in: his line, the name banner)");
         var karlCreated = tag.PowerHistory.Full.OfType<SabberStoneCore.Kettle.PowerHistoryFullEntity>()

@@ -368,6 +368,7 @@ namespace SabberStoneCore.Tasks
 		internal static void PlaceSecretFromDeck(Spell secret)
 		{
 			Controller owner = secret.Controller;
+			if (owner.SecretZone.IsFull) return;
 			owner.DeckZone.Remove(secret);
 			secret.Power.Trigger?.Activate(secret);
 			owner.SecretZone.Add(secret);
@@ -414,6 +415,10 @@ namespace SabberStoneCore.Tasks
 				}),
 				new SummonTask(side));
 		}
+
+		public static ISimpleTask SecretWithHandSpace(params ISimpleTask[] tasks) =>
+			Create(new ConditionTask(EntityType.SOURCE, SelfCondition.IsHandFull),
+				new FlagTask(false, Secret(tasks)));
 
 		public static ISimpleTask Secret(params ISimpleTask[] list)
 		{

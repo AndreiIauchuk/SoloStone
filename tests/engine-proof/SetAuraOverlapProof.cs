@@ -189,7 +189,8 @@ internal static class SetAuraOverlapProof
             player.Hero.Armor = 7;
             Play(game, player, "LOOT_044");
             Play(game, player, "LOOT_044");
-            Check(player.Hero.AttackDamage == 7, "replacing legacy Bladed Gauntlet retains adaptive SET Attack");
+            Check(player.Hero.Weapon.AttackDamage == 7 && player.Hero.AttackDamage == 7,
+                "replacing legacy Bladed Gauntlet grants Armor Attack once");
         }
         foreach (bool history in new[] { false, true })
         {

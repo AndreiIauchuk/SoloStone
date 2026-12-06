@@ -31,7 +31,7 @@ namespace SabberStoneCore.CardSets
 	{
 		private static ISimpleTask ReturnPyros(string nextForm) => ComplexTask.Create(
 			// Cheat Death may already have returned the original with its own discount.
-			new ConditionTask(EntityType.SOURCE, SelfCondition.IsInZone(Zone.GRAVEYARD)),
+			new ConditionTask(EntityType.SOURCE, new SelfCondition(p => p.Zone?.Type is Zone.GRAVEYARD or Zone.PLAY)),
 			new FlagTask(true, new MoveToSetaside(EntityType.SOURCE)),
 			new AddCardTo(nextForm, EntityType.HAND));
 
@@ -723,11 +723,9 @@ namespace SabberStoneCore.CardSets
 			{
 				Trigger = new Trigger(TriggerType.CAST_SPELL)
 				{
-					SingleTask = ComplexTask.Create(
-						new ConditionTask(EntityType.SOURCE, SelfCondition.IsHandFull),
-						new FlagTask(false, ComplexTask.Secret(
+					SingleTask = ComplexTask.SecretWithHandSpace(
 						new CopyTask(EntityType.TARGET, Zone.HAND, addToStack: true),
-						new AddAuraEffect(Effects.SetCost(0), EntityType.STACK))))
+						new AddAuraEffect(Effects.SetCost(0), EntityType.STACK))
 				}
 			}) { Configure = card => {
                 card.Text = "<b>Secret:</b> When your opponent casts a spell, add a copy to your hand that costs (0).";

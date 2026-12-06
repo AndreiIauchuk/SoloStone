@@ -827,8 +827,7 @@ namespace SabberStoneCore.Tasks
 		public static ISimpleTask CastRandomSecret(CardClass cardClass) =>
 			new CustomTask((g,c,s,t,stack) =>
 			{
-				// Preserve legacy-only casting; modern quests share the secret capacity.
-				if (c.SecretZone.ModernQuests.Count != 0 && c.SecretZone.IsFull) return;
+				if (c.SecretZone.IsFull) return;
 				Card[] cardsList = ClassSecrets(g, cardClass, s)
 					.Where(card => !c.SecretZone.HasSameCard(card)).ToArray();
 				// A match pool can hold no secret for a class (frozen lists always did); nothing to cast then.

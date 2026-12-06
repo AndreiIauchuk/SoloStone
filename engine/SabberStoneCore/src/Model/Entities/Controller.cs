@@ -323,7 +323,6 @@ namespace SabberStoneCore.Model.Entities
 		{
 			// remove hero and place it to the setaside zone
 			int[] playerbound = Hero == null ? null : Actions.PlayerboundHeroTags.Take(Hero);
-			Weapon weapon = null;
 			AuraEffects auraEffects = null;
 			Hero previousHero = Hero;
 			if  (Hero != null)
@@ -334,10 +333,6 @@ namespace SabberStoneCore.Model.Entities
 				//Hero[GameTag.NUM_ATTACKS_THIS_TURN ] = 0;
 				//Hero[GameTag.DAMAGE] = 0;
 				//Hero[GameTag.REVEALED] = 1;
-				if (Hero.Weapon != null)
-				{
-					weapon = Hero.Weapon;
-				}
 
 				auraEffects = Hero.AuraEffects;
 			}
@@ -349,7 +344,7 @@ namespace SabberStoneCore.Model.Entities
             if (playerbound != null) Actions.PlayerboundHeroTags.Give(Hero, playerbound);
 			Hero.HeroPower = FromCard(this, powerCard ?? Cards.FromAssetId(Hero[GameTag.HERO_POWER]),
 				new EntityData { [GameTag.CREATOR] = Hero.Id }) as HeroPower;
-			Hero.Weapon = weapon;
+			Hero.InheritWeapon(previousHero);
 			Hero.AuraEffects = auraEffects;
 			Actions.CorpseRules.CarryPlayerDeathrattle(previousHero, Hero);
 		}
@@ -570,20 +565,8 @@ namespace SabberStoneCore.Model.Entities
 					case CardType.LOCATION when BoardZone.IsFull:
 					case CardType.MINION when BoardZone.IsFull:
 						return;
-					case CardType.SPELL:
-					{
-						if (card.IsSecret)
-						{
-							if (SecretZone.IsFull) // REQ_SECRET_CAP
-								return;
-							if (SecretZone.HasSameCard(card)) // REQ_UNIQUE_SECRET, a reprint counts as the same Secret (#225)
-								return;
-						}
-
-						if (card.IsQuest && !Actions.QuestRules.CanInstall(this, card))
-							return;
-						break;
-					}
+					case CardType.SPELL when (chooseOnePlayable ?? playable) is Spell spell && !SecretZone.CanPlay(spell):
+						return;
 				}
 
 				{

@@ -1264,10 +1264,8 @@ namespace SabberStoneCore.CardSets
 				{
 					SingleTask = ComplexTask.Create(
 						new ConditionTask(EntityType.EVENT_SOURCE, new SelfCondition(p => p.Zone?.Type == Zone.PLAY)),
-						new FlagTask(true, ComplexTask.Create(
-							new ConditionTask(EntityType.SOURCE, SelfCondition.IsHandFull),
-							new FlagTask(false, ComplexTask.Secret(
-								new CopyTask(EntityType.EVENT_SOURCE, Zone.HAND, 2))))))
+						new FlagTask(true, ComplexTask.SecretWithHandSpace(
+							new CopyTask(EntityType.EVENT_SOURCE, Zone.HAND, 2))))
 				}
 			}));
 

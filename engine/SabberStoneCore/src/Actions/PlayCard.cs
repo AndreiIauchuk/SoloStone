@@ -38,9 +38,7 @@ namespace SabberStoneCore.Actions
 				if (EitherSideRules.Supports(source.Card) && !EitherSideRules.Valid(c, source, target, zonePosition, chooseOne)) return false;
 				if (!ImbueRules.CanPlay(c, source.Card)) return false;
                 // Options may be retained with skipPrePhase; revalidate the shared area before payment.
-                if (source.Card.IsSecret && c.SecretZone.ModernQuests.Count != 0 && c.SecretZone.IsFull) return false;
-                if (source.Card.IsQuest && (QuestDefinition.TryGet(source.Card.AssetId, out _) || c.SecretZone.ModernQuests.Count != 0)
-                    && !QuestRules.CanInstall(c, source.Card)) return false;
+                if (source is Spell zoneSpell && !c.SecretZone.CanPlay(zoneSpell)) return false;
                 if (PrepareRules.BlocksPlay(source)) return false;
                 if (PlayLockRules.BlocksPlay(source)) return false;
                 if (target != null && !(target is ICharacter) &&
@@ -280,13 +278,13 @@ namespace SabberStoneCore.Actions
 				c.SetasideZone.Add(oldHero);
 				//oldHero[GameTag.REVEALED] = 1;
 				//c[GameTag.HERO_ENTITY] = hero.Id;
-				hero.Weapon = oldHero.Weapon;
 				c.SetasideZone.Add(oldHero.HeroPower);
 				hero.HeroPower = (HeroPower) Entity.FromCard(c, Cards.GetHeroPower(hero.Card[GameTag.HERO_POWER]),
                     new EntityData { [GameTag.CREATOR] = hero.Id });
 				HeroSwapRules.ActivateHeroPowerTrigger(hero);
 
 				c.Hero = hero;
+                hero.InheritWeapon(oldHero);
                 c.HeroId = hero.Id;
                 PlayerboundHeroTags.Give(hero, playerbound);
                 CorpseRules.CarryPlayerDeathrattle(oldHero, hero);

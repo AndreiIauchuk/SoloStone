@@ -1666,7 +1666,8 @@ namespace SabberStoneCore.CardSets
 				Trigger = new Trigger(TriggerType.DEATH)
 				{
 					TriggerSource = TriggerSource.MINIONS,
-					SingleTask = ComplexTask.Secret(
+					OrderDeathByPlay = true,
+					SingleTask = ComplexTask.SecretWithHandSpace(
 						new ReturnHandTask(EntityType.TARGET),
 						new AddEnchantmentTask("LOOT_204e", EntityType.TARGET))
 				}
@@ -2650,14 +2651,7 @@ namespace SabberStoneCore.CardSets
 			// GameTag:
 			// - DURABILITY = 2
 			// --------------------------------------------------------
-			cards.Add("LOOT_044", new CardDef(new Power
-			{
-				// TODO Bladed Gauntlet_LOOT_044
-				//Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.SET, p => p.Controller.Hero.Armor)
-				Aura = new MultiAura(
-					new AdaptiveEffect(GameTag.ATK, EffectOperator.SET, p => p.Controller.Hero.Armor),
-					new Aura(AuraType.HERO, new Effect(GameTag.CANNOT_ATTACK_HEROES, EffectOperator.SET, 1)))
-			}));
+			cards.Add("LOOT_044", new CardDef { Configure = Client.Sets.BladedGauntlet.Configure });
 
 			// --------------------------------------- WEAPON - WARRIOR
 			// [LOOT_380] Woecleaver - COST:8 [ATK:3/HP:0]
