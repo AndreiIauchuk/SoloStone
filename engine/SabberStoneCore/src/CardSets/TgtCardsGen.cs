@@ -1504,14 +1504,14 @@ namespace SabberStoneCore.CardSets
 			// GameTag:
 			// - TOPDECK = 1
 			// --------------------------------------------------------
+			var nerubianAmbush = ComplexTask.Create(
+				new ConditionTask(EntityType.SOURCE, SelfCondition.IsOpNotBoardFull),
+				new FlagTask(true, new SummonOpTask("AT_036t")),
+				new DrawTask());
 			cards.Add("AT_035t", new CardDef(new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new SummonOpTask("AT_036t"),
-					new DrawTask()),
-				TopdeckTask = ComplexTask.Create(
-					new SummonOpTask("AT_036t"),
-					new DrawTask())
+				PowerTask = nerubianAmbush,
+				TopdeckTask = nerubianAmbush
 			}));
 
 			// ----------------------------------------- WEAPON - ROGUE

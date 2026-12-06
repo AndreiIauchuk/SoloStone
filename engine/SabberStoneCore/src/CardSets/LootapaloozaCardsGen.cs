@@ -1796,14 +1796,14 @@ namespace SabberStoneCore.CardSets
 			// GameTag:
 			// - TOPDECK = 1
 			// --------------------------------------------------------
+			var spiderAmbush = ComplexTask.Create(
+				new ConditionTask(EntityType.SOURCE, SelfCondition.IsNotBoardFull),
+				new FlagTask(true, new SummonTask("LOOT_026t")),
+				new DrawTask());
 			cards.Add("LOOT_026e", new CardDef(new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new SummonTask("LOOT_026t"),
-					new DrawTask()),
-				TopdeckTask = ComplexTask.Create(
-					new SummonTask("LOOT_026t"),
-					new DrawTask())
+				PowerTask = spiderAmbush,
+				TopdeckTask = spiderAmbush
 			}));
 
 			// ------------------------------------------ SPELL - ROGUE

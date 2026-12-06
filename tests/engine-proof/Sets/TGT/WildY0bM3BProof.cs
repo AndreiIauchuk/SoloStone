@@ -15,7 +15,8 @@ using static Core2026Proof;
 /// WILD_Y0B_M3B_BLOCKED=1.
 /// Mechanics: Inspire is proven in lane m3a (WildY0bM3AProof.InspireMechanic). No card of this lane has Joust (Joust belongs to
 /// lanes m3a/m3c cards), so no Joust proof is written here. The upgraded Hero Powers appear through AT_034 (Poisoned Daggers) and
-/// AT_027 (Life Tap), installed with SetPower.
+/// AT_027 (Life Tap), installed with SetPower. The Nerubian Ambush proofs also pin the sibling Casts-When-Drawn ambush tokens
+/// LOOT_026e (Spider Ambush!) and DAL_582t (Felhound Portal): summon only with board room, always draw the replacement.
 /// </summary>
 internal static class WildY0bM3BProof
 {
@@ -25,10 +26,90 @@ internal static class WildY0bM3BProof
 
     private static void Check(bool condition, string message) => Core2026Proof.Check(condition, message);
 
+    private static void NerubianAmbushFullBoard()
+    {
+        var game = WildSetsProof.CreateGame(1, GenerationFormat.Wild);
+        var opponent = game.Player1;
+        var drawer = game.Player2;
+        for (int i = 0; i < 7; i++) Summon(opponent, Yeti);
+
+        var replacement = Entity.FromCard(drawer, Cards.FromId(Yeti), zone: drawer.DeckZone);
+        Entity.FromCard(drawer, Cards.FromId("AT_035t"), zone: drawer.DeckZone);
+        Generic.Draw(drawer);
+        game.DeathProcessingAndAuraUpdate();
+        Check(opponent.BoardZone.Count == 7 && opponent.BoardZone.All(m => m.Card.Id == Yeti),
+            "an Ambush drawn mid-turn leaves a full enemy board intact");
+        Check(drawer.HandZone.SingleOrDefault() == replacement, "a mid-turn Ambush draws its replacement");
+
+        ParkHand(drawer);
+        var turnReplacement = Entity.FromCard(drawer, Cards.FromId(Yeti), zone: drawer.DeckZone);
+        Entity.FromCard(drawer, Cards.FromId("AT_035t"), zone: drawer.DeckZone);
+        End(game);
+        Check(game.CurrentPlayer == drawer && opponent.BoardZone.Count == 7 && opponent.BoardZone.All(m => m.Card.Id == Yeti),
+            "a turn-start Ambush leaves a full enemy board intact");
+        Check(drawer.HandZone.SingleOrDefault() == turnReplacement, "a turn-start Ambush draws its replacement");
+    }
+
+    private static void NerubianAmbushRoomOnBoard()
+    {
+        var game = WildSetsProof.CreateGame(1, GenerationFormat.Wild);
+        var opponent = game.Player1;
+        var drawer = game.Player2;
+        for (int i = 0; i < 6; i++) Summon(opponent, Yeti);
+
+        var replacement = Entity.FromCard(drawer, Cards.FromId(Yeti), zone: drawer.DeckZone);
+        Entity.FromCard(drawer, Cards.FromId("AT_035t"), zone: drawer.DeckZone);
+        Generic.Draw(drawer);
+        game.DeathProcessingAndAuraUpdate();
+        Check(opponent.BoardZone.Count == 7 && opponent.BoardZone.Count(m => m.Card.Id == "AT_036t") == 1,
+            "an Ambush drawn with a free enemy slot summons the Nerubian into it: " + string.Join(",", opponent.BoardZone.Select(m => m.Card.Id)));
+        Check(drawer.BoardZone.Count == 0, "nothing is summoned for the drawer");
+        Check(drawer.HandZone.SingleOrDefault() == replacement, "an Ambush with room on the enemy board still draws its replacement");
+    }
+
+    /// <summary>The sibling Casts-When-Drawn ambush tokens of AT_035t: LOOT_026e (Spider Ambush!, token LOOT_026t) and
+    /// DAL_582t (Felhound Portal, token DAL_582t2). The token is summoned only while the drawer's board has room; the
+    /// replacement draw always happens, mid-turn and at turn start.</summary>
+    private static void AmbushTokenReplacementDraw(string ambush, string token, string name, int attack, int health, bool rush)
+    {
+        foreach (bool turnStart in new[] { false, true })
+            for (int yetis = 6; yetis <= 7; yetis++)
+            {
+                var game = WildSetsProof.CreateGame(1, GenerationFormat.Wild);
+                var drawer = game.Player2;
+                for (int i = 0; i < yetis; i++) Summon(drawer, Yeti);
+                bool room = yetis < 7;
+
+                ParkHand(drawer);
+                var replacement = Entity.FromCard(drawer, Cards.FromId(Yeti), zone: drawer.DeckZone);
+                Entity.FromCard(drawer, Cards.FromId(ambush), zone: drawer.DeckZone);
+                if (turnStart) End(game);
+                else { Generic.Draw(drawer); game.DeathProcessingAndAuraUpdate(); }
+                Check(!turnStart || game.CurrentPlayer == drawer, "the turn passed to the drawer");
+
+                Check(drawer.BoardZone.Count == yetis + (room ? 1 : 0) && drawer.BoardZone.Count(m => m.Card.Id == token) == (room ? 1 : 0),
+                    name + (turnStart ? " drawn at turn start" : " drawn mid-turn") + (room ? " summons its token into the free slot" : " summons nothing on a full board")
+                        + ": " + string.Join(",", drawer.BoardZone.Select(m => m.Card.Id)));
+                if (room)
+                {
+                    var summoned = drawer.BoardZone.Single(m => m.Card.Id == token);
+                    Check(summoned.AttackDamage == attack && summoned.Health == health && summoned.IsRush == rush,
+                        name + " summons a " + attack + "/" + health + (rush ? " token with Rush" : " token"));
+                }
+                Check(drawer.HandZone.SingleOrDefault() == replacement, name + " always draws its replacement");
+                Check(drawer.SetasideZone.Any(c => c.Card.Id == ambush) && !drawer.HandZone.Any(c => c.Card.Id == ambush),
+                    name + " is cast when drawn and leaves the hand");
+            }
+    }
+
     [GroupProof("wild-y0b-m3b-cards", ProofKind.WildCards)]
     internal static void Run()
     {
         if (BlockedRun) Blocked();
+        NerubianAmbushFullBoard();
+        NerubianAmbushRoomOnBoard();
+        AmbushTokenReplacementDraw("LOOT_026e", "LOOT_026t", "a Spider Ambush", 4, 4, false);
+        AmbushTokenReplacementDraw("DAL_582t", "DAL_582t2", "a Felhound Portal", 2, 2, true);
 
         WildSetsProof.Held("AT_024", "37.0 effect needs matching card text", (g, p, id) => {
             var friendly = Summon(p, Imp); var enemy = Summon(p.Opponent, Imp); var yeti = Summon(p, Yeti);

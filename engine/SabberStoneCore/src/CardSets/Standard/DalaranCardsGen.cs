@@ -3440,10 +3440,14 @@ namespace SabberStoneCore.CardSets.Standard
 			// - RUSH = 1
 			// - CASTSWHENDRAWN = 1
 			// --------------------------------------------------------
+			var felhoundPortal = ComplexTask.Create(
+				new ConditionTask(EntityType.SOURCE, SelfCondition.IsNotBoardFull),
+				new FlagTask(true, new SummonTask("DAL_582t2")),
+				new DrawTask());
 			cards.Add("DAL_582t", new CardDef(new Power
 			{
-				TopdeckTask = new SummonTask("DAL_582t2"),
-				PowerTask = new SummonTask("DAL_582t2")
+				PowerTask = felhoundPortal,
+				TopdeckTask = felhoundPortal
 			}));
 
 		}
