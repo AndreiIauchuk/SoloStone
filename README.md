@@ -33,6 +33,9 @@ You need Windows 10 or 11 (64-bit), Hearthstone installed through Battle.net, an
 
 Something went wrong? Tell us on [Discord](https://discord.gg/e45QgKHmC2). The full guide is in [INSTALL.md](docs/INSTALL.md).
 
+**On Linux?** The game runs under Wine, started by a native Linux launcher that cuts the copy off from the network.
+Download **`SoloStone-linux-<version>.tar.gz`** and follow [LINUX.md](docs/LINUX.md).
+
 ## What it is
 
 - **A mod for a separate copy of your game.** SoloStone copies the Hearthstone you already have, adds its own files
@@ -109,7 +112,8 @@ app and your account are never touched.
 ## What to expect
 
 - **This is an alpha.** It has rough edges and has been tested on few machines.
-- **Windows only for now**, tested with Hearthstone client 37.0.0.254477. Steam Deck and Linux are not supported yet.
+- **Windows first**, tested with Hearthstone client 37.0.0.254477. Linux works through Wine. It is new, and we tested
+  it on one machine: see [LINUX.md](docs/LINUX.md). Steam Deck is not supported yet.
 - **Windows asks for permission** to add the firewall rules: once for a typical install. A copy with unusually
   many programs needs one prompt per batch, each adding its share of the rules.
 - **Hearthstone updates:**
@@ -120,7 +124,7 @@ app and your account are never touched.
   | a medium update | shows a warning you can click through |
   | a new major version | waits for a matching SoloStone release; copies already installed keep working |
 
-- **Updates to SoloStone** come only through the launcher, before the game starts, and are checked against a
+- **Windows updates to SoloStone** come only through the launcher, before the game starts, and are checked against a
   signature. You can turn them off. [INSTALL.md](docs/INSTALL.md) lists exactly what connects.
 - **Card text** comes from SoloStone's own file, in English, so it can differ from your updated client or the live game.
 
@@ -158,7 +162,7 @@ Chat: [Discord](https://discord.gg/e45QgKHmC2)
 |---|---|
 | `engine/` | The rules engine: a modified SabberStone (AGPL) with the newer card mechanics |
 | `plugin/` | The plugin that runs inside the game: game messages, screens, opponents, saves |
-| `installer/` | The setup and the launcher (`SoloStone.exe`), with its tests |
+| `installer/` | The setup and the launcher (`SoloStone.exe`), the Linux launcher (`SoloStone.Linux`), with their tests |
 | `tests/` | The public test suites and the one command that runs them ([TESTING.md](docs/TESTING.md)) |
 | `sim/HsSim/` | The headless simulator behind the golden-game and random-game tests |
 | `research/` | Two small files of proof decks that the tests and the simulator use |

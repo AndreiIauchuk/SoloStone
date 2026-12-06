@@ -423,14 +423,22 @@ namespace SoloStone
             Hashes.Verify(folder,Files);
         }
     }
+    // install.json's paths are the game's spelling: the plugin reads them inside the game. The native Linux launcher works with Unix paths and
+    // the game sees its Wine prefix's C: drive, so that launcher maps the paths here, where a record is read or written. Unchanged on Windows.
+    public static class RecordPaths
+    {
+        public static Func<string,string> ToDisk=path=>path, FromDisk=path=>path;
+        internal static string Map(string path,Func<string,string> map) => path==null?null:map(path);
+    }
     [DataContract] public sealed class InstallRecord
     {
         public const string Marker=".solostone-client"; public const int CurrentSchema=2;
         [DataMember(Name="schema")] public int Schema;
         [DataMember(Name="installId")] public string InstallId;
-        [DataMember(Name="root")] public string Root;
-        [DataMember(Name="source")] public string Source;
-        [DataMember(Name="clientPath")] public string ClientPath;
+        public string Root, Source, ClientPath;
+        [DataMember(Name="root")] private string DiskRoot { get => RecordPaths.Map(Root,RecordPaths.ToDisk); set => Root=RecordPaths.Map(value,RecordPaths.FromDisk); }
+        [DataMember(Name="source")] private string DiskSource { get => RecordPaths.Map(Source,RecordPaths.ToDisk); set => Source=RecordPaths.Map(value,RecordPaths.FromDisk); }
+        [DataMember(Name="clientPath")] private string DiskClientPath { get => RecordPaths.Map(ClientPath,RecordPaths.ToDisk); set => ClientPath=RecordPaths.Map(value,RecordPaths.FromDisk); }
         [DataMember(Name="clientVersion")] public string ClientVersion;
         [DataMember(Name="releaseVersion")] public string ReleaseVersion;
         [DataMember(Name="files")] public Dictionary<string,string> Files;
@@ -463,8 +471,8 @@ namespace SoloStone
             object payload;
             map.TryGetValue("payload",out payload);
             if(payload!=null && !(payload is Dictionary<string,object>)) throw new InvalidOperationException("SoloStone installation record is invalid. No files were removed or launched.");
-            return new InstallRecord { Schema=PlainJson.Int(map,"schema"), InstallId=PlainJson.Str(map,"installId"), Root=PlainJson.Str(map,"root"), Source=PlainJson.Str(map,"source"),
-                ClientPath=PlainJson.Str(map,"clientPath"), ClientVersion=PlainJson.Str(map,"clientVersion"), ReleaseVersion=PlainJson.Str(map,"releaseVersion"),
+            return new InstallRecord { Schema=PlainJson.Int(map,"schema"), InstallId=PlainJson.Str(map,"installId"), Root=RecordPaths.Map(PlainJson.Str(map,"root"),RecordPaths.FromDisk),
+                Source=RecordPaths.Map(PlainJson.Str(map,"source"),RecordPaths.FromDisk), ClientPath=RecordPaths.Map(PlainJson.Str(map,"clientPath"),RecordPaths.FromDisk), ClientVersion=PlainJson.Str(map,"clientVersion"), ReleaseVersion=PlainJson.Str(map,"releaseVersion"),
                 Files=PlainJson.Strings(map,"files"), IdentityFiles=PlainJson.Strings(map,"identityFiles"), Payload=payload==null?null:Payload.FromMap((Dictionary<string,object>)payload) };
         }
         // The copy is self-contained, so the source folder is compared by spelling only. Setup and recovery check that it really exists.
