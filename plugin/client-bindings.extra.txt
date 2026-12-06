@@ -34,6 +34,8 @@ site NativeClassicFormatUi.LoadMaterial | Enumerate | (unknown type) # selects t
 site NativeClassicFormatUi.LoadMaterial | Method | (unknown type) # invokes LoadMaterial with a native AssetReference
 site NativeClassicFormatUi.ClassicHeroIcon | Method | (unknown type) # AssetLoader.LoadMaterial for the native sepia class icon
 site NativeClassicFormatUi.UpdateBadge | Method | (unknown type) # loads the badge through the same Material loader
+# CardArt.Tick
+site CardArt.Tick | Property | (unknown type) # AssetHandle<T>.Asset, read by reflection on the handle CardDef's portrait getters return (the plugin does not reference Blizzard.T5.AssetManager); a miss turns the tracker's card art off for the session
 
 # ClientBridge.HumanChoicePresentation
 row F ChoiceCardMgr m_friendlyChoicesShown # BlockingDiagnostics.Get on a typed ChoiceCardMgr: whether the friendly choice cards are shown
@@ -212,6 +214,11 @@ site NativeBigCardLoadRecovery.Initialize | Field | (unknown type) # callback an
 row F HistoryManager m_showingBigCard # ReflectionBindings table row
 site NativeBigCardWatchdog.ResolveAdmissionBindings | Field | HistoryManager.RunFinishedCallbackAndDestroyBigCard (not on this type) # the ReflectionBindings string table of the big-card watchdog, rows above; a miss disables the watchdog
 
+# NativeCardHistory.Spawn
+row M AssetLoader InstantiatePrefab # GetMethods().First(name == InstantiatePrefab && (AssetReference, enum) parameters): the card history's 40% card models; a miss turns the card history off for the session
+site NativeCardHistory.Spawn | Enumerate | (unknown type) # row above: the loader First(...); AssetReference op_Implicit is outside references/game
+site NativeCardHistory.Spawn | Method | (unknown type) # row above: the loader First(...); AssetReference op_Implicit is outside references/game
+
 # NativeCosmeticCheck+<>c__DisplayClass28_0`1.<Asset>b__1
 
 # NativeCosmeticCheck+<Asset>d__28`1.MoveNext
@@ -241,6 +248,7 @@ either M CardDef GetPortraitTexturePath System.String(TAG_PREMIUM,System.Boolean
 either M CardDef GetPortraitMaterialPath System.String(TAG_PREMIUM) | M CardDef GetPortraitMaterialPath System.String(TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
 either M CardDef GetPortraitTexture Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Texture>(TAG_PREMIUM,System.Boolean,System.Boolean) | M CardDef GetPortraitTexture Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Texture>(TAG_PREMIUM,System.Int32,System.Boolean,System.Boolean) # 37.2 adds a premium variant parameter
 either M CardDef GetPortraitMaterial Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Material>(TAG_PREMIUM) | M CardDef GetPortraitMaterial Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Material>(TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CardDef GetDeckCardBarPortrait Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Material>(TAG_PREMIUM) | M CardDef GetDeckCardBarPortrait Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Material>(TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
 either M CraftingManager GetCardValue NetCache+CardValue(System.String,TAG_PREMIUM,CardValueDbfRecord&) | M CraftingManager GetCardValue NetCache+CardValue(System.String,TAG_PREMIUM,System.Int32,CardValueDbfRecord&) # 37.2 adds a premium variant parameter
 either C CardRewardData .ctor System.Void(System.String,TAG_PREMIUM,System.Int32,System.Boolean) | C CardRewardData .ctor System.Void(System.String,TAG_PREMIUM,System.Int32,System.Boolean,System.Int32) # 37.2 adds a premium variant parameter
 either M Hearthstone.Store.ProductDataService SetProduct System.Boolean(Network+Bundle) | M Hearthstone.Store.ProductDataService UpdateServerProduct System.Boolean(Network+Bundle) # 37.2 renames the server-bundle updater

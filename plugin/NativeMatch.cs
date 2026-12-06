@@ -387,6 +387,26 @@ public sealed class NativeMatch
     private readonly EngineCard playerHero;
     private readonly List<EngineCard> playerCards;
     private readonly HashSet<string> playedCardIds = new HashSet<string>(StringComparer.Ordinal);
+#if ENGINE_SOURCE
+    // Deck stats (CardStats): the player's starting cards by entity id, and the mulligan as the player answered it.
+    private Dictionary<int, string> statsStartingCards;
+    // The opponent tracker (NativeMatchTracker): the opponent's starting cards by entity id, which the client sees too, so a card
+    // they show can be told apart from one created in the match.
+    private HashSet<int> opponentStartingIds;
+    internal bool OpponentStartedWith(int entity) => opponentStartingIds != null && opponentStartingIds.Contains(entity);
+    // The cards dealt to the opponent before their mulligan: in their opening hand, these were kept, the others came in the mulligan.
+    private HashSet<int> opponentDealtIds;
+    internal bool OpponentDealt(int entity) => opponentDealtIds != null && opponentDealtIds.Contains(entity);
+    // The entity id of the second-player starting Coin (0 when Player 2 goes first or has no Coin), so Hand Chips never reads hidden hand definitions.
+    private int opponentCoinId;
+    internal bool IsOpponentCoin(int entity) => opponentCoinId > 0 && entity == opponentCoinId;
+    private List<string> statsOffered, statsKept;
+    private List<int> statsOpening;
+    // The history fact count and PowerHistory length when the player answered the mulligan: the opening deal before it
+    // enters the hand too, and a card thrown back was never drawn.
+    private long statsMulliganFacts;
+    private int statsMulliganHistory;
+#endif
     private readonly HashSet<int> enemyBoardMinions = new HashSet<int>();
     private readonly HashSet<int> defeatedEnemyMinions = new HashSet<int>();
     private readonly Dictionary<int, int> rewardControllers = new Dictionary<int, int>();
@@ -1012,6 +1032,15 @@ public sealed class NativeMatch
             .Where(card => card.Card.Id != "GAME_005").Select(card => card.Card.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
         EngineStartCards = string.Join(",", initialCards);
         EngineStartCount = initialCards.Length;
+#if ENGINE_SOURCE
+        statsStartingCards = Game.Player1.DeckZone.Concat(Game.Player1.HandZone).Where(card => card.Card.Id != "GAME_005")
+            .ToDictionary(card => card.Id, card => card.Card.Id);
+        opponentStartingIds = new HashSet<int>(Game.Player2.DeckZone.Concat(Game.Player2.HandZone).Where(card => card.Card.Id != "GAME_005").Select(card => card.Id));
+        opponentDealtIds = new HashSet<int>(Game.Player2.HandZone.Select(card => card.Id));
+        opponentCoinId = Game.FirstPlayer.PlayerId == Game.Player2.PlayerId ? 0
+            : Game.Player2.HandZone.Where(card => card.Card.Id == "GAME_005" && card[GameTag.CREATOR] == Game.Player2.PlayerId)
+                .Select(card => card.Id).SingleOrDefault();
+#endif
     }
 
     private IGoldenPilot CreateNpcPilot(string difficulty, out NpcProfile profile)
@@ -1709,6 +1738,27 @@ public sealed class NativeMatch
         }
     }
 
+    // Whether native transport exposed a Temporary/Ghostly marker on this entity to the human client.
+    internal bool IsVisibleTemporary(int entityId) =>
+        clientTransportTags.TryGetValue(entityId, out var tags)
+        && tags.TryGetValue((int)GameTag.GHOSTLY, out int ghostly) && ghostly != 0;
+
+    // Read-only, for the deck tracker's header (NativeMatchTracker): the name of the deck the player chose.
+    internal string PlayerDeckName => activeEncounter?.ReplacesPlayerDeck == true ? "Dungeon Run" : playerDeck?.Name;
+
+    // Read-only, for the turn countdown (NativeTurnClock): the time left on the deadline TickTurnTimer enforces for the current
+    // turn, the player's or the NPC's, held still while the NPC clock is paused for a player choice. False between turns,
+    // before the turn's clock has started, once it has run out, and after the NPC has stopped.
+    internal bool TurnTimeLeft(out long milliseconds, out bool npcTurn)
+    {
+        milliseconds = 0; npcTurn = false;
+        if (Game == null || Game.State == State.COMPLETE || Game.Step != Step.MAIN_ACTION || timedTurn != Game.Turn
+            || turnDeadline == long.MaxValue || npcStopped && npcProfile != null) return false;
+        npcTurn = Game.CurrentPlayer == Game.Player2;
+        milliseconds = turnDeadline - (npcClockPausedAt >= 0 ? npcClockPausedAt : TimerNow);
+        return milliseconds > 0;
+    }
+
     private void HideNpcRope()
     {
         if (ropeTurn < 0) return;
@@ -1943,11 +1993,16 @@ public sealed class NativeMatch
                     BotAction.From(ChooseTask.Mulligan(owner, kept.ToList())).ToString(), -1, kept, false));
             }
         }
+        bool statsMulligan = owner == Game.Player1 && owner.Choice?.ChoiceType == ChoiceType.MULLIGAN && statsStartingCards != null;
+        long statsBefore = statsMulligan ? Game.HistoryFacts.RecordCount : 0;
+        int statsHistoryBefore = statsMulligan ? (Game.PowerHistory?.Full?.Count ?? 0) : 0;
+        List<int> statsOffer = statsMulligan ? owner.Choice.Choices.ToList() : null;
         CopyTransportBridge.Enter(this, Game);
         try
         {
             if (!Game.TryAnswer(new SabberStoneCore.Model.Decisions.DecisionAnswer(id, controller, kept), out var error))
                 throw new InvalidOperationException(error);
+            if (statsMulligan) RecordMulligan(statsOffer, kept, statsBefore, statsHistoryBefore);
             NoteOpposingAnswer(controller, kept);
         }
         finally { CopyTransportBridge.Exit(); }
@@ -2135,6 +2190,105 @@ public sealed class NativeMatch
         resultRecorded = true;
         matchRecorder.OnResult(Game.Player1.PlayState.ToString(), Game.Turn);
     }
+
+#if ENGINE_SOURCE
+    // The mulligan for the deck stats, right after the player's answer: what was offered and kept, and the hand it left. Both
+    // mulligans are in by then, so the first turn may already have begun: its turn-start draw is not part of the opening hand.
+    private void RecordMulligan(List<int> offered, int[] kept, long factsBefore, int historyBefore)
+    {
+        try
+        {
+            statsMulliganFacts = factsBefore;
+            statsMulliganHistory = historyBefore;
+            statsOffered = offered.Where(statsStartingCards.ContainsKey).Select(entity => statsStartingCards[entity]).ToList();
+            statsKept = kept.Where(statsStartingCards.ContainsKey).Select(entity => statsStartingCards[entity]).ToList();
+            var turnDraws = new HashSet<int>(Game.HistoryFacts.Records.Where(fact => fact.Sequence > factsBefore).OfType<HandEnteredFact>()
+                .Where(fact => fact.EntryKind == HistoryHandEntryKind.TurnStartDraw).Select(fact => fact.EntityId));
+            statsOpening = Game.Player1.HandZone.Select(card => card.Id).Where(entity => statsStartingCards.ContainsKey(entity) && !turnDraws.Contains(entity)).ToList();
+        }
+        catch (Exception) { statsOffered = statsKept = null; statsOpening = null; }
+    }
+
+    // The player's cards in this match, for the deck stats: read at the end from the engine's history facts, so a Rewind is
+    // already undone. Only the starting 30 count (statsStartingCards); null before the mulligan was recorded. Drawn is the opening
+    // hand plus every card that entered the hand after the mulligan answer, not the opening deal.
+    public LocalMatchCardStats CardStats
+    {
+        get
+        {
+            if (Game == null || statsStartingCards == null || statsOpening == null) return null;
+            int me = Game.Player1.Id;
+            var drawn = new HashSet<int>(statsOpening);
+            var played = new HashSet<int>();
+            foreach (var fact in Game.HistoryFacts.Records)
+            {
+                if (fact is HandEnteredFact hand && fact.Sequence > statsMulliganFacts && fact.ControllerId == me
+                    && statsStartingCards.TryGetValue(hand.EntityId, out var drawnOriginal)
+                    && DrawnAsOriginal(hand.EntityId, drawnOriginal))
+                    drawn.Add(hand.EntityId);
+                else if (fact is CardPlayedFact play && fact.ControllerId == me && statsStartingCards.TryGetValue(play.EntityId, out var original)
+                    && SabberStoneCore.Model.Cards.FromAssetId(play.DbfId)?.Id == original) played.Add(play.EntityId);
+            }
+            List<string> Cards(IEnumerable<int> entities) => entities.Select(entity => statsStartingCards[entity]).OrderBy(card => card, StringComparer.Ordinal).ToList();
+            return new LocalMatchCardStats {
+                OpponentClass = Game.Player2?.BaseClass.ToString(),
+                Offered = statsOffered.OrderBy(card => card, StringComparer.Ordinal).ToList(),
+                Kept = statsKept.OrderBy(card => card, StringComparer.Ordinal).ToList(),
+                Opening = Cards(statsOpening), Drawn = Cards(drawn), Played = Cards(played)
+            };
+        }
+    }
+
+    // True when a starting card entered Player1's hand while still its original definition (not transformed in deck first,
+    // such as by Envoy of the Glade; a later hand/board transform like Polymorph still counts as drawn).
+    private bool DrawnAsOriginal(int entityId, string original)
+    {
+        if (Game.IdEntityDic.TryGetValue(entityId, out var current) && current.Card.Id == original) return true;
+        var full = Game.PowerHistory?.Full;
+        if (full == null) return false;
+        int start = 0;
+        for (int i = full.Count - 1; i >= 0; i--)
+            if (full[i] is SabberStoneCore.Kettle.PowerHistoryResetGame) { start = i; break; }
+        int drawStart = Math.Max(start, statsMulliganHistory);
+        string name = original;
+        int controller = 0, zone = 0;
+        for (int i = start; i < full.Count; i++)
+        {
+            var entry = full[i];
+            if (entry is PowerHistoryFullEntity fe && fe.Entity.Id == entityId)
+            {
+                if (!string.IsNullOrEmpty(fe.Entity.Name)) name = fe.Entity.Name;
+                if (fe.Entity.Tags.TryGetValue(GameTag.CONTROLLER, out int c)) controller = c;
+                if (fe.Entity.Tags.TryGetValue(GameTag.ZONE, out int z)) zone = z;
+            }
+            else if (entry is PowerHistoryShowEntity se && se.Entity.Id == entityId)
+            {
+                if (!string.IsNullOrEmpty(se.Entity.Name)) name = se.Entity.Name;
+                if (se.Entity.Tags.TryGetValue(GameTag.CONTROLLER, out int c)) controller = c;
+                if (se.Entity.Tags.TryGetValue(GameTag.ZONE, out int z)) zone = z;
+                if (i >= drawStart && controller == HumanPlayerId && zone == (int)EngineZone.HAND && name == original) return true;
+            }
+            else if (entry is PowerHistoryChangeEntity ce && ce.Entity.Id == entityId)
+            {
+                if (!string.IsNullOrEmpty(ce.Entity.Name)) name = ce.Entity.Name;
+                if (ce.Entity.Tags.TryGetValue(GameTag.CONTROLLER, out int c)) controller = c;
+                if (ce.Entity.Tags.TryGetValue(GameTag.ZONE, out int z)) zone = z;
+            }
+            else if (entry is SabberStoneCore.Kettle.PowerHistoryTagChange tc && tc.EntityId == entityId)
+            {
+                if (tc.Tag == GameTag.CONTROLLER) controller = tc.Value;
+                else if (tc.Tag == GameTag.ZONE)
+                {
+                    zone = tc.Value;
+                    if (i >= drawStart && controller == HumanPlayerId && zone == (int)EngineZone.HAND && name == original) return true;
+                }
+            }
+        }
+        return false;
+    }
+#else
+    public LocalMatchCardStats CardStats => null;
+#endif
 
     private void ObserveRewardHistory(IEnumerable<IPowerHistoryEntry> entries)
     {

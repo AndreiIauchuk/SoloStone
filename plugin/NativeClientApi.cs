@@ -163,6 +163,8 @@ internal static class NativeClientApi
         ResolveVariant(typeof(CardDef), "GetPortraitTexture", null, 1, Premium, Flag, Flag));
     private static readonly Lazy<MethodInfo> portraitMaterial = new Lazy<MethodInfo>(() =>
         ResolveVariant(typeof(CardDef), "GetPortraitMaterial", null, 1, Premium));
+    private static readonly Lazy<MethodInfo> deckCardBarPortrait = new Lazy<MethodInfo>(() =>
+        ResolveVariant(typeof(CardDef), "GetDeckCardBarPortrait", null, 1, Premium));
     private static readonly Lazy<MethodInfo> portraitTexturePath = new Lazy<MethodInfo>(() =>
         ResolveVariant(typeof(CardDef), "GetPortraitTexturePath", Text, 1, Premium, Flag, Premium.MakeByRefType()));
     private static readonly Lazy<MethodInfo> portraitMaterialPath = new Lazy<MethodInfo>(() =>
@@ -172,6 +174,8 @@ internal static class NativeClientApi
         portraitTexture.Value.Invoke(definition, Updated(portraitTexture.Value, 3) ? new object[] { premium, 0, true, false } : new object[] { premium, true, false });
     internal static object PortraitMaterial(this CardDef definition, TAG_PREMIUM premium) =>
         portraitMaterial.Value.Invoke(definition, Updated(portraitMaterial.Value, 1) ? new object[] { premium, 0 } : new object[] { premium });
+    internal static object DeckCardBarPortrait(this CardDef definition, TAG_PREMIUM premium) =>
+        deckCardBarPortrait.Value.Invoke(definition, Updated(deckCardBarPortrait.Value, 1) ? new object[] { premium, 0 } : new object[] { premium });
     internal static string PortraitTexturePath(this CardDef definition, TAG_PREMIUM premium) =>
         (string)portraitTexturePath.Value.Invoke(definition, Updated(portraitTexturePath.Value, 3) ? new object[] { premium, 0, true, null } : new object[] { premium, true, null });
     internal static string PortraitMaterialPath(this CardDef definition, TAG_PREMIUM premium) =>

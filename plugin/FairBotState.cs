@@ -970,9 +970,28 @@ public sealed class FairBotState
     private static readonly Dictionary<CardClass, string[]> secretPools = new Dictionary<CardClass, string[]>();
     private static bool IsClassicSecret(EngineCard card) => Cards.IsFormatLegal(card, FormatType.FT_CLASSIC);
 
-    private static string[] SecretPool(EngineGame game, CardClass cardClass)
+    // Overlay candidates come only from the public hero and match format, never the boss's live deck.
+    internal static IEnumerable<EngineCard> TrackerSecretPool(SabberStoneCore.Config.GenerationFormat format, CardClass heroClass, string heroId)
     {
-        if (game.PoolFormat == SabberStoneCore.Config.GenerationFormat.Classic)
+        var classes = heroId == "LOOTA_BOSS_48h"
+            ? new[] { CardClass.HUNTER, CardClass.MAGE, CardClass.PALADIN, CardClass.ROGUE }
+            : new[] { heroClass };
+        var cards = format == SabberStoneCore.Config.GenerationFormat.Wild
+            ? Cards.All.Where(card => classes.Contains(card.Class) && card.IsSecret && Cards.IsFormatLegal(card, FormatType.FT_WILD))
+            : classes.SelectMany(cls => SecretPool(format, cls)).Select(Cards.FromId);
+        // Elder Brandlemar's public Hero Power (Dampen Magic) installs Counterspell despite Shaman having no class Secrets.
+        if (heroId == "LOOTA_BOSS_35h")
+        {
+            var counterspell = Cards.FromId("EX1_287");
+            if (counterspell != null) cards = cards.Concat(new[] { counterspell });
+        }
+        return cards.Where(card => card.Power?.Trigger != null && !card.IsQuest)
+            .OrderBy(card => card.Id, StringComparer.Ordinal).GroupBy(card => card.Name).Select(group => group.First());
+    }
+
+    private static string[] SecretPool(SabberStoneCore.Config.GenerationFormat format, CardClass cardClass)
+    {
+        if (format == SabberStoneCore.Config.GenerationFormat.Classic)
             return ClassicSecrets.Value.Where(card => card.Class == cardClass).Select(card => card.Id).ToArray();
         lock (secretPools)
         {
@@ -1006,7 +1025,7 @@ public sealed class FairBotState
             : !card.Id.StartsWith("VAN_", StringComparison.Ordinal));
         var prior = CardFrequencies.ForOrEmpty(Bot.Opponent.BaseClass).Where(f => IsCandidate(Cards.FromId(f.CardId)))
             .ToDictionary(f => f.CardId, f => f.Weight, StringComparer.Ordinal);
-        var pool = new HashSet<string>(SecretPool(game, Bot.Opponent.BaseClass), StringComparer.Ordinal);
+        var pool = new HashSet<string>(SecretPool(game.PoolFormat, Bot.Opponent.BaseClass), StringComparer.Ordinal);
         pool.UnionWith(prior.Keys);
         bool broad = game.HistoryFacts.RecordCount > RootHistoryLimit;
         if (broad) complete = false; // The work cap must not turn a partial history into a certificate.
@@ -1095,7 +1114,7 @@ public sealed class FairBotState
         var bot = game.Player1.PlayerId == botId ? game.Player1 : game.Player2;
         var own = bot.SecretZone.Where(card => card.IsSecret).OrderBy(card => card.Id).ToArray();
         if (own.Length == 0) return;
-        var pool = SecretPool(game, bot.BaseClass).ToList();
+        var pool = SecretPool(game.PoolFormat, bot.BaseClass).ToList();
         var random = new Random(seed);
         foreach (var old in own)
         {
