@@ -114,6 +114,13 @@ internal static class ClassicWildChecks
             using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, file)));
             foreach (var deck in doc.RootElement.GetProperty(key).EnumerateArray())
             {
+                bool isClassic = deck.TryGetProperty("format", out var format) && format.GetString() == LocalProfile.ClassicFormat;
+                if (isClassic)
+                {
+                    var nonClassic = Ids(deck).Where(id => !LocalDecks.ClassicLedger.Value.ContainsKey(id)).Distinct(StringComparer.Ordinal).ToArray();
+                    Check(nonClassic.Length == 0, file + " " + deck.GetProperty("id").GetString() + " holds non-Classic cards: " + string.Join(",", nonClassic));
+                    continue;
+                }
                 var wild = LocalCardCatalog.NonStandardIds(Ids(deck));
                 Check(wild.Count == 0, file + " " + deck.GetProperty("id").GetString() + " holds Wild cards: " + string.Join(",", wild));
             }

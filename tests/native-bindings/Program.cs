@@ -100,6 +100,7 @@ foreach (var contract in new[] {
     ("ShareableDeck", "get_DeckName", Array.Empty<string>(), "String"),
     ("ShareableDeck", "get_FormatType", Array.Empty<string>(), "FormatType"),
     ("GameUtils", "TranslateDbIdToCardId", new[] { "Int32", "Boolean" }, "String"),
+    ("CollectionManagerDisplay", "CanPasteShareableDeck", new[] { "ShareableDeck", "String&" }, "Boolean"),
     ("CollectionManagerDisplay", "OnDeckCreatedFromClipboard", new[] { "Int64", "String" }, "Void"),
     ("CollectionManagerDisplay", "CreateDeckFromClipboard", new[] { "ShareableDeck" }, "Void"),
     ("CollectionInputMgr", "PasteDeckInEditModeFromShareableDeck", new[] { "ShareableDeck" }, "Void"),

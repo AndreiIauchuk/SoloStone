@@ -587,6 +587,66 @@ static partial class Program
         classic.Engine().RestoreBackup(classicRollback.BackupId);
         Check(classic.Engine().Rollback().Outcome==RollbackOutcome.Done,"Classic rollback succeeds after restoring V18");
 
+        // Auto-rollback on a failed first start must also refuse to downgrade V19 binaries over a migrated V19 save.
+        var autoClassic=NewFixture(temp,profile:ProfileXml(18),saveSchema:18);
+        Check(Update(autoClassic,"2.0.0",19).Outcome==UpdateOutcome.Swapped,"swap from V18 to V19 before first start");
+        string v19Code=autoClassic.Code;
+        string autoSavePath=Path.Combine(autoClassic.Saves,"profile.xml");
+        string autoV19Profile=ProfileXml(19).Replace("</LocalProfileData>","<PlayMode>classic-ranked</PlayMode></LocalProfileData>");
+        File.WriteAllText(autoSavePath,autoV19Profile);
+        var autoTimeout=autoClassic.Engine().ReportHealth(HealthOutcome.RetryLater,"The game did not confirm the mod in time.");
+        Check(!autoTimeout.Restored && autoTimeout.Message!=null && autoTimeout.Message.Contains("cannot read your current saves")
+            && autoClassic.Code==v19Code && File.ReadAllText(autoSavePath)==autoV19Profile
+            && autoClassic.Engine().JournalActive && autoClassic.Engine().Held()==null,
+            "first-start timeout after V18->V19 migration refuses auto-rollback and keeps V19 binaries and save");
+        var autoFailed=autoClassic.Engine().ReportHealth(HealthOutcome.Failed,"exit 42");
+        Check(!autoFailed.Restored && autoClassic.Code==v19Code && autoClassic.Engine().JournalActive && autoClassic.Engine().Held()==null,
+            "first-start fatal exit after V18->V19 migration also refuses auto-rollback");
+        var manualAfterAuto=autoClassic.Engine().Rollback();
+        Check(manualAfterAuto.Outcome==RollbackOutcome.SaveSchemaTooNew && manualAfterAuto.OffersBackup
+            && new Backups(autoClassic.Root).Verified(manualAfterAuto.BackupId).SaveSchema==18,
+            "manual rollback after refused auto-rollback still offers the pre-update V18 backup");
+        autoClassic.Engine().RestoreBackup(manualAfterAuto.BackupId);
+        Check(autoClassic.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "manual rollback succeeds once the pre-update V18 backup is restored");
+
+        // An unreadable save during a failed first start also blocks auto-rollback (fail closed).
+        var unreadableAuto=NewFixture(temp,profile:ProfileXml(18),saveSchema:18);
+        Check(Update(unreadableAuto,"2.0.0",19).Outcome==UpdateOutcome.Swapped,"swap before unreadable save test");
+        string unreadableCode=unreadableAuto.Code;
+        File.WriteAllText(Path.Combine(unreadableAuto.Saves,"profile.xml"),"<damaged");
+        var unreadableHealth=unreadableAuto.Engine().ReportHealth(HealthOutcome.RetryLater,"timed out");
+        Check(!unreadableHealth.Restored && unreadableHealth.Message!=null && unreadableHealth.Message.Contains("could not be checked")
+            && unreadableAuto.Code==unreadableCode && unreadableAuto.Engine().JournalActive,
+            "unreadable save blocks auto-rollback instead of downgrading blindly");
+
+        // A locked save during a failed first start also blocks auto-rollback because its schema cannot be read.
+        var lockedAuto=NewFixture(temp,profile:ProfileXml(18),saveSchema:18);
+        Check(Update(lockedAuto,"2.0.0",19).Outcome==UpdateOutcome.Swapped,"swap before locked save test");
+        string lockedCode=lockedAuto.Code;
+        using(new FileStream(Path.Combine(lockedAuto.Saves,"profile.xml.lock"),FileMode.Create,FileAccess.ReadWrite,FileShare.None)) {
+            var lockedHealth=lockedAuto.Engine().ReportHealth(HealthOutcome.RetryLater,"timed out");
+            Check(!lockedHealth.Restored && lockedHealth.Message!=null && lockedHealth.Message.Contains("could not be checked")
+                && lockedAuto.Code==lockedCode && lockedAuto.Engine().JournalActive,
+                "locked save blocks auto-rollback when schema cannot be read");
+        }
+
+        // A subsequent failed replacement update after a refused V18->V19 rollback keeps V19 instead of undoing to V18.
+        var replaceFail=NewFixture(temp,profile:ProfileXml(18),saveSchema:18);
+        Check(Update(replaceFail,"2.0.0",19).Outcome==UpdateOutcome.Swapped,"swap to V19 before replacement update test");
+        string replaceV19Code=replaceFail.Code;
+        string replaceSavePath=Path.Combine(replaceFail.Saves,"profile.xml");
+        File.WriteAllText(replaceSavePath,ProfileXml(19).Replace("</LocalProfileData>","<PlayMode>classic</PlayMode></LocalProfileData>"));
+        Check(!replaceFail.Engine().ReportHealth(HealthOutcome.RetryLater,"timed out").Restored && replaceFail.Engine().JournalActive,
+            "V19 kept after first-start timeout");
+        var rel201=BuildRelease(replaceFail,"2.0.1",19);
+        replaceFail.Engine().Stage(ZipOf(replaceFail,"2.0.1"),rel201);
+        Directory.Delete(Path.Combine(replaceFail.Engine().StagedApp("2.0.1"),"payload"),true);
+        var failedReplace=replaceFail.Engine().FinishSwap("2.0.1");
+        Check(failedReplace.Outcome==UpdateOutcome.Failed && replaceFail.Code==replaceV19Code
+            && !replaceFail.Engine().JournalActive && File.ReadAllText(replaceSavePath).Contains("<Version>19</Version>"),
+            "failed replacement update keeps compatible V19 installation instead of reverting binaries to V18");
+
         // Newest backup too new for the previous version: the older one is offered, and with none left nothing is.
         var k=NewFixture(temp); Check(Update(k,"2.0.0").Outcome==UpdateOutcome.Swapped,"swap"); k.Engine().ReportHealth(HealthOutcome.Confirmed,null);
         string oldest=new Backups(k.Root).List().Single().Id;

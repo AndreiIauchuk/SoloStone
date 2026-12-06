@@ -157,6 +157,7 @@ namespace SoloStone
                         string stop=LaunchStop.Message(timedOut,exitCode,code=>ExitMessage(code,reports,run,record));
                         var health=engine.ReportHealth(outcome,stop);
                         if(health.Restored) throw new UpdateRestoredException(health.Message);
+                        if(!string.IsNullOrEmpty(health.Message)) throw new InvalidOperationException(health.Message);
                         throw new InvalidOperationException(stop);
                     }
                     LaunchGrant.Remove(reports);

@@ -302,6 +302,10 @@ internal static class PluginSourcePins
                 failures.Add("deck-code import must never touch the server, the format or grants: " + forbidden);
         if (System.Text.RegularExpressions.Regex.Matches(profile, @"\bCommit\(").Count != 1 || profile.Contains("CreateDraft(", StringComparison.Ordinal))
             failures.Add("CreateDraftFromCode must write through exactly one commit, with no empty draft first");
+        string classicUi = File.ReadAllText(Path.Combine(root, "plugin/NativeClassicFormatUi.cs"));
+        if (!classicUi.Contains("nameof(NativeUIProbe.AllowClassicClipboardPaste)", StringComparison.Ordinal)
+            || !hooks.Contains("AllowClassicClipboardGate(", StringComparison.Ordinal))
+            failures.Add("Classic clipboard gate postfix (AllowClassicClipboardPaste -> AllowClassicClipboardGate) missing");
         if (!probe.Contains("nameof(TidyRefusedImport)", StringComparison.Ordinal) || !probe.Contains("nameof(LeaveCollectionImportState)", StringComparison.Ordinal)
             || !editor.Contains("importCreated = true;", StringComparison.Ordinal))
             failures.Add("a refused or failed import must restore the client's callbacks (postfix), and leaving the Collection must drop the fill skip");

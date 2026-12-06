@@ -193,7 +193,7 @@ internal static class NativeShopLedgerTests
             var template = rows.Single(r => r.Table == "DeckTemplate");
             check((int)template.Values["CLASS_ID"] == (int)LocalDecks.HeroClass(recipe.Hero)
                 && (int)template.Values["HERO_CARD_ID"] == GameUtils.TranslateCardIdToDbId(recipe.Hero)
-                && (int)template.Values["FORMAT_TYPE"] == 2, "template class/hero/Standard");
+                && (int)template.Values["FORMAT_TYPE"] == (recipe.IsClassic ? 3 : 2), "template class/hero/format");
             check(rows.Count(r => r.Table == "SideboardCard") == recipe.Sideboards.Sum(b => b.Cards.Sum(c => c.Count)), "sideboard copies preserved");
             // Page headers identify the offer kind and the researched recipe label.
             var deckRow = rows.Single(r => r.Table == "Deck");

@@ -52,6 +52,9 @@ internal static class NativeClassicFormatUi
             postfix: new HarmonyMethod(typeof(NativeClassicFormatUi), nameof(AllowClassicLeague)));
         harmony.Patch(AccessTools.Method(typeof(CollectionManagerDisplay), "AddStandardSetFilters"),
             postfix: new HarmonyMethod(typeof(NativeClassicFormatUi), nameof(AddClassicSetFilter)));
+        harmony.Patch(AccessTools.Method(typeof(CollectionManagerDisplay), "CanPasteShareableDeck",
+            new[] { typeof(ShareableDeck), typeof(string).MakeByRefType() }),
+            postfix: new HarmonyMethod(typeof(NativeUIProbe), nameof(NativeUIProbe.AllowClassicClipboardPaste)));
         harmony.Patch(AccessTools.Method(typeof(CollectionPageManager), "UpdateFiltersForDeck"),
             prefix: new HarmonyMethod(typeof(NativeClassicFormatUi), nameof(FilterClassicDeck)));
         harmony.Patch(AccessTools.Method(typeof(CardInfoPane), "UpdateContent", Type.EmptyTypes),

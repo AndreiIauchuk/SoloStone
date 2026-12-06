@@ -405,11 +405,13 @@ F	Assembly-CSharp	DeckPickerTrayDisplay	m_currentPageIndex	*
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_formatConfig	*
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_formatConfig	System.Collections.Generic.Dictionary`2<VisualsFormatType,DeckPickerTrayDisplay+VisualFormatTypeConfig>
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_formatTypePickerWidget	*
+F	Assembly-CSharp	DeckPickerTrayDisplay	m_inHeroPicker	System.Boolean
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_leftArrow	*
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_playButton	*
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_replayableTutorial	*
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_rightArrow	*
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_switchFormatButton	*
+F	Assembly-CSharp	DeckPickerTrayDisplay	m_visualsFormatType	VisualsFormatType
 F	Assembly-CSharp	DeckPickerTrayDisplay	m_xpBar	*
 F	Assembly-CSharp	DeckTemplatePicker	m_chooseButton	PlayButton
 F	Assembly-CSharp	DeckTemplatePicker	m_currentSelectedDeck	*
@@ -551,6 +553,7 @@ F	Assembly-CSharp	Hearthstone.UI.SpawnableLibrary	m_itemData	*
 F	Assembly-CSharp	Hearthstone.UI.StateActionImplementation	<StateAction>k__BackingField	*
 F	Assembly-CSharp	Hearthstone.UI.VisualController	m_stateCollection	*
 F	Assembly-CSharp	Hearthstone.UI.WeakAssetReference	AssetString	System.String
+F	Assembly-CSharp	HeroPickerButton	m_heroClassIcon	UnityEngine.GameObject
 F	Assembly-CSharp	HistoryItem	m_mainCardActor	Actor
 F	Assembly-CSharp	HistoryManager	m_currentBigCard	*
 F	Assembly-CSharp	HistoryManager	m_pendingBigCardEntry	*
@@ -726,6 +729,8 @@ F	Assembly-CSharp	StorePurchaseAuth	m_transaction	*
 F	Assembly-CSharp	StoreQuantityPrompt	m_clickCatcherClickable	Hearthstone.UI.Clickable
 F	Assembly-CSharp	SubSpellController+SubSpellInstance	SpellInstance	*
 F	Assembly-CSharp	SubSpellController+SubSpellInstance	SubSpellStartTask	*
+F	Assembly-CSharp	SwitchFormatButton	m_buttonRenderer	UnityEngine.MeshRenderer
+F	Assembly-CSharp	SwitchFormatButton	m_visualsFormatType	VisualsFormatType
 F	Assembly-CSharp	TavernTicketDisplay	m_widget	Hearthstone.UI.Widget
 F	Assembly-CSharp	TooltipPanel	BOX_SCALE	PlatformDependentValue`1<System.Single>
 F	Assembly-CSharp	TooltipZone	m_tooltipDirection	TooltipZone+TooltipLayoutDirection
@@ -1203,6 +1208,8 @@ M	Assembly-CSharp	CollectionManager	UpdateFavoriteHero	System.Void(TAG_CLASS,Sys
 M	Assembly-CSharp	CollectionManager+DelOnAllDeckContents	Invoke	System.Void()
 M	Assembly-CSharp	CollectionManager+OnMassDisenchant	Invoke	System.Void(System.Int32)
 M	Assembly-CSharp	CollectionManagerDisplay	AddStandardSetFilters	*
+M	Assembly-CSharp	CollectionManagerDisplay	CanPasteShareableDeck	(ShareableDeck,System.String&)
+M	Assembly-CSharp	CollectionManagerDisplay	CanPasteShareableDeck	*
 M	Assembly-CSharp	CollectionManagerDisplay	CreateDeckFromClipboard	*
 M	Assembly-CSharp	CollectionManagerDisplay	Exit	*
 M	Assembly-CSharp	CollectionManagerDisplay	GetPhoneDeckTemplateTray	DeckTemplatePicker()
@@ -1468,6 +1475,7 @@ M	Assembly-CSharp	EntityBase	GetCardSet	*
 M	Assembly-CSharp	EntityBase	GetCardSet	TAG_CARD_SET()
 M	Assembly-CSharp	EntityBase	GetCardType	TAG_CARDTYPE()
 M	Assembly-CSharp	EntityBase	GetClass	TAG_CLASS()
+M	Assembly-CSharp	EntityBase	GetClasses	System.Void(System.Collections.Generic.IList`1<TAG_CLASS>)
 M	Assembly-CSharp	EntityBase	GetControllerId	System.Int32()
 M	Assembly-CSharp	EntityBase	GetCost	System.Int32()
 M	Assembly-CSharp	EntityBase	GetEntityId	System.Int32()
@@ -1615,6 +1623,7 @@ M	Assembly-CSharp	GameUtils	GetCardTagValue	System.Int32(System.String,GAME_TAG)
 M	Assembly-CSharp	GameUtils	GetFakePackCount	*
 M	Assembly-CSharp	GameUtils	GetHeroPowerCardIdFromHero	System.String(System.String)
 M	Assembly-CSharp	GameUtils	GetStandardSets	TAG_CARD_SET[]()
+M	Assembly-CSharp	GameUtils	HasUnlockedClass	System.Boolean(TAG_CLASS)
 M	Assembly-CSharp	GameUtils	Instantiate	UnityEngine.Object(UnityEngine.GameObject,UnityEngine.GameObject,System.Boolean)
 M	Assembly-CSharp	GameUtils	InstantiateGameObject	UnityEngine.Object(System.String,UnityEngine.GameObject,System.Boolean)
 M	Assembly-CSharp	GameUtils	IsCardCollectible	(System.String)

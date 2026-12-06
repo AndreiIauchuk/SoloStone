@@ -63,6 +63,13 @@ internal static class NativeDeckCodeImport
         }
     }
 
+    internal static bool AllowClassicClipboardGate(bool classicSupported, bool isCollectionScene, bool isClassicFormat,
+        string alertMessage, string classicInvalidMessage, bool heroUnlocked, bool duplicateEditedDeck) =>
+        classicSupported && isCollectionScene && isClassicFormat
+        && !string.IsNullOrEmpty(classicInvalidMessage)
+        && string.Equals(alertMessage, classicInvalidMessage, StringComparison.Ordinal)
+        && heroUnlocked && !duplicateEditedDeck;
+
     internal static DeckCodePlan Plan(string hero, string codeName, string fallbackName,
         IEnumerable<(string id, int qty)> main, IEnumerable<(string owner, string id, int qty)> side, bool classic = false)
     {

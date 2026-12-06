@@ -86,7 +86,7 @@ internal static class NativeFormatLock
     private static FormatType? switchingFormat;
     internal static void Restore(LocalProfile profile)
     {
-        NativeUIProbe.LocalDeckFormat = profile.IsClassicPreferred && ClassicPlayAvailable ? FormatType.FT_CLASSIC : FormatType.FT_STANDARD;
+        NativeUIProbe.LocalDeckFormat = !profile.PrefersCasual && profile.IsClassicPreferred && ClassicPlayAvailable ? FormatType.FT_CLASSIC : FormatType.FT_STANDARD;
         Options.SetFormatType(NativeUIProbe.LocalDeckFormat);
     }
 
@@ -108,7 +108,6 @@ internal static class NativeFormatLock
     {
         if (!NativeUIProbe.IsolatedLaunch) return true;
         if (switchingFormat.HasValue) __0 = switchingFormat.Value;
-        else if (__0 == FormatType.FT_CLASSIC && ClassicAvailable) NativeUIProbe.LocalDeckFormat = __0;
         else if (__0 != FormatType.FT_UNKNOWN) __0 = NativeUIProbe.LocalDeckFormat;
         if (__0 == FormatType.FT_CLASSIC && !ClassicCompatibility.Enabled) __0 = FormatType.FT_STANDARD;
         if (__0 == FormatType.FT_UNKNOWN) return true;
@@ -134,8 +133,7 @@ internal static class NativeFormatLock
             return;
         }
         NativeUIProjection.PickerSwitchActive = true;
-        switchingFormat = __0 == VisualsFormatType.VFT_CASUAL ? NativeUIProbe.LocalDeckFormat
-            : __0 == VisualsFormatType.VFT_CLASSIC ? FormatType.FT_CLASSIC : FormatType.FT_STANDARD;
+        switchingFormat = __0 == VisualsFormatType.VFT_CLASSIC ? FormatType.FT_CLASSIC : FormatType.FT_STANDARD;
     }
 
     private static bool PlayScreen => SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.TOURNAMENT;
@@ -164,13 +162,13 @@ internal static class NativeFormatLock
             NativeClassicFormatUi.ReloadHeroes(__instance);
         else if (target.HasValue && PlayScreen)
         {
-            NativeUIProbe.LocalDeckFormat = target.Value;
             bool casual = __0 == VisualsFormatType.VFT_CASUAL;
+            NativeUIProbe.LocalDeckFormat = casual ? FormatType.FT_STANDARD : target.Value;
             NativeUIProjection.CasualPlayMode = casual;
             try
             {
                 var profile = LocalLadder.Profile;
-                profile.SetPreferredPlayMode(casual, target == FormatType.FT_CLASSIC);
+                profile.SetPreferredPlayMode(casual, !casual && target == FormatType.FT_CLASSIC);
             }
             catch (Exception error) { log?.LogWarning("NATIVE_FORMAT " + error.Message); }
         }

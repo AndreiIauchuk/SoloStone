@@ -43,7 +43,7 @@ internal static partial class PoweredUpGlowTests
     private static CollectionDeck B18Deck(LocalCustomDeck saved, IEnumerable<string> ids)
     {
         var deck=new CollectionDeck { ID=saved.Id,Name=saved.Name,HeroCardID=saved.Hero,
-            Type=PegasusShared.DeckType.NORMAL_DECK,FormatType=NativeUIProbe.LocalDeckFormat,
+            Type=PegasusShared.DeckType.NORMAL_DECK,FormatType=saved.Format == LocalProfile.ClassicFormat ? PegasusShared.FormatType.FT_CLASSIC : NativeUIProbe.LocalDeckFormat,
             SourceType=PegasusShared.DeckSourceType.DECK_SOURCE_TYPE_NORMAL };
         foreach(var group in ids.GroupBy(id=>id))
         {

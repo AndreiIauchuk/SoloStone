@@ -628,10 +628,20 @@ namespace SoloStone
             SwapJournal journal=null;
             try {
                 if(JournalActive) {
-                    var pending=LoadJournal(); pending.HoldReason=null; pending.HoldRetryAfter=null;
-                    // This launcher stays the helper if a kill interrupts the restore. The pending release's own staged files are long gone.
-                    pending.Helper=staged; pending.HelperSha=Hashes.FileHash(Path.Combine(staged,"SoloStone.exe"));
-                    Undo(pending); Point("pending:restored");
+                    var pending=LoadJournal();
+                    if(CannotDowngrade(pending,out _)) {
+                        // The previous release cannot safely read current saves (or they could not be checked): keep
+                        // the current compatible installation as the rollback target instead of undoing to an older schema.
+                        string keep=Path.Combine(Releases,pending.From);
+                        pending.Health="kept-incompatible-rollback"; pending.HoldReason=null; pending.HoldRetryAfter=null;
+                        if(Directory.Exists(keep)) Atomic.Save(Path.Combine(keep,"rollback.json"),pending);
+                        File.Delete(JournalPath);
+                    } else {
+                        pending.HoldReason=null; pending.HoldRetryAfter=null;
+                        // This launcher stays the helper if a kill interrupts the restore. The pending release's own staged files are long gone.
+                        pending.Helper=staged; pending.HelperSha=Hashes.FileHash(Path.Combine(staged,"SoloStone.exe"));
+                        Undo(pending); Point("pending:restored");
+                    }
                 }
                 var record=InstallRecord.Load(root);
                 // Plan refuses first, so an update that cannot apply never spends one of the three kept backups.
@@ -928,6 +938,15 @@ namespace SoloStone
                 return none;
             }
             string why=reason??"The game did not start with this version.";
+            if(CannotDowngrade(journal,out var scan)) {
+                string note=scan.Unreadable!=null
+                    ? "SoloStone "+journal.To+" failed its first start ("+why+"), and "+journal.From+" was not restored because a save could not be checked: "+scan.Unreadable
+                    : scan.Pending!=null
+                    ? "SoloStone "+journal.To+" failed its first start ("+why+"), and "+journal.From+" was not restored because a save could not be checked: "+scan.Pending
+                    : "SoloStone "+journal.To+" failed its first start ("+why+"), but "+journal.From+" cannot read your current saves, so "+journal.To+" was kept. Use Rollback in the launcher if you want to restore a pre-update backup.";
+                Note(journal.To,note); Say(note);
+                return new HealthResult { Restored=false, Message=note };
+            }
             journal.HoldReason=why;
             // A slow or unlucky machine gets one more try a day later. Without the wait the restart would apply the same version straight away, for ever.
             journal.HoldRetryAfter=null;
@@ -936,6 +955,10 @@ namespace SoloStone
             Point("health:counted");
             BeginUndo(journal);
             return new HealthResult { Restored=true, Message="SoloStone "+journal.To+" failed its first start, so "+journal.From+" is restored." };
+        }
+        bool CannotDowngrade(SwapJournal journal,out SaveScan scan) {
+            scan=Saves.Scan(host.SaveRoot);
+            return scan.Unreadable!=null || scan.Pending!=null || journal.FromSaveSchema<scan.MaxVersion;
         }
         // ---- Rollback ----
         SwapJournal PreviousRelease() {

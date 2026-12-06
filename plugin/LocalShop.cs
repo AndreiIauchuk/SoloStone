@@ -87,9 +87,10 @@ public sealed class LocalPurchaseReceipt {
 }
 public sealed class LocalShopProduct {
     public string Id; public string Kind; public int NativeId; public int Price; public int MinQuantity; public int MaxQuantity;
-    public string PackType; public string RecipeId; public int? CardBack; public int? Coin; public string HeroSkin; public string Class;
+    public string PackType; public string RecipeId; public string Format; public int? CardBack; public int? Coin; public string HeroSkin; public string Class;
     public string Description; public string NativeStatus; public string Curation; public bool verify;
     public string HubTheme; public int? Board; public string Pet;
+    internal bool IsClassicOffer => PackType == FairPackRules.Classic || Format == LocalProfile.ClassicFormat;
 }
 public sealed class LocalShopCatalog {
     public int Version; public List<LocalShopProduct> Products;
@@ -261,7 +262,7 @@ public sealed class LocalShop
     internal static IReadOnlyList<string> SupportedCheatPetForms => Default.catalog.PetForms.Values
         .SelectMany(forms => forms).Distinct(StringComparer.Ordinal).OrderBy(form => form, StringComparer.Ordinal).ToArray();
     public int Version => catalog.Version;
-    public IReadOnlyList<LocalShopProduct> Products => catalog.Products.Where(p => p.PackType != FairPackRules.Classic || FairPackRules.IsKnown(FairPackRules.Classic)).Select(LocalProfile.Clone).ToArray();
+    public IReadOnlyList<LocalShopProduct> Products => catalog.Products.Where(p => !p.IsClassicOffer || FairPackRules.IsKnown(FairPackRules.Classic)).Select(LocalProfile.Clone).ToArray();
     internal IEnumerable<string> HeroSkinIds => heroSkinClasses.Keys;
     internal string HeroSkinClass(string cardId) => cardId != null && (heroSkinClasses.TryGetValue(cardId, out string found)
         || catalog.ClientHeroSkins.TryGetValue(cardId, out found)) ? found : null;
@@ -269,7 +270,7 @@ public sealed class LocalShop
         cardId != null && (heroSkinClasses.TryGetValue(cardId, out string found)
             || catalog.ClientHeroSkins.TryGetValue(cardId, out found)) && found == heroClass;
     internal int RecipePrice(string id) => recipeProducts[id].Price;
-    public IReadOnlyList<DeckRecipe> Recipes => Library.Recipes.Select(LocalProfile.Clone).ToArray();
+    public IReadOnlyList<DeckRecipe> Recipes => Library.Recipes.Where(r => !r.IsClassic || FairPackRules.IsKnown(FairPackRules.Classic)).Select(LocalProfile.Clone).ToArray();
     private LocalShop(LocalShopCatalog catalog, Func<RecipeLibrary> loadRecipes) {
         this.catalog = catalog;
         Validate();
@@ -297,6 +298,10 @@ public sealed class LocalShop
                 var loaded = loadRecipes() ?? throw new InvalidOperationException("Missing recipe library.");
                 if (loaded.Validate().Count != 0 || loaded.Recipes.Any(r => !ValidId(r.Id))
                     || catalog.Products.Where(p => p.Kind == "Recipe" || p.Kind == "Deck").Any(p => !loaded.HasRecipe(p.RecipeId) && !loaded.IsWithheld(p.RecipeId))
+                    || catalog.Products.Where(p => p.Kind == "Recipe" || p.Kind == "Deck").Any(p => {
+                        var recipe = loaded.FindRecipe(p.RecipeId) ?? loaded.Withheld.FirstOrDefault(r => r.Id == p.RecipeId);
+                        return recipe == null || p.Format != recipe.Format;
+                    })
                     || loaded.Recipes.Concat(loaded.Withheld).Any(r => catalog.Products.Count(p => p.RecipeId == r.Id && p.Kind == "Recipe") != 1
                         || catalog.Products.Count(p => p.RecipeId == r.Id && p.Kind == "Deck") != 1))
                     throw new InvalidOperationException("Invalid shop recipe targets.");
@@ -328,7 +333,7 @@ public sealed class LocalShop
                     NativeId = EmbeddedJson.Integer(row, "NativeId") ?? 0,
                     MinQuantity = EmbeddedJson.Integer(row, "MinQuantity") ?? 0,
                     MaxQuantity = EmbeddedJson.Integer(row, "MaxQuantity") ?? 0,
-                    PackType = EmbeddedJson.Text(row, "PackType"), RecipeId = EmbeddedJson.Text(row, "RecipeId"),
+                    PackType = EmbeddedJson.Text(row, "PackType"), RecipeId = EmbeddedJson.Text(row, "RecipeId"), Format = EmbeddedJson.Text(row, "Format"),
                     CardBack = EmbeddedJson.Integer(row, "CardBack", true), Coin = EmbeddedJson.Integer(row, "Coin", true), HeroSkin = EmbeddedJson.Text(row, "HeroSkin"),
                     Class = EmbeddedJson.Text(row, "Class"), Description = EmbeddedJson.Text(row, "Description"),
                     NativeStatus = EmbeddedJson.Text(row, "NativeStatus"), Curation = EmbeddedJson.Text(row, "Curation"), verify = EmbeddedJson.Boolean(row, "verify"),
@@ -515,7 +520,7 @@ public sealed class LocalShop
     public LocalShopProduct Product(string id) => LocalProfile.Clone(ProductRef(id));
     // Read-only internal lookups for quote computation: the catalogue's own objects, never handed out or mutated.
     internal LocalShopProduct ProductRef(string id) => id != null && productsById.TryGetValue(id, out var product)
-        && (product.PackType != FairPackRules.Classic || FairPackRules.IsKnown(FairPackRules.Classic)) ? product
+        && (!product.IsClassicOffer || FairPackRules.IsKnown(FairPackRules.Classic)) ? product
         : throw new InvalidOperationException("Unknown shop product.");
     // V10 receipts are immutable; retired placeholders remain readable, never purchasable.
     internal LocalShopProduct ReceiptProduct(string id)
@@ -523,7 +528,7 @@ public sealed class LocalShop
         if (AchievementExclusiveCosmetics.Find(id) != null)
             throw new InvalidOperationException("Achievement-exclusive cosmetics cannot have purchase receipts.");
         var current = id != null && productsById.TryGetValue(id, out var product)
-        && (product.PackType != FairPackRules.Classic || FairPackRules.IsKnown(FairPackRules.Classic)) ? product : null;
+            && (product.PackType != FairPackRules.Classic || FairPackRules.IsKnown(FairPackRules.Classic)) ? product : null;
         if (current != null) return LocalProfile.Clone(current);
         if (id == "pack-classic") return new LocalShopProduct { Id = id, Kind = "Pack", PackType = FairPackRules.Classic, Price = 100, MinQuantity = 1, MaxQuantity = 50 };
         if (id == "hero-mage") return Product("heroskin-HERO_08a");
@@ -634,6 +639,7 @@ public sealed class LocalShop
                 || string.IsNullOrWhiteSpace(p.Description)
                 || (p.Kind == "Pack" ? !FairPackRules.PackTypes.Contains(p.PackType) : p.PackType != null)
                 || ((p.Kind == "Recipe" || p.Kind == "Deck") ? !ValidId(p.RecipeId) : p.RecipeId != null)
+                || (p.Format != null && !((p.Kind == "Recipe" || p.Kind == "Deck") && p.Format == LocalProfile.ClassicFormat))
                 || (p.Kind == "CardBack" ? !p.CardBack.HasValue || p.CardBack.Value <= 0 || LadderExclusiveCardBacks.Values.Contains(p.CardBack.Value) : p.CardBack.HasValue)
                 || (p.Kind == "Coin" ? !p.Coin.HasValue || p.Coin.Value <= 1 || p.Coin.Value >= 10000000
                     || p.Id != "coin-" + p.Coin.Value || !catalog.ClientCoins.Contains(p.Coin.Value) : p.Coin.HasValue)
@@ -643,7 +649,7 @@ public sealed class LocalShop
         }
         if (catalog.Products.Where(p => p.Kind == "Recipe" || p.Kind == "Deck")
                 .GroupBy(p => p.NativeId).Any(g => g.Count() != 2 || g.Select(p => p.Kind).Distinct().Count() != 2
-                    || g.Select(p => p.RecipeId).Distinct().Count() != 1)
+                    || g.Select(p => p.RecipeId).Distinct().Count() != 1 || g.Select(p => p.Format).Distinct().Count() != 1)
             || catalog.Products.Count(p => p.Kind == "Pack") != FairPackRules.PackTypes.Count
             || catalog.Products.Where(p => p.Kind == "Pack").Select(p => p.PackType).Distinct().Count() != FairPackRules.PackTypes.Count
             || catalog.Products.Where(p => p.Kind == "CardBack").GroupBy(p => p.CardBack).Any(g => g.Count() > 1)
@@ -936,7 +942,8 @@ public sealed partial class LocalProfile
             EnsureAllocatorAvailable(next.NextCustomDeckId);
             long deckId = next.NextCustomDeckId++;
             saved = new LocalCustomDeck { Id = deckId, SortOrder = deckId, Name = recipe.Name,
-                Hero = build.Deck.Hero, SourceRecipeId = recipe.Id, Cards = build.CardIds.ToList(), Sideboards = boards };
+                Hero = build.Deck.Hero, Format = recipe.IsClassic ? LocalProfile.ClassicFormat : null,
+                SourceRecipeId = recipe.Id, Cards = build.CardIds.ToList(), Sideboards = boards };
             next.CustomDecks.Add(saved);
         }
         LocalCrafting.AssignOwnedPremiums(saved, DeckOwnedCount(next, allCosmetics), fresh);
@@ -948,12 +955,14 @@ public sealed partial class LocalProfile
         MatchingRecipeDeck(profile, recipe.Id, recipe.Hero,
             recipe.Cards.SelectMany(card => Enumerable.Repeat(card.Id, card.Count)),
             recipe.Sideboards.Select(board => new LocalSideboard { Source = board.Owner,
-                Cards = board.Cards.SelectMany(card => Enumerable.Repeat(card.Id, card.Count)).ToList() }));
+                Cards = board.Cards.SelectMany(card => Enumerable.Repeat(card.Id, card.Count)).ToList() }),
+            recipe.IsClassic ? LocalProfile.ClassicFormat : null);
     internal static LocalCustomDeck MatchingRecipeDeck(LocalProfileData profile, string recipeId, string hero,
-        IEnumerable<string> cards, IEnumerable<LocalSideboard> boards)
+        IEnumerable<string> cards, IEnumerable<LocalSideboard> boards, string format = null)
     {
         string main = DeckCardSignature(cards), sideboards = DeckBoardSignature(boards);
         return profile.CustomDecks.Where(deck => deck.SourceRecipeId == recipeId && deck.Hero == hero
+            && (deck.Format == ClassicFormat) == (format == ClassicFormat)
             && DeckCardSignature(deck.Cards) == main && DeckBoardSignature(deck.Sideboards) == sideboards)
             .OrderBy(deck => deck.SortOrder).ThenBy(deck => deck.Id).FirstOrDefault();
     }

@@ -724,7 +724,14 @@ static class BindingScan
             for(var own=body.GetDeclaringType();!own.IsNil;own=md.GetTypeDefinition(own).GetDeclaringType()) scope.Add(own);
             Operands(pe,md,body,h=>{ use(h); if(h.Kind==HandleKind.TypeDefinition) scope.Add((TypeDefinitionHandle)h); else if(h.Kind==HandleKind.MethodDefinition) scope.UnionWith(tokensIn((MethodDefinitionHandle)h)); },strings.Add,f=>live.FieldsRead.Add(f));
             live.Strings.UnionWith(strings);
-            if(MethodName(md,handle)!=ShopTable) live.Named.UnionWith(strings);
+            if(MethodName(md,handle)!=ShopTable) {
+                live.Named.UnionWith(strings);
+                foreach(var paramHandle in body.GetParameters()) {
+                    string paramName=md.GetString(md.GetParameter(paramHandle).Name);
+                    if(paramName.StartsWith("___",StringComparison.Ordinal) && paramName.Length>3)
+                        live.Named.Add(paramName.Substring(3));
+                }
+            }
             foreach(string text in strings) {
                 if(methodsNamed.TryGetValue(text,out var named)) foreach(var h in named) if(scope.Contains(md.GetMethodDefinition(h).GetDeclaringType())) run(h);
                 // A name built by concatenation: Hook("VoidFinalizer" + count).

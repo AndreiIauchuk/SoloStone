@@ -1373,18 +1373,20 @@ public sealed partial class LocalProfile : IDisposable
     public LocalCustomDeck SaveDeckFromRecipe(string recipeId, LocalCustomDeck deck)
     {
         if (!data.OwnedRecipes.Contains(recipeId)) throw new InvalidOperationException("Recipe is not owned.");
-        LocalShop.Default.Recipe(recipeId);
+        var recipe = LocalShop.Default.Recipe(recipeId);
         if (deck == null) throw new ArgumentNullException(nameof(deck));
-        LocalDeck draft = LedgerDeck(deck.Name, deck.Hero, deck.Cards, deck.Sideboards, false);
-        if (!LocalCardCatalog.WithinCopyLimits(draft.CardIds)) throw new InvalidOperationException("Deck exceeds the playable copy limit across printings.");
-        var matching = MatchingRecipeDeck(data, recipeId, draft.Hero, draft.CardIds, deck.Sideboards);
+        string format = recipe.IsClassic ? ClassicFormat : StandardFormat;
+        LocalDeck draft = LedgerDeck(deck.Name, deck.Hero, deck.Cards, deck.Sideboards, false, format);
+        if (!recipe.IsClassic && !LocalCardCatalog.WithinCopyLimits(draft.CardIds))
+            throw new InvalidOperationException("Deck exceeds the playable copy limit across printings.");
+        var matching = MatchingRecipeDeck(data, recipeId, draft.Hero, draft.CardIds, deck.Sideboards, format);
         if (matching != null) return Copy(matching);
         if (data.CustomDecks.Count >= MaximumCustomDecks) throw new InvalidOperationException(PersonalDeckLimitMessage);
         EnsureAllocatorAvailable(data.NextCustomDeckId);
         var next = Snapshot();
         long id = next.NextCustomDeckId++;
-        var created = new LocalCustomDeck { Id = id, SortOrder = id, Name = draft.Name, Hero = draft.Hero,
-            CardEntries = draft.CardIds.Select(id => new LocalDeckCard { Id = id }).ToList(), Sideboards = deck.Sideboards.Select(Copy).ToList(), SourceRecipeId = recipeId };
+        var created = new LocalCustomDeck { Id = id, SortOrder = id, Name = draft.Name, Hero = draft.Hero, Format = format,
+            CardEntries = draft.CardIds.Select(cardId => new LocalDeckCard { Id = cardId }).ToList(), Sideboards = deck.Sideboards.Select(Copy).ToList(), SourceRecipeId = recipeId };
         LocalCrafting.AssignOwnedPremiums(created, DeckOwnedCount(next, profileOptions.AllCosmetics), true); // fresh deck: best owned versions
         next.CustomDecks.Add(created);
         Commit(next);
