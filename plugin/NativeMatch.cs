@@ -360,6 +360,7 @@ public sealed class NativeMatch
     // Retain the complete client map across HIDE; the ordinary visibility cache intentionally forgets private stats.
     private readonly Dictionary<int, Dictionary<int, int>> clientTransportTags = new Dictionary<int, Dictionary<int, int>>();
     private readonly Dictionary<int, string> clientTransportCards = new Dictionary<int, string>();
+    private readonly HashSet<int> retiredChooseOneActors = new HashSet<int>();
     private sealed class RewardCheckpoint
     {
         internal HashSet<string> Played;
@@ -1232,7 +1233,7 @@ public sealed class NativeMatch
 
     private void RetireChosenChoiceActors(PowerEntityChoices choices, IEnumerable<int> picks, ISet<int> proxies, ISet<int> retained)
     {
-        if (choices.ChoiceType != ChoiceType.GENERAL || Game.State == State.COMPLETE) return;
+        if (choices.ChoiceType != ChoiceType.GENERAL || choices.HideChosen || Game.State == State.COMPLETE) return;
         var packet = new NativePowerHistory();
         foreach (int id in picks.Distinct())
         {
@@ -2249,7 +2250,7 @@ public sealed class NativeMatch
 #else
             (task.Target?.Id ?? 0) == target &&
 #endif
-            (!(task is PlayCardTask play) || play.ChooseOne == wantedChooseOne)).ToList();
+            (!(task is PlayCardTask || task is HeroPowerTask) || (task.ChooseOne > 0 ? task.ChooseOne : -1) == wantedChooseOne)).ToList();
         bool minionPlay = matches.Any(task => task is PlayCardTask play && (play.Source is Minion
 #if ENGINE_SOURCE
             || play.Source is BoardObject
@@ -3736,6 +3737,8 @@ public sealed class NativeMatch
 #if ENGINE_SOURCE
                 RecordEngineIdentity(native, entry);
                 nativeEngineOrder.Add(new KeyValuePair<PowerHistoryData, int>(native, index));
+                if (entry is PowerHistoryChangeEntity change)
+                    RetireChooseOneActors(packet, change);
 #endif
                 packet.List.Add(native);
 #if ENGINE_SOURCE
@@ -4975,6 +4978,21 @@ public sealed class NativeMatch
         if (play < 0 || !list[play].HasPowerStart || list[play].PowerStart.Type != HistoryBlock.Type.PLAY
             || list[play].PowerStart.Source != list[power].PowerStart.Source) return;
 
+        // A doubled Battlecry equips twice, but the client can animate the hero swap only once.
+        // Join adjacent copies of that POWER. Keep both weapon creations and all their zone changes.
+        if (weapon == power + 1 && list[power - 1].HasPowerEnd)
+        {
+            int previous = EnclosingStart(power - 1);
+            if (previous > play && list[previous].HasPowerStart
+                && list[previous].PowerStart.Type == HistoryBlock.Type.POWER
+                && list[previous].PowerStart.Source == list[power].PowerStart.Source
+                && list.GetRange(previous + 1, power - previous - 2).Any(row => row.HasFullEntity && row.FullEntity.Name == "EX1_tk33"))
+            {
+                list.RemoveRange(power - 1, 2);
+                return;
+            }
+        }
+
         int creation = -1, depth = 0;
         for (int at = power - 1; at > play; at--)
         {
@@ -5579,6 +5597,8 @@ public sealed class NativeMatch
             previous.Remove(id); wireEntities.Remove(id);
         }
         milledOpposingActors.Clear(); milledOpposingActors.UnionWith(stillMilled);
+        retiredChooseOneActors.Clear();
+        retiredChooseOneActors.UnionWith(reset.RetiredChooseOneOptions());
         revealedEntities.Clear(); visibleTransportTags.Clear(); clientTransportTags.Clear(); clientTransportCards.Clear();
         historicalControllers.Clear(); historicalZones.Clear(); historicalPositions.Clear(); historicalTemporaryVisuals.Clear(); temporaryDiscardVisuals.Clear();
         privacyTargets.Clear(); retiredChoiceActors.Clear(); opposingProxies.Clear(); deckChoiceOriginals.Clear(); privateDeckOffers.Clear(); privateChoiceOffers.Clear(); visibleSubSpells.Clear(); visualBlockSources.Clear(); replacedHeroBlockDepths.Clear(); revealedTriggerScopes.Clear(); pendingTriggerReveals.Clear(); lastSpellPower.Clear(); poweredUpHighlights.Clear();
@@ -7220,6 +7240,10 @@ public sealed class NativeMatch
                 ? new KeyValuePair<GameTag, int>(pair.Key, entity.Id) : pair);
         var tags = ToNativeTags(hidden && outboundTags != null
             ? outboundTags.Where(pair => IsPublicHiddenTag(pair.Key)) : outboundTags);
+#if ENGINE_SOURCE
+        if (retiredChooseOneActors.Contains(entity.Id))
+            foreach (var tag in tags.Where(tag => tag.Name == (int)GameTag.PARENT_CARD)) tag.Value = 0;
+#endif
         // Mask hidden sources in 1254 and wire-only summon CREATOR; preserve engine-held CREATOR's legacy pass-through.
         foreach (var tag in tags.Where(tag => (tag.Name == (int)SummonSourceTag
             || tag.Name == (int)GameTag.CREATOR && IsWireOnlySummonCreator(entity.Id, tag.Value, entity.Tags)) && tag.Value != 0))
@@ -7471,12 +7495,9 @@ public sealed class NativeMatch
         }
         foreach (var entity in Game.IdEntityDic.Values)
         {
-            if (entity[SabberStoneCore.Actions.Generic.PrivateDecisionOfferTag] != 0 && entity[GameTag.PARENT_CARD] > 0)
-                Link(entity.Id, entity[GameTag.PARENT_CARD]);
             // Hidden generated Choose One cards must not reveal their identity through branch actors.
             int parent = entity[GameTag.PARENT_CARD];
-            if (parent > 0 && Game.IdEntityDic.ContainsKey(parent)
-                && Game.IdEntityDic[parent].ChooseOnePlayables?.Any(option => option.Id == entity.Id) == true)
+            if (parent > 0 && Game.IdEntityDic.ContainsKey(parent))
                 Link(entity.Id, parent);
             int spell = entity[GameTag.DARK_GIFT_ENTITY];
             if (spell > 0) Gift(spell, entity.Id);
@@ -7490,6 +7511,22 @@ public sealed class NativeMatch
             if (gift) Gift(enchant.Creator.Id, enchant.Target.Id);
         }
         // Retain edges after links/attachments clear: orphaned SETASIDE spells must not become public.
+    }
+
+    private void RetireChooseOneActors(NativePowerHistory packet, PowerHistoryChangeEntity change)
+    {
+        // The client enumerates actors by PARENT_CARD, even after their parent changes definition.
+        foreach (int id in change.RetiredChooseOneOptions())
+        {
+            retiredChooseOneActors.Add(id);
+            if (!clientTransportTags.TryGetValue(id, out var tags)
+                || !tags.TryGetValue((int)GameTag.PARENT_CARD, out int parent) || parent != change.Entity.Id) continue;
+            var clear = new PowerHistoryData { TagChange = new PegasusGame.PowerHistoryTagChange {
+                Entity = id, Tag = (int)GameTag.PARENT_CARD, Value = 0
+            } };
+            packet.List.Add(clear);
+            TrackVisibility(clear);
+        }
     }
 
     private void AppendTemporaryHelperClears(NativePowerHistory packet, PowerHistoryData update)
@@ -7527,12 +7564,12 @@ public sealed class NativeMatch
                 && (actor.Target.AppliedEnchantments?.Contains(actor) == true
                     || pair.Value.Contains(publicTarget) && historicalZones.TryGetValue(actor.Id, out var zone)
                         && zone == EngineZone.PLAY);
-            bool choiceOption = entity[SabberStoneCore.Actions.Generic.PrivateDecisionOfferTag] != 0 && entity[GameTag.PARENT_CARD] > 0;
-            bool choice = entity[GameTag.PARENT_CARD] > 0 && Game.IdEntityDic.ContainsKey(entity[GameTag.PARENT_CARD])
-                && Game.IdEntityDic[entity[GameTag.PARENT_CARD]].ChooseOnePlayables?.Any(option => option.Id == entity.Id) == true;
+            // FULL and CHANGE delimit a branch's wire lifetime, even when PLAY and transform share a batch.
+            bool choice = entity[GameTag.PARENT_CARD] > 0 && clientTransportCards.ContainsKey(entity.Id)
+                && !retiredChooseOneActors.Contains(entity.Id);
             var identity = IdentityAt(identityPosition, entity.Id, currentFirst: true, allowCurrent: true, definitionOnly: true);
             if (identity == null) continue;
-            if (identity.Name != "EDR_102t" && entity[GameTag.IS_NIGHTMARE_BONUS] != 1 && !attached && !choiceOption && !choice) continue;
+            if (identity.Name != "EDR_102t" && entity[GameTag.IS_NIGHTMARE_BONUS] != 1 && !attached && !choice) continue;
             bool hidden = !pair.Value.Contains(publicTarget) && IsHiddenFromHuman(entity.Id, null);
             PowerHistoryData update;
             if (hidden && revealedEntities.Contains(entity.Id))
@@ -7566,6 +7603,9 @@ public sealed class NativeMatch
             tags = snapshot.Tags;
         }
 #if ENGINE_SOURCE
+        // A retired option keeps its last disclosure. Its former parent may now be a public, unrelated card.
+        if (retiredChooseOneActors.Contains(id))
+            return resetEntities == null ? !revealedEntities.Contains(id) : rewindAnonymousEntities.Contains(id);
         if (privacyTargets.TryGetValue(id, out var targets))
         {
             var visited = new HashSet<int> { id };
@@ -7788,6 +7828,8 @@ public sealed class NativeMatch
             return size >= 20 ? "CFM_712_t20" : size >= 7 ? "CFM_712_t07" : size >= 4 ? "CFM_712_t04" : "CFM_712_t01";
         switch (cardId)
         {
+            // EX1_323 is a hero in the client. The legacy engine recipe plays the original minion.
+            case "EX1_323": return "VAN_EX1_323";
             case "CS2_034": return "HERO_08bp";
             case "CS2_102": return "HERO_01bp";
             case "CS1h_001": return "HERO_09bp";

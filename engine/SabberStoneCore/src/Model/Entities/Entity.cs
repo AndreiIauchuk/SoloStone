@@ -346,6 +346,8 @@ namespace SabberStoneCore.Model.Entities
             in IZone zone, in int id, in int zonePos, in IEntity creator)
         {
             Game game = controller.Game;
+            var currentOptions = id >= 0 && game.IdEntityDic.TryGetValue(id, out var previous)
+                ? previous.ChooseOnePlayables : null;
 
 			tags = tags ?? new EntityData();
 			//tags[GameTag.CARD_ID] = card.AssetId;
@@ -459,42 +461,13 @@ namespace SabberStoneCore.Model.Entities
 
 			if (result.ChooseOne || EitherSideRules.Supports(result.Card))
 			{
-				if (result.Card.Id == "TRL_343")
-				{ // Wardruid Loti
-					var data = new EntityData
-					{
-						[GameTag.CREATOR] = result.Id,
-						[GameTag.PARENT_CARD] = result.Id
-					};
-					IPlayable[] playables = new[]
-					{
-						FromCard(in controller, Cards.FromId("TRL_343at1"), data, controller.SetasideZone),
-						FromCard(in controller, Cards.FromId("TRL_343ct1"), data, controller.SetasideZone),
-						FromCard(in controller, Cards.FromId("TRL_343dt1"), data, controller.SetasideZone),
-						FromCard(in controller, Cards.FromId("TRL_343bt1"), data, controller.SetasideZone)
-					};
-
-					result.ChooseOnePlayables = playables;
-				}
-				else
-				{
-
-					Card[] options = ChooseOneOptions.Resolve(result.Card);
-					result.ChooseOnePlayables = new IPlayable[2];
-					result.ChooseOnePlayables[0] =
-						id < 0 ? FromCard(controller,
-								options[0],
-								ChooseOneOptions.OptionData(controller, result.Id, result.Card),
-								controller.SetasideZone) :
-							controller.SetasideZone.ToList().Find(p => p[GameTag.CREATOR] == result.Id && p.Card.Id == options[0].Id);
-
-					result.ChooseOnePlayables[1] =
-						id < 0 ? FromCard(controller,
-								options[1],
-								ChooseOneOptions.OptionData(controller, result.Id, result.Card),
-								controller.SetasideZone) :
-							controller.SetasideZone.ToList().Find(p => p[GameTag.CREATOR] == result.Id && p.Card.Id == options[1].Id);
-				}
+                var setaside = controller.SetasideZone;
+                bool legacyLoti = game.LegacyTwoBranchReplay && card.Id == "TRL_343";
+                result.ChooseOnePlayables = id < 0 || legacyLoti
+                    ? ChooseOneOptions.Create(controller, result, true, legacyLoti) :
+                    ChooseOneOptions.Resolve(result.Card).Select(option =>
+                        currentOptions?.FirstOrDefault(p => p?.Card.Id == option.Id) ?? setaside
+                            .LastOrDefault(p => p[GameTag.PARENT_CARD] == result.Id && p.Card.Id == option.Id)).ToArray();
 			}
 
 			Actions.RunProgressRules.OnCreated(controller, result);

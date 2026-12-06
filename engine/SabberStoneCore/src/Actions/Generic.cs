@@ -13,6 +13,7 @@
 #endregion
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SabberStoneCore.Auras;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Model;
@@ -456,6 +457,10 @@ namespace SabberStoneCore.Actions
                 // Cross-type board transforms need replacement rules; refuse before changing either entity.
                 if (p.Zone is BoardZone && p.Card.Type != newCard.Type &&
                     (p is BoardObject || newCard.Type == CardType.LOCATION)) return p;
+                var previousOptions = p.ChooseOnePlayables;
+                p.ChooseOnePlayables = null;
+                var retiredOptions = c.Game.History ? previousOptions?.Where(option => option != null)
+                    .Select(option => option.Id).ToArray() : null;
                 Card oldCard=p.Card;
                 DiscoverRealRules.ChangingDefinition(p);
                 // Captured printing metadata belongs to the old identity, even when enchantments are retained.
@@ -558,6 +563,7 @@ namespace SabberStoneCore.Actions
 						c.Game.PowerHistory.Add(new PowerHistoryChangeEntity()
 						{
 							CardId = newCard.Id,
+							RetiredChooseOneIds = retiredOptions,
 							Entity = new PowerHistoryEntity()
 							{
 								Id = p.Id,
@@ -617,6 +623,7 @@ namespace SabberStoneCore.Actions
 						c.Game.PowerHistory.Add(new PowerHistoryChangeEntity()
 						{
 							CardId = newCard.Id,
+							RetiredChooseOneIds = retiredOptions,
 							Entity = new PowerHistoryEntity()
 							{
 								Id = p.Id,
@@ -656,32 +663,8 @@ namespace SabberStoneCore.Actions
 
 				if (newCard.ChooseOne || EitherSideRules.Supports(newCard))
 				{
-					EntityData tags = null;
-					if (c.Game.History || EitherSideRules.Supports(newCard))
-					{
-						tags = ChooseOneOptions.OptionData(c, id, newCard);
-					}
-
-					if (newCard.AssetId == 43310)
-					{
-						var chooseOnes = new IPlayable[4];
-						chooseOnes[0] = Entity.FromCard(in c, Cards.FromId("TRL_343at1"), tags, c.SetasideZone);
-						chooseOnes[1] = Entity.FromCard(in c, Cards.FromId("TRL_343ct1"), tags, c.SetasideZone);
-						chooseOnes[2] = Entity.FromCard(in c, Cards.FromId("TRL_343dt1"), tags, c.SetasideZone);
-						chooseOnes[3] = Entity.FromCard(in c, Cards.FromId("TRL_343bt1"), tags, c.SetasideZone);
-
-						p.ChooseOnePlayables = chooseOnes;
-					}
-					else
-					{
-						if (p.ChooseOnePlayables == null)
-							p.ChooseOnePlayables = new IPlayable[2];
-
-
-						Card[] options = ChooseOneOptions.Resolve(newCard);
-						p.ChooseOnePlayables[0] = Entity.FromCard(c, options[0], tags, c.SetasideZone);
-						p.ChooseOnePlayables[1] = Entity.FromCard(c, options[1], tags, c.SetasideZone);
-					}
+                    p.ChooseOnePlayables = ChooseOneOptions.Create(c, p, c.Game.History || EitherSideRules.Supports(newCard),
+                        c.Game.LegacyTwoBranchReplay);
 				}
 
 				//switch (p.Zone.Type)

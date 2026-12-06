@@ -119,7 +119,6 @@ internal static partial class Program
     private static void HeroReplacementHistory(bool dump = false)
     {
         HeroSlotAcrossRoutes();
-        // The 37.0 client defines EX1_323 as a hero card; this legacy minion is only a ReplaceHeroTask packet-shape fixture, not client-playable.
         foreach (var (cardId, generated) in new[] { ("CORE_EX1_323", true), ("CORE_EX1_323", false),
             ("EX1_323", false), ("TLC_513t", false), ("CATA_190h", false), ("ICC_829", false), ("ICC_834", false) })
         {

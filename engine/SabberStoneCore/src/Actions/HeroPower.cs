@@ -61,7 +61,8 @@ namespace SabberStoneCore.Actions
 
 				// play block
 				if (game.History)
-					game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.PLAY, heroPower.Id, "", 0, target?.Id ?? 0));
+					game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.PLAY, heroPower.Id, "",
+						heroPower.ChooseOne && chooseOne > 0 && !UsesChooseBoth(heroPower) ? chooseOne - 1 : 0, target?.Id ?? 0));
 
 				game.Log(LogLevel.INFO, BlockType.ACTION, "HeroPowerBlock", !game.Logging? "":$"Play HeroPower {heroPower}[{heroPower.Card.Id}]{(target != null ? $" targeting {target}" : "")}.");
 

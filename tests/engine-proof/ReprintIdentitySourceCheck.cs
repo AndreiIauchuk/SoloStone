@@ -20,7 +20,7 @@ internal static class ReprintIdentitySourceCheck
         ("Model/HistoryFacts.Extensions.cs", "scope.Card.Id!=card.Id", "transfer bookkeeping on the very entity being moved"),
         ("Model/DarkGifts.cs", "e.Card.Id != except", "enchantment id filter"),
         ("Model/Rewind/RewindRules.cs", "source.Card.Id != t.SourceCardId", "rewind validation of the recorded source printing"),
-        ("Model/Entities/Entity.cs", "p.Card.Id == options[", "choose-one option lookup by exact option card"),
+        ("Model/Entities/Entity.cs", "Card.Id == option.Id", "choose-one option lookup by exact option card"),
         ("Actions/DecisionSpell.cs", "source.Card.AssetId != completion.DefinitionDbfId", "witness of the exact definition a decision was recorded with"),
         ("Actions/CostRules.cs", "e.Card.Id == original.Card.Id", "enchantment ordinal match when copying"),
         ("Actions/AutonomousTurnRules.cs", "Card.Id == ability", "lookup of a hero power by id"),

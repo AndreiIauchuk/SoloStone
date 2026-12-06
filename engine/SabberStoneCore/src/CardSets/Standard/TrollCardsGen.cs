@@ -181,7 +181,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// - ELITE = 1
 			// - CHOOSE_ONE = 1
 			// --------------------------------------------------------
-			cards.Add("TRL_343", new CardDef());
+			cards.Add("TRL_343", new CardDef(new Power { PowerTask = new TransformTask("TRL_343et1", EntityType.SOURCE) }));
 
 			// ------------------------------------------ SPELL - DRUID
 			// [TRL_243] Pounce - COST:0
@@ -304,7 +304,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// - ELITE = 1
 			// - TAUNT = 1
 			// --------------------------------------------------------
-			cards.Add("TRL_343at1", new CardDef());
+			cards.Add("TRL_343at1", new CardDef(new Power { PowerTask = new TransformTask("TRL_343at2", EntityType.SOURCE) }));
 
 			// ----------------------------------------- MINION - DRUID
 			// [TRL_343at2] Wardruid Loti (*) - COST:3 [ATK:1/HP:6]
@@ -327,7 +327,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// - ELITE = 1
 			// - RUSH = 1
 			// --------------------------------------------------------
-			cards.Add("TRL_343bt1", new CardDef());
+			cards.Add("TRL_343bt1", new CardDef(new Power { PowerTask = new TransformTask("TRL_343bt2", EntityType.SOURCE) }));
 
 			// ----------------------------------------- MINION - DRUID
 			// [TRL_343bt2] Wardruid Loti (*) - COST:3 [ATK:4/HP:2]
@@ -350,7 +350,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// - ELITE = 1
 			// - SPELLPOWER = 1
 			// --------------------------------------------------------
-			cards.Add("TRL_343ct1", new CardDef());
+			cards.Add("TRL_343ct1", new CardDef(new Power { PowerTask = new TransformTask("TRL_343ct2", EntityType.SOURCE) }));
 
 			// ----------------------------------------- MINION - DRUID
 			// [TRL_343ct2] Wardruid Loti (*) - COST:3 [ATK:1/HP:4]
@@ -371,7 +371,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// - STEALTH = 1
 			// - POISONOUS = 1
 			// --------------------------------------------------------
-			cards.Add("TRL_343dt1", new CardDef());
+			cards.Add("TRL_343dt1", new CardDef(new Power { PowerTask = new TransformTask("TRL_343dt2", EntityType.SOURCE) }));
 
 			// ----------------------------------------- MINION - DRUID
 			// [TRL_343dt2] Wardruid Loti (*) - COST:3 [ATK:1/HP:2]

@@ -363,8 +363,9 @@ public static class Program
             throw new InvalidOperationException($"rebuilt case {fresh.Id} differs from the record {old.Id}");
         fresh.ClonePoints = old.ClonePoints;
         OfflinePoolManifest pools = schema == 3 ? PoolSnapshots.ForReplay(old.PoolManifestHash) : null;
-        // A record without the policy version stays on the frozen pools unless it is being renewed.
-        Simulation.Finish(fresh, Simulation.Run(fresh, pools: pools, frozenRandomPools: old.RandomPoolPolicyVersion == null && !renewPools));
+        // Repairs replay with the recorded pool and transform-option policies unless the pool policy is being renewed.
+        Simulation.Finish(fresh, Simulation.Run(fresh, pools: pools, frozenRandomPools: old.RandomPoolPolicyVersion == null && !renewPools,
+            legacyTransformOptionTags: !old.IndependentTransformOptionTags, legacyChoiceResolution: !old.ResolvedChooseOneBranches));
         if (schema == 3)
         {
             if (fresh.PoolManifestHash != old.PoolManifestHash) throw new InvalidOperationException("pool snapshot was not used");

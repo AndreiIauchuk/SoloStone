@@ -101,7 +101,11 @@ namespace SabberStoneCore.Kettle
                 int healing = Actions.HealingRules.Bonus(controller);
                 if (healing != 0) player.PowerEntity.Tags[(GameTag)2333] = healing;
             }
-            return new PowerHistoryResetGame { CreateGame = create, SourceIsRewind = true };
+            var retiredOptions = game.IdEntityDic.Values.Where(option => option[GameTag.PARENT_CARD] > 0
+                && game.IdEntityDic.TryGetValue(option[GameTag.PARENT_CARD], out var parent)
+                && parent.ChooseOnePlayables?.Any(active => active.Id == option.Id) != true);
+            return new PowerHistoryResetGame { CreateGame = create, SourceIsRewind = true,
+                RetiredChooseOneIds = retiredOptions.Select(option => option.Id).ToArray() };
         }
 
 		public static PowerHistoryFullEntity FullEntity(IPlayable playable, bool reset = false)
@@ -1395,6 +1399,10 @@ namespace SabberStoneCore.Kettle
         public PowerType PowerType => PowerType.RESET_GAME;
         public PowerHistoryCreateGame CreateGame { get; set; }
         public bool SourceIsRewind { get; set; } = true;
+        [field: NonSerialized]
+        internal int[] RetiredChooseOneIds { get; set; }
+        /// <summary>Retired option actors in the restored checkpoint, for native projection.</summary>
+        public IReadOnlyList<int> RetiredChooseOneOptions() => RetiredChooseOneIds ?? Array.Empty<int>();
         public string Print() => $"{PowerType} SourceIsRewind={SourceIsRewind}\n{CreateGame.Print()}";
     }
 
@@ -1611,6 +1619,10 @@ namespace SabberStoneCore.Kettle
 		public PowerType PowerType => PowerType.CHANGE_ENTITY;
 		public string CardId { get; set; }
 		public PowerHistoryEntity Entity { get; set; }
+		[field: NonSerialized]
+		internal int[] RetiredChooseOneIds { get; set; }
+		/// <summary>Option actors retired by this transformation, for native projection.</summary>
+		public IReadOnlyList<int> RetiredChooseOneOptions() => RetiredChooseOneIds ?? Array.Empty<int>();
 
 		public string Print()
 		{

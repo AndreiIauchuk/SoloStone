@@ -41,6 +41,9 @@ site ClientBridge.Initialize | Method | Network.SetFavoritePetVariant (not on th
 site ClientBridge.Initialize | MoveNext | (unknown iterator) # rows above cover the board-load Single(...) lookup, the mass-page iterator reached through NativeUIProbe.MassPageMoveNext, and Hook calls whose generic parameter lists the scanner spells differently than the client
 site ClientBridge.Initialize | Patch | (target not known from the IL) # rows above cover the board-load Single(...) lookup, the mass-page iterator reached through NativeUIProbe.MassPageMoveNext, and Hook calls whose generic parameter lists the scanner spells differently than the client
 
+# ClientBridge.InstallAssemblePicker
+row M AlternateChoiceDisplayController ShouldUseAssembleDisplayOption System.Boolean(ChoiceCardMgr+ChoiceState,Entity) # the prefix writes a bool result; the reflected lookup pins only the parameters
+
 # ClientBridge.PatchAuraRemoval
 site ClientBridge.PatchAuraRemoval | Method | (unknown type) # engine reflection on SabberStoneCore (hash-pinned, not the client): Aura.RemoveInternal
 

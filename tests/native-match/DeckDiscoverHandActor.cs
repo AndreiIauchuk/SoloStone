@@ -195,7 +195,12 @@ internal static partial class Program
         foreach (var row in rows)
         {
             int id = SnapshotEntity(row);
-            if (id != 0) state[id] = (SnapshotName(row), SnapshotTag(row, GameTag.ZONE));
+            if (id != 0)
+            {
+                var snapshot = row.HasFullEntity ? row.FullEntity : row.HasShowEntity ? row.ShowEntity : row.ChangeEntity;
+                var zone = snapshot.Tags.LastOrDefault(t => t.Name == (int)GameTag.ZONE);
+                state[id] = (snapshot.Name, zone?.Value ?? state.GetValueOrDefault(id).Zone);
+            }
             if (row.HasHideEntity) state[row.HideEntity.Entity] = ("", row.HideEntity.Zone);
             if (row.HasTagChange && row.TagChange.Tag == (int)GameTag.ZONE)
                 state[row.TagChange.Entity] = (state.GetValueOrDefault(row.TagChange.Entity).Card ?? "", row.TagChange.Value);

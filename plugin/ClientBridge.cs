@@ -13,7 +13,7 @@ using UnityEngine;
 using SabberStoneCore.Tasks.SimpleTasks;
 using SabberStoneCore.Auras;
 
-internal static class ClientBridge
+internal static partial class ClientBridge
 {
     private static readonly string[] RequiredPaladinDefinitions = {
         "HERO_04", "HERO_04bp", "CS2_101t",
@@ -86,6 +86,7 @@ internal static class ClientBridge
         runId = launch.RunId;
         harmony.Patch(AccessTools.Method(typeof(GameState), nameof(GameState.CanTargetCardsInHand)),
             postfix: new HarmonyMethod(typeof(ClientBridge), nameof(RefreshHandChoiceTargeting)));
+        InstallAssemblePicker(harmony);
         NativeBigCardWatchdog.Initialize(harmony);
         NativeSpellWatchdog.Initialize(harmony);
         NativeSigilGuard.Initialize(harmony, logger);

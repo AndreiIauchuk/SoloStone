@@ -327,6 +327,7 @@ F	Assembly-CSharp	CatalogNetworkPages	m_placements	*
 F	Assembly-CSharp	CheckBox	m_check	UnityEngine.GameObject
 F	Assembly-CSharp	CheckBox	m_uberText	*
 F	Assembly-CSharp	ChoiceCardMgr	m_friendlyChoicesShown	*
+F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_cards	System.Collections.Generic.List`1<Card>
 F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_choiceDisplayType	ChoiceCardMgr+ChoiceState+ChoiceDisplayType
 F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_choiceID	System.Int32
 F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_hasBeenConcealed	System.Boolean
@@ -845,6 +846,8 @@ M	Assembly-CSharp	AlertPopup	GetInfo	AlertPopup+PopupInfo()
 M	Assembly-CSharp	AlertPopup	Hide	*
 M	Assembly-CSharp	AlertPopup	UpdateLayout	*
 M	Assembly-CSharp	AlertPopup+ResponseCallback	Invoke	System.Void(AlertPopup+Response,System.Object)
+M	Assembly-CSharp	AlternateChoiceDisplayController	ShouldUseAssembleDisplayOption	(ChoiceCardMgr+ChoiceState,Entity)
+M	Assembly-CSharp	AlternateChoiceDisplayController	ShouldUseAssembleDisplayOption	System.Boolean(ChoiceCardMgr+ChoiceState,Entity)
 M	Assembly-CSharp	AnimatedLowPolyPack	Init	System.Void(System.Int32,UnityEngine.Vector3,UnityEngine.Vector3,System.Boolean,System.Boolean)
 M	Assembly-CSharp	AnimationUtil	ShowWithPunch	System.Void(UnityEngine.GameObject,UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Vector3,System.String,System.Boolean,UnityEngine.GameObject,System.Object,AnimationUtil+DelOnShownWithPunch)
 M	Assembly-CSharp	ArcaneDustAmount	UpdateCurrentDustAmount	System.Void()
@@ -3362,6 +3365,7 @@ T	Assembly-CSharp	AlertPopup+PopupInfo+IconSet
 T	Assembly-CSharp	AlertPopup+Response		
 T	Assembly-CSharp	AlertPopup+ResponseCallback		
 T	Assembly-CSharp	AlertPopup+ResponseDisplay		
+T	Assembly-CSharp	AlternateChoiceDisplayController		
 T	Assembly-CSharp	Anchor		
 T	Assembly-CSharp	AnimatedLowPolyPack		
 T	Assembly-CSharp	AnimationUtil		

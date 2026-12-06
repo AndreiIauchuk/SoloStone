@@ -24,6 +24,7 @@
     <Compile Include="../../plugin/NativeDeckCodeImport.cs" Link="NativeDeckCodeImport.cs" />
     <Compile Include="../../plugin/NativeDeckCodeProfile.cs" Link="NativeDeckCodeProfile.cs" />
     <Compile Include="../../plugin/NativeDeckRunes.cs" Link="NativeDeckRunes.cs" />
+    <Compile Include="../../plugin/ClientBridge.Assemble.cs" Link="ClientBridge.Assemble.cs" />
     <Compile Include="../../plugin/ClientBindings.cs" Link="ClientBindings.cs" />
     <EmbeddedResource Include="../../plugin/classic-bindings.txt" LogicalName="classic-bindings.txt" />
     <Compile Include="../../plugin/NativeMatch.cs" Link="NativeMatch.cs" />
