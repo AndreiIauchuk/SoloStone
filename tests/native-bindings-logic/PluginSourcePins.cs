@@ -110,19 +110,27 @@ internal static class PluginSourcePins
             "TAG_PREMIUM.DIAMOND ? TAG_PREMIUM.GOLDEN",
             "UseFirstDragonPremiumMaterial(__instance, entity, texture)", "material.mainTexture == null", "material.mainTexture = partTexture" })
             if (!creation.Contains(required)) failures.Add("Creation portrait hook lost: " + required);
-        if (!File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs")).Contains("NativeCreationPortrait.Install(harmony, log)"))
+        var bridge = ReleaseSource(File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs")));
+        if (!bridge.Contains("NativeCreationPortrait.Install(harmony, log)"))
             failures.Add("Creation portrait hook is not installed by ClientBridge");
+        var presence = ReleaseSource(File.ReadAllText(Path.Combine(root, "plugin/NativeNpcPresence.cs")));
+        if (!bridge.Contains("match.NativeHumanSorrySupported = NativeNpcPresence.HumanSorrySupported")
+            || !presence.Contains("\"DetermineAvailableEmotes\"), nameof(SelectSorryEmote)")
+            || !presence.Contains("nameof(EmoteHandler.ShowEmotes)), nameof(RefreshSorryEmote)")
+            || !presence.Contains("nameof(BeforeDetermineEmotes), postfix: false")
+            || !bridge.Contains("NativeNpcPresence.RestoreSorryEmote();"))
+            failures.Add("Release must refresh and install the native Wow-to-Sorry menu slot");
         // #185 (review follow-up): the menu idle kick is suppressed at its own source, InactivePlayerKicker.CheckInactivity,
         // and the game-server connection hooks stay installed. DisconnectFromGameServer keeps its retail meaning outside a
         // staged match: the client's own cleanup for Unload and GameCanceled must still run.
-        string bridge = File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs"));
-        if (!bridge.Contains("\"IsConnectedToGameServer\", nameof(Connected)") || !bridge.Contains("\"DisconnectFromGameServer\", nameof(Disconnect)"))
+        string bridgeRaw = File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs"));
+        if (!bridgeRaw.Contains("\"IsConnectedToGameServer\", nameof(Connected)") || !bridgeRaw.Contains("\"DisconnectFromGameServer\", nameof(Disconnect)"))
             failures.Add("the game-server connection hooks must stay installed (QueueDispatcher.IsConnectedToGameServer, Network.DisconnectFromGameServer)");
-        if (!bridge.Contains("\"CheckInactivity\", nameof(SuppressIdleKick)"))
+        if (!bridgeRaw.Contains("\"CheckInactivity\", nameof(SuppressIdleKick)"))
             failures.Add("the client's idle kicker must be patched at its own source (InactivePlayerKicker.CheckInactivity, #185)");
-        int disconnectAt = bridge.IndexOf("private static bool Disconnect(Network.DisconnectReason __0)", StringComparison.Ordinal);
-        int disconnectEnd = bridge.IndexOf("private static bool DropSend(", disconnectAt, StringComparison.Ordinal);
-        string disconnectBody = disconnectAt < 0 || disconnectEnd < 0 ? "" : bridge.Substring(disconnectAt, disconnectEnd - disconnectAt);
+        int disconnectAt = bridgeRaw.IndexOf("private static bool Disconnect(Network.DisconnectReason __0)", StringComparison.Ordinal);
+        int disconnectEnd = bridgeRaw.IndexOf("private static bool DropSend(", disconnectAt, StringComparison.Ordinal);
+        string disconnectBody = disconnectAt < 0 || disconnectEnd < 0 ? "" : bridgeRaw.Substring(disconnectAt, disconnectEnd - disconnectAt);
         if (!disconnectBody.Contains("if (!staged) return true;"))
             failures.Add("DisconnectFromGameServer stays scoped to staged matches: outside one the client's own cleanup (Unload, GameCanceled) must run (#185 review)");
         if (!disconnectBody.Contains("private static bool SuppressIdleKick() => false;"))

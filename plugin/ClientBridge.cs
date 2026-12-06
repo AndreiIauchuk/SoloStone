@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using BepInEx.Logging;
 using Blizzard.T5.Jobs;
 using Blizzard.T5.Core.Utils;
@@ -158,6 +161,19 @@ internal static partial class ClientBridge
             catch (Exception) { return null; }
         };
         Patch(harmony, typeof(Card), "OnActorChanged", nameof(RepairNullToPlayActor), new[] { typeof(Actor) });
+        InstallTyphoonCleanup(harmony);
+#if ENGINE_SOURCE
+        harmony.Patch(AccessTools.Method(typeof(GameEntity), nameof(GameEntity.NotifyOfKeywordHelpPanelDisplay), new[] { typeof(Entity) }),
+            postfix: new HarmonyMethod(typeof(ClientBridge), nameof(ShowFollowTooltip)));
+#endif
+        dormantFullInitialization = false;
+        try
+        {
+            harmony.Patch(AccessTools.Method(typeof(Entity), nameof(Entity.OnRealTimeFullEntity)),
+                postfix: new HarmonyMethod(typeof(ClientBridge), nameof(InitializeDormantActor)));
+            dormantFullInitialization = true;
+        }
+        catch (Exception error) { log.LogWarning("Dormant actor initialization hook unavailable: " + error.Message); }
         NativeCreationPortrait.Install(harmony, log);
         NativeNpcPresence.Install(harmony, log, () => staged ? match : null);
         StartupTiming.Mark("bridge-npc-presence");
@@ -168,6 +184,104 @@ internal static partial class ClientBridge
             harmony.Patch(instantiate, postfix: new HarmonyMethod(typeof(ClientBridge), nameof(BoardLoadRejected)));
         }
         catch (Exception error) { log.LogWarning("boards: synchronous rejection hook unavailable " + error); }
+    }
+
+    private static readonly FieldInfo DeathOverride = AccessTools.Field(typeof(Card), "m_customDeathSpellOverride");
+    private static readonly MethodInfo ReleaseCardSpell = AccessTools.Method(typeof(Card), "ReleaseCardSpell");
+    private static readonly FieldInfo KeywordDeathsSuppressed = AccessTools.Field(typeof(Card), "m_suppressKeywordDeaths");
+    private static readonly FieldInfo KeywordDeathDelay = AccessTools.Field(typeof(Card), "m_keywordDeathDelaySec");
+    private static readonly FieldInfo OverrideSuppressesKeywords = AccessTools.Field(typeof(OverrideCustomDeathSpell), "m_SuppressKeywordDeaths");
+    private static readonly FieldInfo OverrideKeywordDelay = AccessTools.Field(typeof(OverrideCustomDeathSpell), "m_KeywordDeathDelay");
+    private static readonly FieldInfo SpellTaskList = AccessTools.Field(typeof(Spell), "m_taskList");
+    private static readonly MethodInfo SpellSourceCard = AccessTools.Method(typeof(Spell), "GetSourceCard");
+    private static readonly ConditionalWeakTable<Card, TyphoonDeathOverride> TyphoonOverrides = new ConditionalWeakTable<Card, TyphoonDeathOverride>();
+    private static bool dormantFullInitialization;
+
+    private static void InstallTyphoonCleanup(Harmony harmony)
+    {
+        try
+        {
+            if (DeathOverride == null || ReleaseCardSpell == null || KeywordDeathsSuppressed == null || KeywordDeathDelay == null
+                || OverrideSuppressesKeywords == null || OverrideKeywordDelay == null || SpellTaskList == null || SpellSourceCard == null)
+                throw new MissingMemberException("custom death spell fields");
+            Patch(harmony, typeof(Card), nameof(Card.TransitionToZone), nameof(ResetDeckFlightDeathOverride), new[] { typeof(Zone), typeof(ZoneChange) });
+            harmony.Patch(AccessTools.Method(typeof(OverrideCustomDeathSpell), "OnAction"),
+                transpiler: new HarmonyMethod(typeof(ClientBridge), nameof(TrackTyphoonOverride)));
+        }
+        catch (Exception error) { log.LogWarning("Typhoon death override cleanup unavailable: " + error.Message); }
+    }
+
+    private static IEnumerable<CodeInstruction> TrackTyphoonOverride(IEnumerable<CodeInstruction> instructions)
+    {
+        var rows = instructions.ToList();
+        var install = AccessTools.Method(typeof(Card), nameof(Card.OverrideCustomDeathSpell), new[] { typeof(Spell) });
+        var call = rows.Single(row => row.Calls(install));
+        int index = rows.IndexOf(call);
+        var source = new CodeInstruction(OpCodes.Ldarg_0);
+        source.labels.AddRange(call.labels);
+        source.blocks.AddRange(call.blocks);
+        rows[index] = source;
+        rows.Insert(index + 1, new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(ClientBridge), nameof(InstallTrackedDeathOverride))));
+        return rows;
+    }
+
+    private static void InstallTrackedDeathOverride(Card card, Spell death, OverrideCustomDeathSpell effect)
+    {
+        bool typhoon = staged && match != null
+            && ((SpellTaskList.GetValue(effect) as PowerTaskList)?.GetSourceEntity(false)?.GetCardId() == "EDR_232"
+                || (SpellSourceCard.Invoke(effect, null) as Card)?.GetEntity()?.GetCardId() == "EDR_232");
+        if (!typhoon)
+        {
+            card.OverrideCustomDeathSpell(death);
+            TyphoonOverrides.Remove(card);
+            return;
+        }
+
+        var previous = DeathOverride.GetValue(card);
+        bool suppressed = (bool)KeywordDeathsSuppressed.GetValue(card);
+        float delay = (float)KeywordDeathDelay.GetValue(card);
+        card.OverrideCustomDeathSpell(death);
+        var installed = DeathOverride.GetValue(card);
+        if (installed == null || ReferenceEquals(previous, installed)) return;
+        TyphoonOverrides.Remove(card);
+        TyphoonOverrides.Add(card, new TyphoonDeathOverride(card.GetEntity(), installed, card.GetZone() is ZoneDeck,
+            suppressed, delay, (bool)OverrideSuppressesKeywords.GetValue(effect), (float)OverrideKeywordDelay.GetValue(effect)));
+    }
+
+    private static void ResetDeckFlightDeathOverride(Card __instance, Zone __0, ZoneChange __1)
+    {
+        if (!TyphoonOverrides.TryGetValue(__instance, out var tracked)) return;
+        var from = __1?.GetSourceZone() ?? __instance.GetZone();
+        if (from is ZonePlay && __0 is ZoneDeck) tracked.EnteredDeck = true;
+        if (!(__0 is ZoneHand || __0 is ZonePlay) || __0 == __instance.GetZone()) return;
+        TyphoonOverrides.Remove(__instance);
+        if (!tracked.ShouldRelease(__instance.GetEntity(), DeathOverride.GetValue(__instance))) return;
+
+        var spell = new[] { tracked.Spell };
+        ReleaseCardSpell.Invoke(__instance, spell);
+        DeathOverride.SetValue(__instance, null);
+        if ((bool)KeywordDeathsSuppressed.GetValue(__instance) == tracked.InstalledSuppression)
+            __instance.SuppressKeywordDeaths(tracked.PreviousSuppression);
+        if ((float)KeywordDeathDelay.GetValue(__instance) == tracked.InstalledDelay)
+            __instance.SetKeywordDeathDelaySec(tracked.PreviousDelay);
+    }
+
+#if ENGINE_SOURCE
+    private static void ShowFollowTooltip(Entity __0, ref string[] __result)
+    {
+        if (__result != null || !OwnsLiveMatch || __0.GetZone() != TAG_ZONE.HAND
+            || __0.GetController()?.IsFriendlySide() != true) return;
+        var grant = __0.GetEnchantments()?.Find(enchantment => enchantment.GetTag(GAME_TAG.ATTACHED) == __0.GetEntityId()
+            && SabberStoneCore.Actions.FollowRules.IsGrantCard(enchantment.GetCardId()));
+        if (grant != null)
+            __result = new[] { grant.GetName(), CardTextBuilder.GetRawCardTextInHand(grant.GetCardId()) };
+    }
+#endif
+
+    private static void InitializeDormantActor(Entity __instance)
+    {
+        // The native FULL initializer omits the real-time Dormant field set by TAG_CHANGE.
+        if (staged && match != null) __instance.SetRealTimeIsDormant(__instance.IsDormant() ? 1 : 0);
     }
 
     internal static void InstallNpcWorld()
@@ -393,6 +507,8 @@ internal static partial class ClientBridge
                 NativeTestControl.SendFailed(error);
             }
         }
+        if (!gameplay || !localConnected || match?.Game?.State == SabberStoneCore.Enums.State.COMPLETE)
+            NativeNpcPresence.RestoreSorryEmote();
         NativeSpellWatchdog.Update(OwnsLiveMatch, matchId, log);
 #if ENGINE_SOURCE
         if (OwnsLiveMatch) match?.TickChoiceWatchdog();
@@ -595,6 +711,7 @@ internal static partial class ClientBridge
         match.NativeNpcTurnSynchronized = NpcTimerSynchronized;
         match.NativeNpcBusyReason = NpcClientBusyReason;
 #if ENGINE_SOURCE
+        match.NativeDormantFullInitialization = dormantFullInitialization;
         match.NativeOpposingChoiceRevealed = OpposingChoiceRevealed;
         match.NativeNpcPowerIdle = NpcPowerIdle;
         match.NativeOpposingSourceSpellActive = OpposingSourceSpellActive;
@@ -602,6 +719,8 @@ internal static partial class ClientBridge
         match.NativeHumanChoicePresentation = HumanChoicePresentation;
 #endif
         match.NativeNpcSquelched = NativeNpcPresence.NpcSquelched;
+        match.NativeHumanSorrySupported = NativeNpcPresence.HumanSorrySupported;
+        match.NativeNpcSorrySupported = NativeNpcPresence.NpcSorrySupported;
         match.NativeNpcUserUI = SendNpcUserUI;
         // START taunt playback is not reliably exposed by client state; qualification may override the default.
         match.NativeNpcStartingTaunt = () => match.PresentationSettings.NativeStartingTaunt;

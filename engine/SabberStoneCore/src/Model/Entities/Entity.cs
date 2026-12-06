@@ -334,16 +334,17 @@ namespace SabberStoneCore.Model.Entities
 		/// <param name="id">The EntityID to assign to the newly created entity.</param>
 		/// <param name="zonePos">The position to be placed when the entity is summoned to Board.</param>
 		/// <param name="creator">The creator entity of the new entity.</param>
+		/// <param name="rebornFrom">The original entity ID for a Reborn creation.</param>
 		/// <returns></returns>
 		/// <exception cref="EntityException"></exception>
 		public static IPlayable FromCard(in Controller controller, in Card card,
 			IDictionary<GameTag, int> tags = null,
 			in IZone zone = null, in int id = -1, in int zonePos = -1,
-			in IEntity creator = null)
-		    => Create(controller, Loader.ClassicMatchCatalog.Resolve(controller.Game, card), tags, zone, id, zonePos, creator);
+			in IEntity creator = null, int rebornFrom = 0)
+		    => Create(controller, Loader.ClassicMatchCatalog.Resolve(controller.Game, card), tags, zone, id, zonePos, creator, rebornFrom);
 
         private static IPlayable Create(in Controller controller, in Card card, IDictionary<GameTag, int> tags,
-            in IZone zone, in int id, in int zonePos, in IEntity creator)
+            in IZone zone, in int id, in int zonePos, in IEntity creator, int rebornFrom)
         {
             Game game = controller.Game;
             var currentOptions = id >= 0 && game.IdEntityDic.TryGetValue(id, out var previous)
@@ -440,7 +441,11 @@ namespace SabberStoneCore.Model.Entities
 					});
 				}
 				else
-					controller.Game.PowerHistory.Add(PowerHistoryBuilder.FullEntity(result));
+				{
+					var full = PowerHistoryBuilder.FullEntity(result);
+					full.RebornFrom = rebornFrom;
+					controller.Game.PowerHistory.Add(full);
+				}
 			}
 
 			if (zone != null) // add entity to the appropriate zone if it was given

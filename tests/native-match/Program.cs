@@ -14,6 +14,7 @@ using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using SabberStoneCore.Tasks.SimpleTasks;
 using SabberStoneCore.Tasks;
+using EngineEntity = SabberStoneCore.Model.Entities.Entity;
 using EngineGame = SabberStoneCore.Model.Game;
 using EngineZone = SabberStoneCore.Enums.Zone;
 using NativeOption = PegasusGame.Option;
@@ -81,6 +82,20 @@ internal static partial class Program
         foreach (string moved in new[] { "--rematch-only", "--canonical-privacy-assertions-only" })
             if (args.Contains(moved)) throw new ArgumentException(moved + " moved to the native-match-logic suite");
         ControllerAdmissionInvariant.Install();
+        if (args.Contains("--visuals-fx-only"))
+        {
+            NativeMatch.ClockFreeBot = true;
+            DormantEntryHistory();
+            DormantCopyHistory();
+            EffectSummonSlotHistory();
+            StartingCoinPremium();
+            RebornPremiumHistory();
+            FollowHistory();
+            LeaveBoardHistory();
+            Unpinned_IllusionPrivacyAndEmotes();
+            DefileWavePacing();
+            return;
+        }
         if (args.Length == 3 && args[0] == "--classic-fallback") { ClassicFallback(args[1], args[2]); return; }
         if (args.Contains("--classic-profile-only")) { ClassicProfileProof(); return; }
         if (args.Contains("--classic-match-only")) { ClassicMatchProof(); return; }
@@ -190,7 +205,7 @@ internal static partial class Program
         PetLikesAndTreats();
         DeckCosmeticsSaveTests.Run();
         if (args.Contains("--cosmetics-only")) return;
-        if (args.Contains("--premium-only")) { PremiumDeckAndGoldenHeroHistory(); NpcPremiumTests(); return; }
+        if (args.Contains("--premium-only")) { PremiumDeckAndGoldenHeroHistory(); StartingCoinPremium(); RebornPremiumHistory(); NpcPremiumTests(); return; }
         if (args.Contains("--npc-premium-only")) { NpcPremiumTests(); return; }
         if (args.Contains("--start-universe-only")) { StartUniverseAndTrap(); return; }
         if (args.Contains("--deck-discover-hand-only")) { DeckDiscoverHandActor(); return; }
@@ -223,7 +238,7 @@ internal static partial class Program
         if (args.Contains("--quest-complete-only")) { NativeMatch.ClockFreeBot = true; QuestCompleteHistory(); return; }
         if (args.Contains("--subspell-only")) { ModernSubSpellHistory(); return; }
         if (args.Contains("--spell-vfx-only")) { SpellVfxHistory(); return; }
-        if (args.Contains("--defile-only")) { DefilePrivateTagsNeverReachWire(); return; }
+        if (args.Contains("--defile-only")) { DefilePrivateTagsNeverReachWire(); DefileWavePacing(); return; }
         if (args.Contains("--powered-up-only")) { PoweredUpGlowTests.Run(); return; }
         if (args.Contains("--showcase-only")) { FairViewHiddenOfferProof.Run(); return; }
         if (args.Contains("--keywords-only"))
@@ -242,6 +257,8 @@ internal static partial class Program
         if (GroupProofs.TryRun(args.Except(new[] { "--hand-buff-only", "--printed-tags-only", "--history-fields-only",
                 "--spell-power-only", "--reveal-animation-only" }).ToArray())) return;
         PremiumDeckAndGoldenHeroHistory();
+        StartingCoinPremium();
+        RebornPremiumHistory();
         NpcPremiumTests();
         StartUniverseAndTrap();
         Unpinned_BonusEffectsHistory();
@@ -285,6 +302,7 @@ internal static partial class Program
         KingLlanePlayHistory();
         PlayEffectOnceHistory();
         EffectSummonSlotHistory();
+        DormantEntryHistory();
         AnnouncerRewindHistory();
         RewindAfterOpposingBurn();
         RewindAfterAttemptBurn();
@@ -311,6 +329,7 @@ internal static partial class Program
         }
         HistoryFieldsAndPrivacy();
         DefilePrivateTagsNeverReachWire();
+        DefileWavePacing();
         if (args.Contains("--spell-power-only"))
         {
             SpellPowerSummaryTracksAcceptedActions();
@@ -2331,6 +2350,48 @@ internal static partial class Program
             "Defile must run multiple waves and clear its private budget");
         capture.SerializeAll();
         Console.WriteLine("PASS Defile active-wave private tags excluded from snapshots and tag changes");
+    }
+
+    private static void DefileWavePacing()
+    {
+        foreach (bool bot in new[] { false, true })
+        {
+            var (match, capture) = AnimationMatch(bot);
+            var owner = match.Game.CurrentPlayer;
+            var source = EngineEntity.FromCard(owner, Cards.FromId("ICC_041"), zone: owner.HandZone);
+            for (int health = 1; health <= 4; health++)
+            {
+                var minion = (Minion)EngineEntity.FromCard(owner.Opponent, Cards.FromId("CS2_182"), zone: owner.Opponent.BoardZone);
+                minion.BaseHealth = health == 4 ? 8 : health;
+            }
+            FlushFieldHistory(match);
+            int cursor = capture.Packets.Count;
+            if (bot)
+            {
+                InvokeProcess(match, PlayCardTask.Any(owner, source));
+                FlushFieldHistory(match);
+            }
+            else SendCardOption(match, capture, source.Id);
+            var rows = History(capture, cursor);
+            var waves = rows.Select((row, index) => (row, index)).Where(e => e.row.HasPowerStart
+                && e.row.PowerStart.Source == source.Id && (int)e.row.PowerStart.Type == (int)BlockType.POWER)
+                .Select(e => e.index).ToArray();
+            Check(waves.Length == 4, "Defile has four authored POWER waves");
+            for (int i = 0; i < waves.Length; i++)
+            {
+                var wave = rows.Skip(waves[i]).Take(i + 1 < waves.Length ? waves[i + 1] - waves[i] : rows.Count).ToList();
+                int hit = wave.FindLastIndex(row => row.HasMetaData && row.MetaData.Type == HistoryMeta.Type.DAMAGE);
+                int pause = wave.FindIndex(row => row.HasMetaData && row.MetaData.Type == HistoryMeta.Type.ARTIFICIAL_PAUSE
+                    && row.MetaData.Data == 350);
+                Check(hit >= 0 && (i == waves.Length - 1 ? pause == -1 : pause > hit),
+                    $"Defile wave {i + 1}: damage row {hit}, pause row {pause}. Only continuing waves pause after damage.");
+                int deaths = wave.FindIndex(row => row.HasPowerStart && (int)row.PowerStart.Type == (int)BlockType.DEATHS);
+                if (i > 0) Check(deaths >= 0 && deaths < hit, "previous wave's deaths resolve before the next wave hits");
+            }
+            CheckPlayAdmission(capture, "Defile");
+            capture.SerializeAll();
+        }
+        Console.WriteLine("PASS Defile pacing: four POWER waves, three client pauses, both seats");
     }
 
     private static void WeaponKeywordLossClearsHeroAndWeapon()

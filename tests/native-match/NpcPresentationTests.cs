@@ -164,7 +164,7 @@ internal static class NpcPresentationTests
         var match = Match(NpcCatalog.All[0], new List<object>(), ui, true);
         var values = new Dictionary<string, int> { { "Greetings", (int)EmoteType.GREETINGS },
             { "WellPlayed", (int)EmoteType.WELL_PLAYED }, { "Thanks", (int)EmoteType.THANKS },
-            { "Wow", 33 }, { "Oops", (int)EmoteType.OOPS }, { "Sorry", (int)EmoteType.SORRY },
+            { "Wow", 33 }, { "Oops", (int)EmoteType.OOPS },
             { "Threaten", (int)EmoteType.THREATEN } };
         foreach (var pair in values)
         {
@@ -200,7 +200,11 @@ internal static class NpcPresentationTests
             match.NpcClock = () => now;
             Probe(match, NpcReaction.ReplyToHumanEmote, pair.Value);
             match.SendChoices(packets.OfType<EntityChoices>().Last(p => p.PlayerId == 1).Id, new List<int>());
-            if (pair.Key == 6) match.Game.Player1[SabberStoneCore.Actions.NativeTailRules.SorryEnabled] = 1;
+            if (pair.Key == 6)
+            {
+                match.Game.Player1[SabberStoneCore.Actions.NativeTailRules.SorryEnabled] = 1;
+                match.NativeHumanSorrySupported = () => true;
+            }
             Check(match.ReceiveNativeEmote(pair.Key) == (pair.Value != null), "native send acceptance mismatch " + pair.Key);
             match.TickNpc(); now = 1201; match.TickNpc();
             Check(ui.Count(p => p.HasEmote) == (pair.Value == null ? 0 : 1), "native send mapping/reply missing: " + pair.Key);

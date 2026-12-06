@@ -985,8 +985,7 @@ public sealed class NativeMatch
         if (scenarioSet && DebugScenario == null)
         {
             // A rejected scenario must not leave its NPC hero, skin or deck behind (a run's own encounter stays). Nothing has
-            // been sent or recorded yet: recreate from the same seed; the player's deck entities keep their ids, and with
-            // them their premium assignments.
+            // been sent or recorded yet: recreate from the same seed and assign finishes to the actual starting decks.
             if (Encounter == null) activeEncounter = null;
             npcPilot = CreateNpcPilot(npcDifficulty, out npcProfile);
             var ordinary = Configure(activeEncounter);
@@ -994,7 +993,7 @@ public sealed class NativeMatch
                 || ordinary.PoolFormat != config.PoolFormat)
             {
                 config = ordinary;
-                Game = CreateOpeningGame(config, null);
+                Game = CreateOpeningGame(config, entityPremiums);
             }
         }
 #endif
@@ -1032,6 +1031,9 @@ public sealed class NativeMatch
                 () => NpcClock(), () => NpcEmotesSquelched, SendNpcPresentation, NpcMemory);
     }
 
+    private static bool AllPremium(Controller owner, Dictionary<int, int> premiums) => owner.DeckZone.Count > 0
+        && owner.DeckZone.All(card => premiums.TryGetValue(card.Id, out int premium) && premium > 0);
+
     private EngineGame CreateOpeningGame(GameConfig config, Dictionary<int, int> premiums)
     {
         var game = new EngineGame(config);
@@ -1040,6 +1042,7 @@ public sealed class NativeMatch
         game.CycleBudgetExhaustedDiagnostic = message => BotTrace?.Invoke("CLEANUP_CYCLE_LIMIT " + message + " (the game ends)");
 #endif
 
+        premiums?.Clear();
         if (premiums != null && premiumDeckCards != null)
         {
             var byCard = premiumDeckCards.GroupBy(card => card.Id, StringComparer.Ordinal)
@@ -1063,7 +1066,16 @@ public sealed class NativeMatch
             }
             catch (Exception error) { BotTrace?.Invoke("npc premium fallback: " + error.Message); }
         }
+        bool humanPremiumDeck = premiums != null && AllPremium(game.Player1, premiums);
+        bool npcPremiumDeck = premiums != null && AllPremium(game.Player2, premiums);
         game.StartGame();
+        if (premiums != null)
+        {
+            var recipient = game.FirstPlayer.Opponent;
+            int coin = recipient.HandZone.Where(card => card.Card.Id == "GAME_005" && card[GameTag.CREATOR] == recipient.PlayerId)
+                .Select(card => card.Id).SingleOrDefault();
+            if (coin != 0 && (recipient == game.Player1 ? humanPremiumDeck : npcPremiumDeck)) premiums[coin] = 1;
+        }
         return game;
     }
 
@@ -1823,18 +1835,29 @@ public sealed class NativeMatch
     }
 
     public enum OfflineEmote { Greetings, WellPlayed, Thanks, Wow, Oops, Threaten, Sorry }
-    public bool NativeSorryTransportAvailable => false;
+    internal Func<bool> NativeHumanSorrySupported { get; set; }
+    internal Func<bool> NativeNpcSorrySupported { get; set; }
+    public bool NativeSorryTransportAvailable => NativeHumanSorrySupported?.Invoke() == true;
+
+    internal static bool SorryUnlocked(Controller owner)
+    {
+#if ENGINE_SOURCE
+        return owner != null && owner.Game.State != State.COMPLETE && owner[SabberStoneCore.Actions.NativeTailRules.SorryEnabled] != 0;
+#else
+        return false;
+#endif
+    }
+
     public IReadOnlyList<OfflineEmote> AvailableEmotes(int controllerId)
     {
         if (Game == null || controllerId != Game.Player1.Id && controllerId != Game.Player2.Id)
             throw new ArgumentOutOfRangeException(nameof(controllerId));
-        var owner = controllerId == Game.Player1.Id ? Game.Player1 : Game.Player2;
-        bool sorry = false;
-#if ENGINE_SOURCE
-        sorry = owner[SabberStoneCore.Actions.NativeTailRules.SorryEnabled] != 0;
-#endif
+        bool human = controllerId == Game.Player1.Id;
+        var owner = human ? Game.Player1 : Game.Player2;
+        var supportsSorry = human ? NativeHumanSorrySupported : NativeNpcSorrySupported;
         return new[] { OfflineEmote.Greetings, OfflineEmote.WellPlayed, OfflineEmote.Thanks,
-            sorry ? OfflineEmote.Sorry : OfflineEmote.Wow, OfflineEmote.Oops, OfflineEmote.Threaten };
+            SorryUnlocked(owner) && supportsSorry?.Invoke() != false ? OfflineEmote.Sorry : OfflineEmote.Wow,
+            OfflineEmote.Oops, OfflineEmote.Threaten };
     }
     private readonly Dictionary<int, long> lastEmotes = new Dictionary<int, long>();
     public bool EmotesSquelched { get; set; }
@@ -1847,7 +1870,10 @@ public sealed class NativeMatch
             case EmoteType.WELL_PLAYED: emote = OfflineEmote.WellPlayed; break;
             case EmoteType.THANKS: emote = OfflineEmote.Thanks; break;
             case EmoteType.OOPS: emote = OfflineEmote.Oops; break;
-            case EmoteType.SORRY: emote = OfflineEmote.Sorry; break;
+            case EmoteType.SORRY:
+                if (!NativeSorryTransportAvailable) return false;
+                emote = OfflineEmote.Sorry;
+                break;
             case EmoteType.WOW: emote = OfflineEmote.Wow; break;
             case EmoteType.THREATEN: emote = OfflineEmote.Threaten; break;
             default: return false;
@@ -2717,13 +2743,18 @@ public sealed class NativeMatch
             || (npcStopped || Game.State == State.COMPLETE) && presentation.OverCard != 0) return false;
         if (presentation.PlayerId != Game.Player2.PlayerId
             || presentation.Emote != null && (!PresentationSettings.Emotes || NpcEmotesSquelched)) return false;
+        string emote = presentation.Emote;
+        bool sorry = (emote == "Wow" || emote == "Sorry")
+            && SorryUnlocked(Game.Player2) && NativeNpcSorrySupported?.Invoke() == true;
+        if (emote == "Sorry" && !sorry) return false;
+        if (sorry) emote = "Sorry";
         var packet = new PegasusGame.UserUI { PlayerId = presentation.PlayerId };
         if (presentation.OverCard.HasValue)
             packet.MouseInfo = new PegasusGame.MouseInfo { OverCard = presentation.OverCard.Value };
         else
         {
             // Pinned Assembly-CSharp EmoteType; WOW is 33, not the semantic enum's ordinal.
-            switch (presentation.Emote)
+            switch (emote)
             {
                 case "Greetings": packet.Emote = (int)EmoteType.GREETINGS; break;
                 case "WellPlayed": packet.Emote = (int)EmoteType.WELL_PLAYED; break;
@@ -2741,10 +2772,10 @@ public sealed class NativeMatch
             if (packet.MouseInfo != null) packet.MouseInfo.OverCard = WireReturnId(packet.MouseInfo.OverCard);
 #endif
             if (!NativeNpcUserUI(packet)) return false;
-            if (presentation.Emote != null)
+            if (emote != null)
             {
-                matchRecorder.OnEmote(Game.Player2.PlayerId, presentation.Emote, presentation.PublicEventIndex ?? publicEventIndex);
-                BotTrace?.Invoke("npc=" + (npcProfile?.Id ?? "") + " emote=" + presentation.Emote + " event=" + (presentation.PublicEventIndex ?? publicEventIndex));
+                matchRecorder.OnEmote(Game.Player2.PlayerId, emote, presentation.PublicEventIndex ?? publicEventIndex);
+                BotTrace?.Invoke("npc=" + (npcProfile?.Id ?? "") + " emote=" + emote + " event=" + (presentation.PublicEventIndex ?? publicEventIndex));
             }
             return true;
         }
@@ -4033,11 +4064,23 @@ public sealed class NativeMatch
         catch (KeyNotFoundException) { return null; }
     }
 
-    private void DeriveCreatedPremium(int id, string cardId)
+    private void DeriveCreatedPremium(PowerHistoryFullEntity full, string cardId)
     {
+#if ENGINE_SOURCE
+        int rebornFrom = full.RebornSource();
+        if (rebornFrom != 0)
+        {
+            // Reborn keeps the dead body's exact finish, independent of the effect that killed it.
+            int premium = SourcePremium(rebornFrom);
+            if (premium == 0 && visibleTransportTags.TryGetValue(rebornFrom, out var tags))
+                tags.TryGetValue((int)GameTag.PREMIUM, out premium);
+            if (premium != 0) derivedPremiums[full.Entity.Id] = premium;
+            return;
+        }
+#endif
         int source = BlockPremium();
         var result = source == 0 ? null : LookupCard(cardId);
-        if (result != null) derivedPremiums[id] = ResolvePremium(source, result);
+        if (result != null) derivedPremiums[full.Entity.Id] = ResolvePremium(source, result);
     }
 
     // A transform re-resolves the entity's premium (and the involved cards') against the new card, downward too.
@@ -4514,13 +4557,17 @@ public sealed class NativeMatch
 
 #if ENGINE_SOURCE || STANDARD_PROOF
 #if ENGINE_SOURCE
-    internal static bool HasPoweredUpHighlight(IPlayable entity) => SabberStoneCore.Model.PoweredUp.HasCondition(entity.Card);
+    internal static bool HasPoweredUpHighlight(IPlayable entity) => SabberStoneCore.Model.PoweredUp.HasCondition(entity.Card)
+        || HasFollowGrant(entity);
+
+    private static bool HasFollowGrant(IPlayable entity) =>
+        entity.AppliedEnchantments?.Exists(SabberStoneCore.Actions.FollowRules.IsGrant) == true;
 
     private int PoweredUpHighlight(IPlayable entity) =>
         Game.State == State.RUNNING
         && Game.CurrentPlayer == Game.Player1 && entity.Controller == Game.Player1
         && entity.Zone?.Type == EngineZone.HAND
-        && SabberStoneCore.Model.PoweredUp.IsMet(entity) ? 1 : 0;
+        && (HasFollowGrant(entity) || SabberStoneCore.Model.PoweredUp.IsMet(entity)) ? 1 : 0;
 #else
     internal static bool HasPoweredUpHighlight(IPlayable entity) => entity.Card[(GameTag)1333] == 1
 #if MODERN_MECHANICS
@@ -6044,7 +6091,7 @@ public sealed class NativeMatch
         if (entry is PowerHistoryFullEntity full)
         {
             if (!entityPremiums.ContainsKey(full.Entity.Id) && CarriesPremium(full.Entity, out string createdId))
-                DeriveCreatedPremium(full.Entity.Id, createdId);
+                DeriveCreatedPremium(full, createdId);
 #if ENGINE_SOURCE
             bool currentHealth = !full.CarriesMaximumHealth();
 #else
@@ -6427,6 +6474,7 @@ public sealed class NativeMatch
         NormalizePublicIdentity(packet);
         NormalizeBurnTransitions(packet);
         NormalizeBurnedCards(packet);
+        PrepareDormantEntries(packet.List);
         NestPredictedPlayCreations(packet);
         AnchorPredictedDrop(packet);
         // PowerProcessor.BuildTaskList: END as a packet's last row falls out of its switch, enqueues the list twice and
@@ -6440,6 +6488,58 @@ public sealed class NativeMatch
     }
 
 #if ENGINE_SOURCE
+    // Board initialization records sleep after insertion. Put it in the entry task list before the client places the actor.
+    internal bool NativeDormantFullInitialization { get; set; }
+
+    private void PrepareDormantEntries(List<PowerHistoryData> rows)
+    {
+        for (int at = 0; at < rows.Count; at++)
+        {
+            var change = rows[at].TagChange;
+            if (change == null || change.Tag != (int)GameTag.DORMANT || change.Value != 1) continue;
+            int entry = at - 1;
+            for (; entry >= 0; entry--)
+            {
+                var previous = rows[entry];
+                if (previous.HasPowerStart || previous.HasPowerEnd || previous.HasSubSpellStart || previous.HasSubSpellEnd
+                    || previous.HasCreateGame || previous.HasResetGame || previous.HasMetaData && (int)previous.MetaData.Type == 21)
+                {
+                    entry = -1;
+                    break;
+                }
+                if (previous.HasTagChange && previous.TagChange.Entity == change.Entity && previous.TagChange.Tag == (int)GameTag.ZONE
+                    || previous.HasFullEntity && previous.FullEntity.Entity == change.Entity
+                    || previous.HasChangeEntity && previous.ChangeEntity.Entity == change.Entity) break;
+            }
+            if (entry < 0) continue;
+            var start = rows[entry];
+            bool creation = start.HasFullEntity && start.FullEntity.Tags.Any(t => t.Name == (int)GameTag.ZONE && t.Value == (int)EngineZone.PLAY);
+            if (creation ? !NativeDormantFullInitialization
+                : !(start.HasTagChange && start.TagChange.Value == (int)EngineZone.PLAY)) continue;
+
+            var sleep = rows.Skip(at).TakeWhile(row => row.HasTagChange && row.TagChange.Entity == change.Entity
+                && row.TagChange.Value == 1 && row.TagChange.Tag is (int)GameTag.DORMANT or (int)GameTag.DORMANT_VISUAL
+                    or (int)GameTag.UNTOUCHABLE).ToList();
+            rows.RemoveRange(at, sleep.Count);
+            if (!creation)
+            {
+                rows.InsertRange(entry, sleep);
+                at += sleep.Count - 1;
+                continue;
+            }
+            // A fresh spawn already has its slot in FULL. Initialize its Dormant state in the same snapshot.
+            var full = start.FullEntity;
+            var tags = full.Tags.Select(t => new NativeTag { Name = t.Name, Value = t.Value }).ToList();
+            foreach (var row in sleep)
+            {
+                tags.RemoveAll(t => t.Name == row.TagChange.Tag);
+                tags.Add(new NativeTag { Name = row.TagChange.Tag, Value = 1 });
+            }
+            start.FullEntity = new PegasusGame.PowerHistoryEntity { Entity = full.Entity, Name = full.Name, Tags = tags, DefTags = full.DefTags };
+            at--;
+        }
+    }
+
     // #118 (Ido's Call of the Threshfleet), Twinspell twins: a card the human drops from the hand is moved locally first
     // (InputManager.DropHeldMinionLikeCard / DropHeldSpellLikeCard -> ZoneMgr.AddLocalZoneChange). When a task list of the PLAY block
     // (its own rows between nested blocks) moves that card to PLAY at the predicted position, ZoneMgr.CheckAndIgnoreServerChangeList
@@ -6637,8 +6737,8 @@ public sealed class NativeMatch
             if (snapshotWake)
                 rows.Insert(++index, new PowerHistoryData { TagChange = new PegasusGame.PowerHistoryTagChange {
                     Entity = id, Tag = (int)GameTag.DORMANT, Value = 0 } });
-            bool entering = !sleeping && dormant && snapshot == null && row.HasTagChange;
-            int insert = entering && row.TagChange.Tag == (int)GameTag.DORMANT ? index : index + 1;
+            bool entering = !sleeping && row.HasTagChange && row.TagChange.Tag == (int)GameTag.DORMANT && row.TagChange.Value == 1;
+            int insert = entering ? index : index + 1;
             // The client picks the Taunt frame when TAUNT arrives and its Immune check counts UNTOUCHABLE at that moment, so a
             // wake that restores keywords before UNTOUCHABLE=0 leaves the translucent frame: restore after those rows.
             // 1090 is GameTag.DORMANT_VISUAL, which the legacy vendor SabberStoneCore.dll lacks (#215).
@@ -6650,7 +6750,7 @@ public sealed class NativeMatch
                 foreach (var tag in tags.Where(t => IsDormantVisualTag((GameTag)t.Key) && t.Value != 0).OrderBy(t => t.Key))
                 {
                     rows.Insert(insert++, new PowerHistoryData { TagChange = new PegasusGame.PowerHistoryTagChange {
-                        Entity = id, Tag = tag.Key, Value = dormant ? 0 : tag.Value } });
+                        Entity = id, Tag = tag.Key, Value = entering ? 0 : tag.Value } });
                     index++;
                 }
             if (row.HasHideEntity || board && tags.TryGetValue((int)GameTag.ZONE, out int destination) && destination != (int)EngineZone.PLAY)

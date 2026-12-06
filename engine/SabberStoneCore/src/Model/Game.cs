@@ -1574,7 +1574,7 @@ namespace SabberStoneCore.Model
 					[GameTag.DISPLAYED_CREATOR] = source.Id,
 					[GameTag.REBORN] = 0,
 					[GameTag.HAS_BEEN_REBORN] = 1
-				});
+				}, rebornFrom: source.Id);
 				PayloadRules.CopyState(source, minion, resummon: true);
 				if (DarkGiftRebirths.TryGetValue(source.Id, out var gifts))
                     DarkGifts.RestoreRebirth(minion, gifts, source);

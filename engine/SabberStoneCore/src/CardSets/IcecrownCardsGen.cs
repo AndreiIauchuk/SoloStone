@@ -18,6 +18,7 @@ using SabberStoneCore.Auras;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Conditions;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Kettle;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks;
@@ -2378,6 +2379,15 @@ namespace SabberStoneCore.CardSets
 						if (waves < 14 && p.Game.DeadMinions.Count > 0)
 						{
 							p.NativeTags[defileWaves] = waves;
+							// The native POWER blocks can finish before their hits have read visibly.
+							// Hold this wave before the next block starts with its death processing.
+							if (p.Game.History)
+								p.Game.PowerHistory.Add(new PowerHistoryMetaData
+								{
+									Type = MetaDataType.ARTIFICIAL_PAUSE,
+									Data = 350,
+									Info = new List<int>()
+								});
 							return true;
 						}
 						// Clone-safe private state lasts only through this invocation, including effect casts.

@@ -1169,11 +1169,8 @@ namespace SabberStoneCore.Kettle
             return true;
         }
 
-        // Like the entity-reference exception below, these need a client change event, not just a snapshot value. The client
-        // sets its real-time Dormant state only from a DORMANT TAG_CHANGE, and NativeMatch.NormalizeDormantVisuals inserts
-        // the dormant-entering rows only for one. Retail creates a minion in PLAY without them, then sends DORMANT=1 and
-        // UNTOUCHABLE=1 as changes (hsreplay-test-data hslog-tests/49534_cached_tag_for_dormant_change.power.log:2991-3018).
-        // DORMANT_VISUAL keeps its pre-#261 shape (a change), as the client's dormant visual follows the same entry.
+        // Keep the entry deltas for engine history subscribers. The native sender folds these into a fresh spawn
+        // or moves them before an existing actor's ZONE=PLAY transition.
         private static readonly HashSet<GameTag> CreatedInPlayChangeTags = new HashSet<GameTag>
             { GameTag.DORMANT, GameTag.DORMANT_VISUAL, GameTag.UNTOUCHABLE };
 
@@ -1493,6 +1490,8 @@ namespace SabberStoneCore.Kettle
 		// field, so history serializers that read public members (the canonical history hash) do not see it.
 		internal bool HealthIsMaximum;
 		public bool CarriesMaximumHealth() => HealthIsMaximum;
+		internal int RebornFrom;
+		public int RebornSource() => RebornFrom;
 
 		public string Print()
 		{

@@ -33,6 +33,42 @@ if (!Field(gameMetadata, "GameState", "m_queuedChoices").DecodeSignature(signatu
     throw new Exception("Choice diagnostics queue contract changed");
 MethodSignature(gameMetadata, "MulliganManager", "IsCoinCard", new[] { "Card" }, "Boolean", signatures);
 foreach (var contract in new[] {
+    ("EmoteHandler", "DetermineAvailableEmotes", Array.Empty<string>(), "Void"),
+    ("EmoteHandler", "ShowEmotes", Array.Empty<string>(), "Void"),
+    ("EmoteOption", "UpdateEmoteType", Array.Empty<string>(), "Void"),
+    ("Card", "GetEmoteEntry", new[] { "EmoteType", "Boolean" }, "EmoteEntry"),
+    ("Card", "TransitionToZone", new[] { "Zone", "ZoneChange" }, "Void"),
+    ("Card", "OverrideCustomDeathSpell", new[] { "Spell" }, "Void"),
+    ("OverrideCustomDeathSpell", "OnAction", new[] { "SpellStateType" }, "Void"),
+    ("ZoneChange", "GetSourceZone", Array.Empty<string>(), "Zone"),
+    ("GameEntity", "NotifyOfKeywordHelpPanelDisplay", new[] { "Entity" }, "String[]"),
+    ("Card", "ReleaseCardSpell", new[] { "ISpell&" }, "Void"),
+    ("Card", "SuppressKeywordDeaths", new[] { "Boolean" }, "Void"),
+    ("Card", "SetKeywordDeathDelaySec", new[] { "Single" }, "Void"),
+    ("Entity", "OnRealTimeFullEntity", new[] { "HistFullEntity" }, "Void"),
+    ("Entity", "SetRealTimeIsDormant", new[] { "Int32" }, "Void")
+}) MethodSignature(gameMetadata, contract.Item1, contract.Item2, contract.Item3, contract.Item4, signatures);
+if (Field(gameMetadata, "EmoteHandler", "m_SorryEmoteOverride").DecodeSignature(signatures, (object)null) != "EmoteOption"
+    || Field(gameMetadata, "Card", "m_customDeathSpellOverride").DecodeSignature(signatures, (object)null) != "ISpell")
+    throw new Exception("Sorry slot or recycled minion death override field changed");
+foreach (var (type, field, expected) in new[] {
+    ("Card", "m_suppressKeywordDeaths", "Boolean"), ("Card", "m_keywordDeathDelaySec", "Single"),
+    ("OverrideCustomDeathSpell", "m_SuppressKeywordDeaths", "Boolean"),
+    ("OverrideCustomDeathSpell", "m_KeywordDeathDelay", "Single"), ("Spell", "m_taskList", "PowerTaskList")
+})
+    if (Field(gameMetadata, type, field).DecodeSignature(signatures, (object)null) != expected)
+        throw new Exception("Typhoon custom death settings contract changed: " + type + "." + field);
+if (Calls(game, gameMetadata, Method(gameMetadata, "OverrideCustomDeathSpell", "OnAction"))
+        .Count(call => call == ("Card", "OverrideCustomDeathSpell")) != 1
+    || !IlCalls.Calls(plugin.GetMethodBody(Method(pluginMetadata, "ClientBridge", "InstallTrackedDeathOverride").RelativeVirtualAddress)
+        .GetILBytes(), pluginMetadata).Contains("Card.OverrideCustomDeathSpell"))
+    throw new Exception("Typhoon tracking must wrap the pinned client's actual death override install");
+if (!Calls(game, gameMetadata, MethodSignature(gameMetadata, "TooltipPanelManager", "UpdateKeywordHelp",
+        new[] { "Entity", "Actor", "TooltipBoneSource", "Nullable`1<Single>", "Nullable`1<Vector3>" }, "Void", signatures))
+        .Contains(("GameEntity", "NotifyOfKeywordHelpPanelDisplay")))
+    throw new Exception("Follow must reach the native hover tooltip");
+Console.WriteLine("PASS Typhoon override install, Follow hover tooltip and Dormant FULL hook contracts");
+foreach (var contract in new[] {
     ("CollectionCardVisual", "OnDrag", Array.Empty<string>(), "Void"),
     ("DeckTrayCosmeticCoinContent", "WidgetEventListener", new[] { "String" }, "Void"),
     ("CollectionInputMgr", "DropCard", new[] { "Boolean" }, "Void"),
