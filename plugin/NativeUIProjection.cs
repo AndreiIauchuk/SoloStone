@@ -198,6 +198,16 @@ internal static class NativeUIProjection
     internal static int DeckCopyCount(IEnumerable<string> ids, string cardId) =>
         ids.Count(id => LocalCardCatalog.CopyGroup(id) == LocalCardCatalog.CopyGroup(cardId));
 
+    // #184: offline the client's Core set tag reads INVALID without server timings, so its counterpart filter misses
+    // Classic reprints. Use the filtered tile count for the same premium, or -1 when that tile is absent.
+    internal static bool MergesIntoCoreReprint(string cardId, int premium, int classicOwned, Func<string, int, int> listedOwnedCount)
+    {
+        if (cardId == null || !LocalProfile.ClassicReprints.TryGetValue(cardId, out string core)) return false;
+        int coreOwned = listedOwnedCount(core, premium);
+        if (coreOwned < 0) return false;
+        return coreOwned >= LocalCrafting.Playset(core) || (coreOwned > 0 && classicOwned == 0);
+    }
+
     // Retail caps the native deck tray at 27 decks (DeckTrayDeckListContent 27 slots + 2 spare sections, picker pages
     // are dynamic). SoloStone raises the tray to NativeDeckLimit (NativeDeckLimits transpiles the native literals).
     // CreateTraySections instantiates its TraySection prefab in a loop bounded only by the shifted section literal, and
@@ -1195,7 +1205,7 @@ internal static class NativeUIProjection
             default: return -1;
         }
     }
-    internal static bool TryGetOnboardingOption(bool isolated, string option, out bool value)
+    internal static bool TryGetOnboardingOption(bool isolated, bool seenRemoveCardTip, string option, out bool value)
     {
         value = false;
         if (!isolated) return false;
@@ -1212,6 +1222,12 @@ internal static class NativeUIProjection
             case "HAS_SEEN_THE_COIN":
             case "HAS_SEEN_STEALTH_TAUNTER":
                 value = true;
+                return true;
+            // #272: "Drag a card away to remove it from the deck" (DeckTrayCardListContent.ShowDeckEditingTipsIfNeeded)
+            // repeats until the client's own flag persists; offline that flag (ServerOptionFlag 68) never survives a
+            // restart, so the save carries it instead (LocalProfile.SeenRemoveCardTip).
+            case "HAS_REMOVED_CARD_FROM_DECK":
+                value = seenRemoveCardTip;
                 return true;
             case "IN_RANKED_PLAY_MODE":
                 value = !CasualPlayMode;

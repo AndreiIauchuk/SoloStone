@@ -112,9 +112,33 @@ internal static class PluginSourcePins
             failures.Add("Creation portrait hook is not installed by ClientBridge");
         DeckImportPins(root, failures);
         RunModePins(root, failures);
+        CollectionUiPins(root, failures);
         if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
-        Console.WriteLine("PASS plugin source-text pins (achievement toast, reward UI, format lock, shop open, creation portrait, deck-code import, Dungeon Run)");
+        Console.WriteLine("PASS plugin source-text pins (achievement toast, reward UI, format lock, shop open, creation portrait, deck-code import, Dungeon Run, collection reprints)");
     }
+    // #184 / #272: the collection-side fixes live in client glue the suites here only compile partially, so pin their wiring.
+    // The merge itself is pure projection (tests/projection/ReprintMergeChecks.cs); these keep the hooks installed and the
+    // persisted flag routed through the one onboarding read/write pair that owns client options.
+    private static void CollectionUiPins(string root, List<string> failures)
+    {
+        string probe = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        foreach (string required in new[] {
+            "Hook(harmony, typeof(Options), \"SetBool\", nameof(MarkRemoveCardTipSeen), new[] { typeof(Option), typeof(bool) })",
+            "Required(typeof(CollectionManager), \"FilterOutCardWithCoreOrWondersCounterparts\", new[] { typeof(List<CollectibleCard>) })",
+            "nameof(MergeClassicReprints)",
+            "(id, premium) => listed.TryGetValue((id, premium), out int owned) ? owned : -1",
+            "Profile?.SeenRemoveCardTip ?? false" })
+            if (!probe.Contains(required)) failures.Add("Collection UI fix lost its wiring: " + required);
+        string profile = File.ReadAllText(Path.Combine(root, "plugin/LocalProfile.cs"));
+        foreach (string required in new[] { "public bool SeenRemoveCardTip", "public bool MarkRemoveCardTipSeen()",
+            "SeenRemoveCardTip = data.SeenRemoveCardTip" })
+            if (!profile.Contains(required)) failures.Add("remove-card tip flag lost its save plumbing: " + required);
+        string projection = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProjection.cs"));
+        foreach (string required in new[] { "case \"HAS_REMOVED_CARD_FROM_DECK\":", "internal static bool MergesIntoCoreReprint(",
+            "if (coreOwned < 0) return false;" })
+            if (!projection.Contains(required)) failures.Add("projection lost the collection fix: " + required);
+    }
+
     // Dungeon Run review fixes. plugin/NativeRunModes.cs is client glue no suite here compiles: tests/native-bindings checks its built code
     // against the client, and these pins keep the same fixes in front of CI.
     private static void RunModePins(string root, List<string> failures)

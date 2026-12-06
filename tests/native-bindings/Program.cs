@@ -219,8 +219,11 @@ var hooks = new[] {
     ("DeckRule_CountCopiesOfEachCard", "GetCopiesInDeck", "NativeUIProbe", "LocalDeckCopyCount"),
     ("BnetBarMenuButton", "UpdateHighlight", "NativeUIProbe", "HiddenMenuHighlight"),
     ("Options", "GetBoolImpl", "NativeUIProbe", "OnboardingOption"),
+    ("Options", "SetBool", "NativeUIProbe", "MarkRemoveCardTipSeen"),
     ("TutorialDeathKnightDeckBuilding", "HasSeenTutorial", "NativeUIProbe", "DeathKnightTipSeen"),
     ("TutorialDeathKnightDeckBuilding", "SetTutorialSeen", "NativeUIProbe", "MarkDeathKnightTipSeen"),
+    // #184: the collection's counterpart merge is the one place classic printings fold into owned Core reprints.
+    ("CollectionManager", "FilterOutCardWithCoreOrWondersCounterparts", "NativeUIProbe", "MergeClassicReprints"),
     ("Options", "GetBoolImpl", "LaneMute", "MuteBool"),
     ("Options", "GetFloatImpl", "LaneMute", "MuteFloat"),
     ("BoxDressingManager", "GetCurrentBoxDressing", "HubTheme", "CurrentDressing"),
@@ -419,10 +422,15 @@ else
             .SequenceEqual(new[] { "__0", "__result" }))
         failures.Add("ProofCardPlayable: invalid exact string-overload Harmony prefix signature");
 }
+var qualifiedSignatures = new TypeNames(qualified: true);
 foreach (var (typeName, methodName, patchType, patchName) in hooks)
 {
     var original = (typeName, methodName) switch
     {
+        ("CollectionManager", "FilterOutCardWithCoreOrWondersCounterparts") => MethodSignature(gameMetadata, typeName, methodName,
+            new[] { "System.Collections.Generic.List`1<CollectibleCard>" }, "System.Void", qualifiedSignatures),
+        ("Options", "SetBool") => MethodSignature(gameMetadata, typeName, methodName,
+            new[] { "Option", "System.Boolean" }, "System.Void", qualifiedSignatures),
         ("CraftingManager", "GetCardValue") => MethodSignature(gameMetadata, typeName, methodName,
             new[] { "String", "TAG_PREMIUM", "CardValueDbfRecord&" }, "CardValue", signatures),
         ("UnopenedPack", "CanOpenPack") => MethodSignature(gameMetadata, typeName, methodName,
@@ -532,10 +540,15 @@ if (!gameMetadata.TypeDefinitions.Select(gameMetadata.GetTypeDefinition).Single(
     failures.Add("Player.m_name missing (native opponent name)");
 Method(gameMetadata, "EnemyEmoteHandler", "IsSquelched");
 Method(gameMetadata, "EmoteHandler", "IsValidEmoteTypeForOpponent");
-foreach (string option in new[] { "HAS_SEEN_MULLIGAN", "HAS_SEEN_THE_COIN", "HAS_SEEN_STEALTH_TAUNTER" })
+foreach (string option in new[] { "HAS_SEEN_MULLIGAN", "HAS_SEEN_THE_COIN", "HAS_SEEN_STEALTH_TAUNTER", "HAS_REMOVED_CARD_FROM_DECK" })
     foreach (string owner in new[] { "Option", "ServerOptionFlag" })
         if (TryEnumValue(gameMetadata, owner, option) == null)
             failures.Add(owner + "::" + option + " match onboarding flag missing");
+// #184: the offline counterpart merge hooks the client's own collection filter, and the tip's seen flag is a
+// ServerOptionFlag (68) the offline NetCache never persists, which is why the save carries it instead.
+if (TryEnumValue(gameMetadata, "ServerOptionFlag", "HAS_REMOVED_CARD_FROM_DECK") is not null
+    && TryEnumValue(gameMetadata, "ServerOptionFlag", "HAS_REMOVED_CARD_FROM_DECK") != 68)
+    failures.Add("ServerOptionFlag::HAS_REMOVED_CARD_FROM_DECK is no longer flag 68: re-check the remove-card tip persistence");
 foreach (string option in new[] { "HAS_SEEN_FORGE", "HAS_SEEN_FORGE_REVAMP", "HAS_SEEN_FORGE_REVAMP_UNDERGROUND" })
     if (TryEnumValue(gameMetadata, "Option", option) == null)
         failures.Add("Option::" + option + " missing (Arena first-visit slides are suppressed through it)");
@@ -1810,8 +1823,8 @@ static MethodDefinition Method(MetadataReader reader, string typeName, string me
 }
 static MethodDefinition MethodSignature(MetadataReader reader, string typeName, string methodName, string[] parameterTypes, string returnType, TypeNames signatures)
 {
-    return reader.TypeDefinitions.Select(reader.GetTypeDefinition).Where(t => reader.GetString(t.Name) == typeName)
-        .SelectMany(type => type.GetMethods()).Select(reader.GetMethodDefinition).Single(method => reader.GetString(method.Name) == methodName
+    return reader.TypeDefinitions.Where(handle => signatures.GetTypeFromDefinition(reader, handle, 0) == typeName)
+        .SelectMany(handle => reader.GetTypeDefinition(handle).GetMethods()).Select(reader.GetMethodDefinition).Single(method => reader.GetString(method.Name) == methodName
         && method.DecodeSignature(signatures, (object)null).ParameterTypes.SequenceEqual(parameterTypes)
         && method.DecodeSignature(signatures, (object)null).ReturnType == returnType);
 }
@@ -1854,11 +1867,26 @@ static HashSet<string> UserStrings(MetadataReader reader)
 static Parameter[] Parameters(MetadataReader reader, MethodDefinition method) => method.GetParameters()
     .Select(reader.GetParameter).Where(p => p.SequenceNumber != 0).OrderBy(p => p.SequenceNumber).ToArray();
 
-sealed class TypeNames : ISignatureTypeProvider<string, object>
+sealed class TypeNames(bool qualified = false) : ISignatureTypeProvider<string, object>
 {
-    public string GetPrimitiveType(PrimitiveTypeCode code) => code.ToString();
-    public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte kind) => reader.GetString(reader.GetTypeDefinition(handle).Name);
-    public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte kind) => reader.GetString(reader.GetTypeReference(handle).Name);
+    public string GetPrimitiveType(PrimitiveTypeCode code) => (qualified ? "System." : "") + code;
+    public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte kind)
+    {
+        var type = reader.GetTypeDefinition(handle);
+        var parent = type.GetDeclaringType();
+        return qualified && !parent.IsNil
+            ? GetTypeFromDefinition(reader, parent, kind) + "+" + reader.GetString(type.Name)
+            : Name(reader, type.Namespace, type.Name);
+    }
+    public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte kind)
+    {
+        var type = reader.GetTypeReference(handle);
+        return qualified && type.ResolutionScope.Kind == HandleKind.TypeReference
+            ? GetTypeFromReference(reader, (TypeReferenceHandle)type.ResolutionScope, kind) + "+" + reader.GetString(type.Name)
+            : Name(reader, type.Namespace, type.Name);
+    }
+    private string Name(MetadataReader reader, StringHandle space, StringHandle name) =>
+        (qualified && !space.IsNil ? reader.GetString(space) + "." : "") + reader.GetString(name);
     public string GetTypeFromSpecification(MetadataReader reader, object context, TypeSpecificationHandle handle, byte kind) => reader.GetTypeSpecification(handle).DecodeSignature(this, context);
     public string GetGenericInstantiation(string genericType, ImmutableArray<string> arguments) => genericType + "<" + string.Join(",", arguments) + ">";
     public string GetSZArrayType(string type) => type + "[]";

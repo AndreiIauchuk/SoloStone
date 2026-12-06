@@ -570,9 +570,11 @@ site NativeUIProbe.Hook | Method | (unknown type) # rows above cover the Hook ca
 row M EntityBase GetTag # GetMethods().Single(name == GetTag && 1 parameter of int or GAME_TAG): preview tag hooks
 row M NetCache OnNetCacheObjReceived # NativeUIProjection.ResolvePublisher: the one generic non-public publisher
 row E PackOpeningDirector NewHighlightsReadyImpl # mass pack opening page iterator
+row M CollectionManager FilterOutCardWithCoreOrWondersCounterparts System.Void(System.Collections.Generic.List`1<CollectibleCard>) # #184 Classic reprint merge: the scanner drops the type argument from the reflected List<CollectibleCard>
 site NativeUIProbe.Initialize | Enumerate | EntityBase.(members chosen at run time) # rows above: EntityBase GetTag Single(...), the NetCache publisher lookup and the mass-page iterator (MassPageMoveNext)
 site NativeUIProbe.Initialize | Enumerate | NetCache.(members chosen at run time) # rows above: EntityBase GetTag Single(...), the NetCache publisher lookup and the mass-page iterator (MassPageMoveNext)
 site NativeUIProbe.Initialize | Patch | (target not known from the IL) # rows above: EntityBase GetTag Single(...), the NetCache publisher lookup and the mass-page iterator (MassPageMoveNext)
+site NativeUIProbe.Initialize | Method | CollectionManager.FilterOutCardWithCoreOrWondersCounterparts (not on this type) # row above: the scanner cannot spell the closed generic the overload pin passes
 
 # NativeUIProbe.InitializeDeckLimits
 row M DeckTrayDeckListContent CreateTraySections # DeckLimitSites table: transpiler replaces the retail 27-deck literals

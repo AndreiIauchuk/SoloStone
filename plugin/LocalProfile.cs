@@ -386,6 +386,10 @@ public sealed class LocalProfileData
     public bool ShouldSerializeSeenMassPackTooltip() => SeenMassPackTooltip;
     public int SeenDeathKnightTips;
     public bool ShouldSerializeSeenDeathKnightTips() => SeenDeathKnightTips != 0;
+    // #272: the deck editor's "Drag a card away" tip (client option HAS_REMOVED_CARD_FROM_DECK, a server-side flag the
+    // offline client never loads or saves). Optional, no version bump: absent (every older save) reads as not yet seen.
+    public bool SeenRemoveCardTip;
+    public bool ShouldSerializeSeenRemoveCardTip() => SeenRemoveCardTip;
     // Run modes (Dungeon Run first). Optional, no version bump: absent on every save that never played a run.
     public List<LocalRunSlot> Runs = new List<LocalRunSlot>();
     public bool ShouldSerializeRuns() => Runs != null && Runs.Count != 0;
@@ -659,6 +663,15 @@ public sealed partial class LocalProfile : IDisposable
     {
         if (data.SeenMassPackTooltip) return false;
         var next = Snapshot(); next.SeenMassPackTooltip = true; Commit(next);
+        return true;
+    }
+    // #272: the client writes HAS_REMOVED_CARD_FROM_DECK (ServerOptionFlag 68, a NetCache flag container offline never
+    // persists) when the player drags a card out of a deck; keep that seen state durably per save.
+    public bool SeenRemoveCardTip => data.SeenRemoveCardTip;
+    public bool MarkRemoveCardTipSeen()
+    {
+        if (data.SeenRemoveCardTip) return false;
+        var next = Snapshot(); next.SeenRemoveCardTip = true; Commit(next);
         return true;
     }
     // Personal deck ids live in the 91000xxxx block, apart from the 90000xxxx block NativeUIProjection reserves for test and
@@ -2109,6 +2122,7 @@ public sealed partial class LocalProfile : IDisposable
         HiddenLoaners = (data.HiddenLoaners ?? new List<string>()).ToList(),
         SeenMassPackTooltip = data.SeenMassPackTooltip,
         SeenDeathKnightTips = data.SeenDeathKnightTips,
+        SeenRemoveCardTip = data.SeenRemoveCardTip,
         Runs = (data.Runs ?? new List<LocalRunSlot>()).Select(Copy).ToList(),
         PurchaseSequence = data.PurchaseSequence, Purchases = data.Purchases.Select(Copy).ToList(),
         OwnedCoins = data.OwnedCoins.ToList(), FavoriteCoins = data.FavoriteCoins.ToList(),

@@ -1429,12 +1429,17 @@ try
             "HAS_SEEN_MULLIGAN", "HAS_SEEN_THE_COIN", "HAS_SEEN_STEALTH_TAUNTER"
         })
         {
-            Check(NativeUIProjection.TryGetOnboardingOption(true, option, out bool seen) && seen,
+            Check(NativeUIProjection.TryGetOnboardingOption(true, false, option, out bool seen) && seen,
                 option + " reads seen in " + (casual ? "Casual" : "Ranked"));
-            Check(!NativeUIProjection.TryGetOnboardingOption(false, option, out _), option + " preserves non-isolated reads");
+            Check(!NativeUIProjection.TryGetOnboardingOption(false, false, option, out _), option + " preserves non-isolated reads");
         }
-        Check(NativeUIProjection.TryGetOnboardingOption(true, "IN_RANKED_PLAY_MODE", out bool ranked) && ranked == !casual
-            && !NativeUIProjection.TryGetOnboardingOption(false, "IN_RANKED_PLAY_MODE", out _),
+        // #272: "Drag a card away" follows the save's own seen flag (it teaches once per save, then stays gone).
+        Check(NativeUIProjection.TryGetOnboardingOption(true, false, "HAS_REMOVED_CARD_FROM_DECK", out bool removeUnseen)
+            && !removeUnseen && NativeUIProjection.TryGetOnboardingOption(true, true, "HAS_REMOVED_CARD_FROM_DECK", out bool removeSeen)
+            && removeSeen && !NativeUIProjection.TryGetOnboardingOption(false, true, "HAS_REMOVED_CARD_FROM_DECK", out _),
+            "remove-card tip reads the save's seen flag only in isolated launches, in " + (casual ? "Casual" : "Ranked"));
+        Check(NativeUIProjection.TryGetOnboardingOption(true, false, "IN_RANKED_PLAY_MODE", out bool ranked) && ranked == !casual
+            && !NativeUIProjection.TryGetOnboardingOption(false, false, "IN_RANKED_PLAY_MODE", out _),
             "ranked option follows mode only in isolated launches");
     }
 }
@@ -1468,16 +1473,16 @@ bool switched = NativeUIProjection.FollowRankedPlayMode(true) && !NativeUIProjec
 bool followsAfter = NativeUIProjection.FollowRankedPlayMode(false) && !NativeUIProjection.CasualPlayMode;
 NativeUIProjection.CasualPlayMode = false;
 Check(kept && switched && followsAfter, "non-picker ranked-mode writes follow the remembered mode; a picker switch adopts its request once");
-Check(!NativeUIProjection.TryGetOnboardingOption(false, "HAS_SEEN_MULLIGAN", out _)
-    && !NativeUIProjection.TryGetOnboardingOption(false, "HAS_SEEN_THE_COIN", out _)
-    && !NativeUIProjection.TryGetOnboardingOption(false, "HAS_SEEN_STEALTH_TAUNTER", out _)
-    && !NativeUIProjection.TryGetOnboardingOption(true, "HEARTHSTONE_DUOS_PORTAL_TUTORIAL", out _)
-    && !NativeUIProjection.TryGetOnboardingOption(true, "HAS_SEEN_LOOT_IN_GAME_MULLIGAN_1_VO", out _),
+Check(!NativeUIProjection.TryGetOnboardingOption(false, false, "HAS_SEEN_MULLIGAN", out _)
+    && !NativeUIProjection.TryGetOnboardingOption(false, false, "HAS_SEEN_THE_COIN", out _)
+    && !NativeUIProjection.TryGetOnboardingOption(false, false, "HAS_SEEN_STEALTH_TAUNTER", out _)
+    && !NativeUIProjection.TryGetOnboardingOption(true, false, "HEARTHSTONE_DUOS_PORTAL_TUTORIAL", out _)
+    && !NativeUIProjection.TryGetOnboardingOption(true, false, "HAS_SEEN_LOOT_IN_GAME_MULLIGAN_1_VO", out _),
     "match onboarding projection preserves non-isolated and unsupported-mode hints");
-Check(!NativeUIProjection.TryGetOnboardingOption(false, "HAS_SEEN_COLLECTIONMANAGER", out _)
-    && !NativeUIProjection.TryGetOnboardingOption(true, "SHOW_SWITCH_TO_WILD_ON_PLAY_SCREEN", out _)
-    && !NativeUIProjection.TryGetOnboardingOption(true, "SOUND", out _)
-    && !NativeUIProjection.TryGetOnboardingOption(true, null, out _),
+Check(!NativeUIProjection.TryGetOnboardingOption(false, false, "HAS_SEEN_COLLECTIONMANAGER", out _)
+    && !NativeUIProjection.TryGetOnboardingOption(true, false, "SHOW_SWITCH_TO_WILD_ON_PLAY_SCREEN", out _)
+    && !NativeUIProjection.TryGetOnboardingOption(true, false, "SOUND", out _)
+    && !NativeUIProjection.TryGetOnboardingOption(true, false, null, out _),
     "onboarding projection preserves inactive, gameplay, unrelated and unknown options");
 Check(NativeUIProjection.CardInfoPaneTheme(3) == 2
     && NativeUIProjection.CardInfoPaneTheme(2) == 2
@@ -1486,6 +1491,7 @@ Check(NativeUIProjection.CardInfoPaneTheme(3) == 2
     && NativeUIProjection.CardInfoPaneTheme(0) == 0,
     "card info pane maps Classic theme to Standard and leaves other formats unchanged");
 EndpointZeroTagsProjectionTests.Run();
+ReprintMergeChecks.Run();
 Console.WriteLine("PROJECTION TESTS PASS");
 class Publisher { private void OnNetCacheObjReceived<T>(T value) {} }
 class NoPublisher {}

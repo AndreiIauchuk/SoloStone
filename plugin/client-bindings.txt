@@ -1058,6 +1058,7 @@ M	Assembly-CSharp	ChoiceCardMgr	IsFriendlyWaitingToStartChoices	System.Boolean()
 M	Assembly-CSharp	CollectibleCard	get_CardId	System.String()
 M	Assembly-CSharp	CollectibleCard	get_DefaultMaxCopiesPerDeck	System.Int32()
 M	Assembly-CSharp	CollectibleCard	get_IsCraftableDisenchantCount	System.Int32()
+M	Assembly-CSharp	CollectibleCard	get_OwnedCount	System.Int32()
 M	Assembly-CSharp	CollectibleCard	get_PremiumType	TAG_PREMIUM()
 M	Assembly-CSharp	CollectibleCard	set_OwnedCount	System.Void(System.Int32)
 M	Assembly-CSharp	CollectibleDisplay	GetPageManager	CollectiblePageManager()
@@ -1141,6 +1142,8 @@ M	Assembly-CSharp	CollectionManager	AddPendingDeckEdit	*
 M	Assembly-CSharp	CollectionManager	AddPendingDeckRename	*
 M	Assembly-CSharp	CollectionManager	AddTrialCardCounts	*
 M	Assembly-CSharp	CollectionManager	AreAllDeckContentsReady	*
+M	Assembly-CSharp	CollectionManager	FilterOutCardWithCoreOrWondersCounterparts	*
+M	Assembly-CSharp	CollectionManager	FilterOutCardWithCoreOrWondersCounterparts	System.Void(System.Collections.Generic.List`1<CollectibleCard>)
 M	Assembly-CSharp	CollectionManager	Get	CollectionManager()
 M	Assembly-CSharp	CollectionManager	GetBaseDeck	CollectionDeck(System.Int64)
 M	Assembly-CSharp	CollectionManager	GetCollectibleDisplay	CollectibleDisplay()
@@ -2331,6 +2334,8 @@ M	Assembly-CSharp	Options	GetFormatType	()
 M	Assembly-CSharp	Options	GetFormatType	PegasusShared.FormatType()
 M	Assembly-CSharp	Options	GetInt	System.Int32(Option)
 M	Assembly-CSharp	Options	HasOption	System.Boolean(Option)
+M	Assembly-CSharp	Options	SetBool	(Option,System.Boolean)
+M	Assembly-CSharp	Options	SetBool	*
 M	Assembly-CSharp	Options	SetBool	System.Void(Option,System.Boolean)
 M	Assembly-CSharp	Options	SetEnum	System.Void(Option,!!0)
 M	Assembly-CSharp	Options	SetFormatType	(PegasusShared.FormatType)

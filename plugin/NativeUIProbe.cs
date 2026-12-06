@@ -168,6 +168,11 @@ internal static partial class NativeUIProbe
         NativePackFlip.Initialize(logger);
         NativeAchievements.Initialize(harmony, logger);
         Hook(harmony, typeof(Options), "GetBoolImpl", nameof(OnboardingOption), new[] { typeof(Option), typeof(bool).MakeByRefType() });
+        // #272: the client marks its own remove-card tip seen through SetBool; keep that flag in the save.
+        Hook(harmony, typeof(Options), "SetBool", nameof(MarkRemoveCardTipSeen), new[] { typeof(Option), typeof(bool) });
+        // #184: fold Wild Classic tiles into their Core counterparts within the filtered results.
+        harmony.Patch(Required(typeof(CollectionManager), "FilterOutCardWithCoreOrWondersCounterparts", new[] { typeof(List<CollectibleCard>) }),
+            postfix: new HarmonyMethod(typeof(NativeUIProbe), nameof(MergeClassicReprints)));
         Hook(harmony, typeof(TutorialDeathKnightDeckBuilding), "HasSeenTutorial", nameof(DeathKnightTipSeen), new[] { typeof(GameSaveKeySubkeyId) });
         Hook(harmony, typeof(TutorialDeathKnightDeckBuilding), "SetTutorialSeen", nameof(MarkDeathKnightTipSeen), new[] { typeof(GameSaveKeySubkeyId) });
         Hook(harmony, typeof(BnetBarMenuButton), "UpdateHighlight", nameof(HiddenMenuHighlight), Type.EmptyTypes);
@@ -2104,7 +2109,8 @@ internal static partial class NativeUIProbe
     internal static object TipsState() => new Dictionary<string, object>
     {
         ["onboardingReads"] = onboardingReads, ["onboardingUnseen"] = onboardingUnseen,
-        ["lastUnseen"] = lastUnseen, ["dkReads"] = dkReads, ["dkShown"] = dkShown.ToArray(), ["dkSeenMask"] = Profile?.SeenDeathKnightTips ?? 0
+        ["lastUnseen"] = lastUnseen, ["dkReads"] = dkReads, ["dkShown"] = dkShown.ToArray(), ["dkSeenMask"] = Profile?.SeenDeathKnightTips ?? 0,
+        ["removeCardTipSeen"] = Profile?.SeenRemoveCardTip ?? false
     };
     private static bool DeathKnightTipSeen(GameSaveKeySubkeyId __0, ref bool __result)
     {
@@ -2126,10 +2132,36 @@ internal static partial class NativeUIProbe
         catch (Exception error) { log.LogWarning("NATIVE_UI DK tutorial flag not saved: " + error.Message); }
         return false;
     }
+    // #272: Options.SetBool(HAS_REMOVED_CARD_FROM_DECK, true) runs when the player drags a card out of a deck
+    // (CollectionInputMgr.GrabCardTile). Offline that server flag never persists, so the tip reappeared on every deck
+    // open; persist it per save and let the native in-memory write continue.
+    private static bool MarkRemoveCardTipSeen(Option __0, bool __1)
+    {
+        if (!IsolatedLaunch || Profile == null || !__1 || __0.ToString() != "HAS_REMOVED_CARD_FROM_DECK") return true;
+        try { Profile.MarkRemoveCardTipSeen(); }
+        catch (Exception error) { log.LogWarning("NATIVE_UI remove-card tip flag not saved: " + error.Message); }
+        return true;
+    }
+    // #184: retail compares tiles that survived the search, so Legacy-only and craftable-only results keep Classic.
+    private static void MergeClassicReprints(List<CollectibleCard> __0)
+    {
+        if (!active || __0 == null || __0.Count == 0) return;
+        var listed = new Dictionary<(string, int), int>(__0.Count);
+        foreach (CollectibleCard tile in __0)
+            if (tile != null && tile.CardId != null && !listed.ContainsKey((tile.CardId, (int)tile.PremiumType)))
+                listed[(tile.CardId, (int)tile.PremiumType)] = tile.OwnedCount;
+        Func<string, int, int> listedOwnedCount = (id, premium) => listed.TryGetValue((id, premium), out int owned) ? owned : -1;
+        for (int i = __0.Count - 1; i >= 0; i--)
+        {
+            CollectibleCard card = __0[i];
+            if (card != null && NativeUIProjection.MergesIntoCoreReprint(card.CardId, (int)card.PremiumType, card.OwnedCount, listedOwnedCount))
+                __0.RemoveAt(i);
+        }
+    }
     private static bool OnboardingOption(Option option, ref bool val, ref bool __result)
     {
         string name = option.ToString();
-        if (!NativeUIProjection.TryGetOnboardingOption(IsolatedLaunch, name, out bool value)) return true;
+        if (!NativeUIProjection.TryGetOnboardingOption(IsolatedLaunch, Profile?.SeenRemoveCardTip ?? false, name, out bool value)) return true;
         onboardingReads++;
         if (!value && name != "IN_RANKED_PLAY_MODE") { onboardingUnseen++; lastUnseen = name; }
         val = value;
