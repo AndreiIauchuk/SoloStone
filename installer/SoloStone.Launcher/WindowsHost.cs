@@ -112,7 +112,7 @@ namespace SoloStone
             for(;;) {
                 record=InstallRecord.Load(record.Root);
                 var facts=ClientFacts.Read(record.Client);
-                var verdict=ClientGate.Evaluate(facts,TestedClient.Compiled(),new ManifestStore(record.Root,UpdateConfig.Compiled()).Current(),new NoBindingManifest(),IdleFailures(record.Root));
+                var verdict=ClientGate.Evaluate(facts,TestedClient.Compiled(),new ManifestStore(record.Root,UpdateConfig.Compiled()).Current(),new ReleaseBindingCheck(),IdleFailures(record.Root));
                 var current=record;
                 string grant=LaunchGate.Admit(record.Root,verdict,facts,record.ReleaseVersion,acceptWarning,()=>engine.BackupNow(current));
                 if(verdict.Kind==VerdictKind.Warning) progress(verdict.Message);
@@ -231,21 +231,22 @@ namespace SoloStone
     {
         public string SaveRoot => WindowsHost.SaveRoot;
         public string IdleProblem() => WindowsHost.IdleFailures(installRoot).FirstOrDefault();
+        public IEnumerable<string> RegisteredFolders() => WindowsHost.RegisteredFolders();
         internal static bool HandedOff;
         internal static string OwnFolder => AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
         public bool RunningFrom(string folder) => PhysicalPaths.SameFolder(OwnFolder,folder);
         readonly string installRoot;
         internal WindowsUpdateHost(string root) { installRoot=root; }
-        void HandOff(string exe,string command,string version) {
+        void HandOff(string exe,string command,string version,string source=null,bool acceptWarning=false) {
             // It shows its own window and holds the instance, so a re-click while it runs does nothing but raise that window.
-            var start=new ProcessStartInfo(exe,Options.HelperArguments(command,installRoot,version,Process.GetCurrentProcess().Id)) { UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(exe) };
+            var start=new ProcessStartInfo(exe,Options.HelperArguments(command,installRoot,version,Process.GetCurrentProcess().Id,source,acceptWarning)) { UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(exe) };
             Process.Start(start).Dispose();
             HandedOff=true;
         }
-        public void HandOffSwap(string stagedApp,string version) => HandOff(Path.Combine(stagedApp,"SoloStone.exe"),"finish-swap",version);
+        public void HandOffSwap(string stagedApp,string version,string source=null,bool acceptWarning=false) => HandOff(Path.Combine(stagedApp,"SoloStone.exe"),"finish-swap",version,source,source!=null && acceptWarning);
         public void HandOffUndo(string helperFolder) => HandOff(Path.Combine(helperFolder,"SoloStone.exe"),"finish-undo",null);
-        public Verdict CheckStaged(string stagedApp,string root) {
-            var start=new ProcessStartInfo(Path.Combine(stagedApp,"SoloStone.exe"),"check-client --root "+FirewallPlan.Quote(root)+" --json") {
+        public Verdict CheckStaged(string stagedApp,string root,string source=null,bool prepared=false) {
+            var start=new ProcessStartInfo(Path.Combine(stagedApp,"SoloStone.exe"),"check-client --root "+FirewallPlan.Quote(root)+" --json"+(source==null?"":" --source "+FirewallPlan.Quote(source))+(prepared?" --prepared":"")) {
                 UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true, RedirectStandardError=true, WorkingDirectory=stagedApp };
             using(var child=Process.Start(start)) {
                 var output=child.StandardOutput.ReadToEndAsync(); var errors=child.StandardError.ReadToEndAsync();

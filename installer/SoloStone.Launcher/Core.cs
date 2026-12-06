@@ -370,6 +370,10 @@ namespace SoloStone
     }
     public static class Hashes
     {
+        internal static bool SameSet(Dictionary<string,string> left,Dictionary<string,string> right)
+            => ReferenceEquals(left,right) || left!=null && right!=null && left.Count==right.Count
+                && left.All(row=>right.TryGetValue(row.Key,out var hash) && Safety.Same(row.Value,hash));
+
         public static string FileHash(string path) {
             Safety.NoLinks(path);
             using(var sha=SHA256.Create()) using(var file=File.OpenRead(path)) return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","");
@@ -435,7 +439,9 @@ namespace SoloStone
         [DataMember(Name="identityFiles")] public Dictionary<string,string> IdentityFiles;
         public string Client => ClientPath;
         public string Stage => StageOf(ClientPath);
+        public string Backup => BackupOf(ClientPath);
         public static string StageOf(string client) => client+".solostone-staging";
+        public static string BackupOf(string client) => client+".solostone-backup";
         // What a player can really do: setup refuses while an install record exists, so it is always uninstall first. Uninstall needs a readable install record.
         public const string StartOver="Uninstall SoloStone from Windows Settings, keeping your saves, then run setup again.";
         public const string DamagedStep=StartOver+" If it can't be uninstalled, close SoloStone, move its whole folder (your saves are in its saves folder: copy that folder out first, and back afterwards) to an unused sibling folder, and run setup again.";

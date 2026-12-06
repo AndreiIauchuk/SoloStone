@@ -12,15 +12,20 @@ sealed class FakeHost : IUpdateHost
     public string SaveRoot { get; set; }
     public string Busy; public Verdict Staged=new Verdict { KindName="Allow", TestedVersion="37.0.0", FoundVersion="37.0.0", Reasons=new string[0], Message="ok" };
     public int StagedRuns; public string LastStaged; public Action DuringStagedCheck;
+    public Func<string,Verdict> StagedSource; public Verdict Prepared; public string LastSource; public long? FreeClientBytes;
     public string IdleProblem() => Busy;
+    public IEnumerable<string> RegisteredFolders() => new string[0];
     // The real host starts another process and this one exits. Here the "other process" runs in place, with its own view of where it runs.
     public string Root; public bool InApp=true; public Action<string> Fault; public Func<string,string,bool> SameVolume; public UpdateResult HelperResult; public int HandOffs; public string LastHelper;
     public bool RunningFrom(string folder) => InApp;
-    UpdateEngine Child() { var engine=new UpdateEngine(Root,this) { Fault=Fault }; if(SameVolume!=null) engine.SameVolume=SameVolume; return engine; }
+    UpdateEngine Child() { var engine=new UpdateEngine(Root,this) { Fault=Fault, FreeClientBytes=FreeClientBytes }; if(SameVolume!=null) engine.SameVolume=SameVolume; return engine; }
     void AsHelper(Action run) { HandOffs++; bool was=InApp; InApp=false; try { run(); } finally { InApp=was; } }
-    public void HandOffSwap(string stagedApp,string version) { LastHelper=stagedApp; AsHelper(()=>HelperResult=Child().FinishSwap(version)); }
+    public void HandOffSwap(string stagedApp,string version,string source=null,bool acceptWarning=false) { LastHelper=stagedApp; AsHelper(()=>HelperResult=Child().FinishSwap(version,source,acceptWarning)); }
     public void HandOffUndo(string helperFolder) { LastHelper=helperFolder; if(!File.Exists(Path.Combine(helperFolder,"SoloStone.exe"))) throw new Exception("helper has no launcher"); AsHelper(()=>Child().FinishUndo()); }
-    public Verdict CheckStaged(string stagedApp,string root) { StagedRuns++; LastStaged=stagedApp; DuringStagedCheck?.Invoke(); if(Staged==null) throw new IOException("staged launcher would not start"); return Staged; }
+    public Verdict CheckStaged(string stagedApp,string root,string source=null,bool prepared=false) {
+        if(prepared && Prepared!=null) return Prepared;
+        if(source!=null) { LastSource=source; return StagedSource(source); }
+        StagedRuns++; LastStaged=stagedApp; DuringStagedCheck?.Invoke(); if(Staged==null) throw new IOException("staged launcher would not start"); return Staged; }
 }
 sealed class SimulatedCrash : Exception { }
 static partial class Program
@@ -28,7 +33,7 @@ static partial class Program
     sealed class Fixture
     {
         public string Base, Root, App, Client, Saves; public FakeHost Host; public InstallRecord Record;
-        public UpdateEngine Engine(Action<string> fault=null) { Host.Fault=fault; var engine=new UpdateEngine(Root,Host) { Fault=fault }; if(Host.SameVolume!=null) engine.SameVolume=Host.SameVolume; return engine; }
+        public UpdateEngine Engine(Action<string> fault=null) { Host.Fault=fault; var engine=new UpdateEngine(Root,Host) { Fault=fault, FreeClientBytes=Host.FreeClientBytes }; if(Host.SameVolume!=null) engine.SameVolume=Host.SameVolume; return engine; }
         public string Code => TreeHash(App)+"|"+PayloadHash()+"|"+Hashes.FileHash(Path.Combine(Root,"install.json"));
         string PayloadHash() { var lines=Directory.GetFiles(Client,"*",SearchOption.AllDirectories).Where(p=>!p.Contains("Hearthstone_Data")).OrderBy(p=>p,StringComparer.Ordinal).Select(p=>p.Substring(Client.Length)+"="+Hashes.FileHash(p)); return string.Join(",",lines); }
     }
@@ -49,20 +54,20 @@ static partial class Program
         return payload;
     }
     static int fixtures;
-    static Fixture NewFixture(string temp,bool separateClient=true,string profile=null,int saveSchema=15) {
+    static Fixture NewFixture(string temp,bool separateClient=true,string profile=null,int saveSchema=15,string clientVersion="37.2.0") {
         string b=Path.Combine(temp,"e"+(++fixtures)); Directory.CreateDirectory(b);
         var f=new Fixture { Base=b, Root=Path.Combine(b,"root"), Saves=Path.Combine(b,"saves") };
         f.App=Path.Combine(f.Root,"app"); f.Client=separateClient?Path.Combine(b,"elsewhere","copy"):Path.Combine(f.Root,"client");
         f.Host=new FakeHost { SaveRoot=f.Saves, Root=f.Root };
         var payload=WriteAppTree(f.App,"1.0.0",saveSchema,"plugin 1.0.0",new[]{"OldOnly.dll","sub/old.txt"},new[]{"BepInEx/plugins/oldextra.dll"});
         WriteRel(f.App,"unins000.exe","inno uninstaller"); WriteRel(f.App,".solostone-app","owner");
-        string source=Path.Combine(b,"game"); var tested=FakeClient(source,"37.0.0");
+        string source=Path.Combine(b,"game"); var tested=FakeClient(source,clientVersion);
         var files=new Dictionary<string,string>(tested.Files);
         foreach(string file in Safety.Tree(source)) { string rel=file.Substring(source.Length+1).Replace(Path.DirectorySeparatorChar,'/'); string t=Path.Combine(f.Client,rel.Replace('/',Path.DirectorySeparatorChar)); Directory.CreateDirectory(Path.GetDirectoryName(t)); File.Copy(file,t); }
         foreach(var row in payload.Files) { string t=Safety.Child(f.Client,row.Key); Directory.CreateDirectory(Path.GetDirectoryName(t)); File.Copy(Safety.Child(Path.Combine(f.App,"payload"),row.Key),t); }
         WriteRel(f.Client,"BepInEx/config/player.cfg","player settings");
         // A real install carries the patch and its recorded hashes, so every swap, undo and rollback in these tests carries them too.
-        f.Record=new InstallRecord { Schema=2, InstallId=Guid.NewGuid().ToString("N"), Root=f.Root, Source=source, ClientPath=f.Client, ClientVersion="37.0.0", ReleaseVersion="1.0.0", Files=files, Payload=payload, IdentityFiles=ClientIdentity.Apply(f.Client) };
+        f.Record=new InstallRecord { Schema=2, InstallId=Guid.NewGuid().ToString("N"), Root=f.Root, Source=source, ClientPath=f.Client, ClientVersion=clientVersion, ReleaseVersion="1.0.0", Files=files, Payload=payload, IdentityFiles=ClientIdentity.Apply(f.Client) };
         File.WriteAllText(Path.Combine(f.Client,InstallRecord.Marker),f.Record.InstallId);
         File.WriteAllText(Path.Combine(f.App,".solostone-app"),f.Record.InstallId);
         Json.Save(Path.Combine(f.Root,"install.json"),f.Record);
@@ -775,7 +780,7 @@ static partial class Program
         // Status report: local facts for the launcher window.
         var report=StatusReport.Build(f.Root,engine,TestedClient.Compiled(),config,new NoBindingManifest(),null);
         Check(report.Installed && report.ReleaseVersion=="2.0.0" && report.PreviousVersion=="1.0.0" && report.ClientPath==f.Client && report.LatestVersion=="3.0.0" && report.UpdatesConfigured && report.Backups.Length==1,"status report");
-        Check(report.Verdict.Kind==VerdictKind.Allow && !report.Verdict.Exact && report.Verdict.TestedVersion=="37.0.0","status includes the live verdict: "+report.Verdict.Message);
+        Check(report.Verdict.Kind==VerdictKind.Allow && !report.Verdict.Exact && report.Verdict.TestedVersion=="37.2.0","status includes the live verdict: "+report.Verdict.Message);
         var parsed=JsonBytes.Parse<StatusReport>(Encoding.UTF8.GetBytes(report.ToJson()));
         Check(parsed.ReleaseVersion=="2.0.0" && parsed.Verdict.Kind==VerdictKind.Allow,"status --json round trip");
         var empty=StatusReport.Build(Path.Combine(temp,"status-none"),new UpdateEngine(Path.Combine(temp,"status-none"),new FakeHost { SaveRoot=Path.Combine(temp,"status-saves") }),TestedClient.Compiled(),config,new NoBindingManifest(),null);
@@ -787,7 +792,7 @@ static partial class Program
         Check(CheckClient.Run(Path.Combine(temp,"status-none"),null,TestedClient.Compiled(),config,new NoBindingManifest(),null).Kind==VerdictKind.Block,"check-client without an install blocks");
         // Signed list reaches the gate through a real manifest.
         var facts=ClientFacts.Read(f.Client);
-        var signed=ManifestJson(8,"3.0.0",tested:"{\"version\":\"37.0.0\",\"files\":{"+string.Join(",",facts.Files.Select(r=>"\""+r.Key+"\":\""+r.Value+"\""))+"}}");
+        var signed=ManifestJson(8,"3.0.0",tested:"{\"version\":\"37.2.0\",\"files\":{"+string.Join(",",facts.Files.Select(r=>"\""+r.Key+"\":\""+r.Value+"\""))+"}}");
         publish(signed,8); service.Check(none);
         Check(CheckClient.Run(f.Root,null,TestedClient.Compiled(),config,new NoBindingManifest(),null).Exact,"signed tested list makes this client exactly tested");
         var blocked=ManifestJson(9,"3.0.0",knownBad:"{\"files\":{"+string.Join(",",facts.Files.Select(r=>"\""+r.Key+"\":\""+r.Value+"\""))+"}}");
@@ -800,10 +805,198 @@ static partial class Program
         http.Add(RawBase+"signing-key.json",statement.File); http.Add(RawBase+"signing-key.json.minisig",statement.Signature);
         service.Check(none); Check(s.Current().Seq==10,"rotated signing key fetched and verified through the service");
     }
+    static (Fixture Fixture,LatestRelease Release,string Source) CoupledFixture(string temp) {
+        var f=NewFixture(temp);
+        string source=Path.Combine(f.Base,"retail update");
+        FakeClient(source,"38.0.0");
+        f.Host.FreeClientBytes=100*1024L*1024*1024;
+        f.Host.Staged=ClientPolicy.Blocked("The existing copy has incompatible bindings.");
+        f.Host.Staged.ClientMismatch=true;
+        f.Host.StagedSource=folder=>ClientVersion.Read(folder)=="38.0.0"
+            ? new Verdict { KindName="Allow", FoundVersion="38.0.0", Message="Matches staged release" }
+            : ClientPolicy.Blocked("This folder does not match the staged release.");
+        var release=BuildRelease(f,"2.0.0");
+        f.Engine().Stage(ZipOf(f,"2.0.0"),release);
+        return (f,release,source);
+    }
+    static ClientUpgradeOptions StandaloneUpgrade(Fixture f,string version) {
+        string source=Path.Combine(f.Base,"standalone retail");
+        var tested=FakeClient(source,version);
+        return new ClientUpgradeOptions { Root=f.Root, Source=source, Bundle=f.App, SaveRoot=f.Saves,
+            Check=Policy(tested), FreeBytesOverride=100*1024L*1024*1024 };
+    }
+
+    static void ClientThenReleaseRollback(string temp) {
+        var f=NewFixture(temp,clientVersion:"37.0.0");
+        var options=StandaloneUpgrade(f,"37.2.0");
+        Check(Update(f,"2.0.0").Outcome==UpdateOutcome.Swapped,"transition app update keeps the 37.0 copy");
+        var engine=f.Engine();
+        string before=f.Code;
+        RejectsBecause(()=>ClientUpgrade.Upgrade(options),"finish its update","an unconfirmed app update protects its client");
+        Check(f.Code==before && engine.Journal.Phase==SwapJournal.Swapped,"standalone refusal keeps the unconfirmed app pair");
+        engine.ReportHealth(HealthOutcome.Confirmed,null);
+        Check(engine.PreviousVersion()=="1.0.0","37.0 pair can initially roll back its app release");
+        ClientUpgrade.Upgrade(options);
+        Check(engine.PreviousVersion()==null && engine.Rollback().Outcome==RollbackOutcome.NoPrevious
+            && ClientUpgrade.BackupInfo(f.Root)?.CanRestore==true,"standalone 37.0 backup goes before the app rollback");
+        var restored=ClientUpgrade.RestoreBackup(f.Root,new string[0]);
+        Check(restored.Record.ReleaseVersion=="2.0.0" && restored.Record.ClientVersion=="37.0.0"
+            && engine.PreviousVersion()=="1.0.0","restoring 37.0 re-enables archived app rollback");
+        Check(engine.Rollback().Outcome==RollbackOutcome.Done && InstallRecord.Load(f.Root).ReleaseVersion=="1.0.0"
+            && ClientVersion.Read(f.Client)=="37.0.0","second rollback restores the original app on 37.0");
+
+        var low=NewFixture(temp,clientVersion:"37.0.0");
+        var tight=StandaloneUpgrade(low,"37.2.0");
+        Update(low,"2.0.0");
+        var lowEngine=low.Engine();
+        lowEngine.ReportHealth(HealthOutcome.Confirmed,null);
+        tight.FreeBytesOverride=Installer.SourceFiles(tight.Source).Sum(file=>new FileInfo(file).Length)+TargetCheck.Headroom-1;
+        tight.AllowNoRollback=true;
+        Check(!ClientUpgrade.Upgrade(tight).BackupCreated && lowEngine.PreviousVersion()==null
+            && lowEngine.Rollback().Outcome==RollbackOutcome.NoPrevious,"low-space client replacement invalidates the old app rollback");
+
+        var (coupled,release,source)=CoupledFixture(temp);
+        var coupledEngine=coupled.Engine();
+        coupledEngine.Apply(release,false,source:source);
+        coupledEngine.ReportHealth(HealthOutcome.Confirmed,null);
+        Check(coupledEngine.PreviousVersion()=="1.0.0","confirmed coupled rollback initially has its full backup");
+        ClientUpgrade.Upgrade(StandaloneUpgrade(coupled,"38.0.1"));
+        Check(coupledEngine.PreviousVersion()==null && ClientUpgrade.BackupInfo(coupled.Root)?.CanRestore==true,
+            "a newer standalone backup takes the reused backup path");
+        ClientUpgrade.RestoreBackup(coupled.Root,new string[0]);
+        Check(ClientVersion.Read(coupled.Client)=="38.0.0" && !Directory.Exists(coupled.Record.Backup)
+            && coupledEngine.PreviousVersion()==null && coupledEngine.Rollback().Outcome==RollbackOutcome.NoPrevious,
+            "the paired rollback stays unavailable after its old backup was replaced and consumed");
+
+        var stale=NewFixture(temp,clientVersion:"37.0.0");
+        ClientUpgrade.Upgrade(StandaloneUpgrade(stale,"37.2.0"));
+        Update(stale,"2.0.0");
+        var staleEngine=stale.Engine();
+        Check(ClientUpgrade.BackupInfo(stale.Root)?.CanRestore==false,"a standalone restore cannot change the pending app pair");
+        staleEngine.ReportHealth(HealthOutcome.Confirmed,null);
+        Check(staleEngine.PreviousVersion()=="1.0.0" && ClientUpgrade.BackupInfo(stale.Root)?.CanRestore==false,
+            "standalone backup from an older app release remains deletable but does not displace a valid app rollback");
+        RejectsBecause(()=>ClientUpgrade.RestoreBackup(stale.Root,new string[0]),"different SoloStone release",
+            "direct restore cannot install an older release's payload into a newer app");
+        Check(staleEngine.Rollback().Outcome==RollbackOutcome.Done && ClientUpgrade.BackupInfo(stale.Root)?.CanRestore==true,
+            "returning to the previous app release makes its standalone backup usable again");
+    }
+
+    static void CoupledTests(string temp) {
+        ClientThenReleaseRollback(temp);
+        var (f,release,source)=CoupledFixture(temp);
+        var engine=f.Engine();
+        string oldClient=TreeHash(f.Client), oldApp=TreeHash(f.App), saved=TreeHash(f.Saves), retail=TreeHash(source);
+        var offer=engine.Apply(release,false);
+        Check(offer.Outcome==UpdateOutcome.NeedsClientUpgrade && engine.Held()==null && Directory.Exists(engine.StagedApp(release.Version)),
+            "staged binding mismatch offers combined upgrade and keeps stage");
+        Check(!engine.PlanClientUpgrade(release.Version,f.Record.Source).Ready,"old retail folder refused by new launcher");
+        Check(engine.PlanClientUpgrade(release.Version,source).Ready && f.Host.LastSource==source,"source checked by staged launcher");
+        WriteRel(source,"extra.exe","additional program");
+        Check(!engine.PlanClientUpgrade(release.Version,source).Ready,"new executable cannot inherit a missing firewall rule");
+        File.Delete(Path.Combine(source,"extra.exe"));
+        Check(engine.Apply(release,false,source:source).Outcome==UpdateOutcome.Swapped && f.Host.HelperResult.Outcome==UpdateOutcome.Swapped,
+            "both upgrades run in one helper");
+        var installed=InstallRecord.Load(f.Root);
+        Check(installed.ReleaseVersion=="2.0.0" && installed.ClientVersion=="38.0.0" && ClientVersion.Read(f.Client)=="38.0.0",
+            "coupled commit publishes release and client");
+        Check(TreeHash(installed.Backup)==oldClient && TreeHash(f.Saves)==saved && TreeHash(source)==retail,
+            "coupled commit retains old client and preserves saves and retail source");
+        Check(File.ReadAllText(Safety.Child(f.Client,"BepInEx/plugins/SoloStone.Plugin.dll"))=="plugin 2.0.0","new client carries the staged payload");
+        engine.ReportHealth(HealthOutcome.Confirmed,null);
+        Check(engine.Rollback().Outcome==RollbackOutcome.Done && TreeHash(f.Client)==oldClient && TreeHash(f.App)==oldApp
+            && InstallRecord.Load(f.Root).ReleaseVersion=="1.0.0" && TreeHash(f.Saves)==saved,
+            "manual rollback restores both old trees after health confirmation");
+
+        var (tight,tightRelease,tightSource)=CoupledFixture(temp);
+        tight.Host.FreeClientBytes=0;
+        var tightEngine=tight.Engine();
+        string tightCode=tight.Code;
+        Check(tightEngine.PlanClientUpgrade(tightRelease.Version,tightSource).Space==UpgradeSpaceKind.Insufficient
+            && tightEngine.Apply(tightRelease,false,source:tightSource).Outcome==UpdateOutcome.Refused && tight.Host.HandOffs==0
+            && tight.Code==tightCode && !tightEngine.JournalActive,"coupled upgrade never discards the old copy to make space");
+        var partialStage=tight.Record.Stage;
+        WriteRel(partialStage,InstallRecord.Marker,tight.Record.InstallId);
+        WriteRel(partialStage,"partial.dat",new string('x',4096));
+        tight.Host.FreeClientBytes=tightEngine.PlanClientUpgrade(tightRelease.Version,tightSource).RequiredBytes-4096;
+        tightEngine=tight.Engine();
+        Check(tightEngine.PlanClientUpgrade(tightRelease.Version,tightSource).Ready && Directory.Exists(partialStage),
+            "retry can reclaim its abandoned staging copy while leaving read-only preflight intact");
+        tight.Host.FreeClientBytes=100*1024L*1024*1024;
+        tight.Host.Busy=ClientPolicy.BattleRunning;
+        Check(tightEngine.Apply(tightRelease,false,source:tightSource).Outcome==UpdateOutcome.Refused
+            && tight.Code==tightCode && tight.Host.HandOffs==0,"running Battle.net refuses a combined upgrade");
+        tight.Host.Busy=null;
+        tightEngine=tight.Engine();
+        var sourceCheck=tight.Host.StagedSource;
+        tight.Host.StagedSource=folder=>new Verdict { KindName="Allow", Provisional=true };
+        Check(!tightEngine.PlanClientUpgrade(tightRelease.Version,tightSource).Ready,"unproven bindings refuse a coupled upgrade");
+        tight.Host.StagedSource=sourceCheck;
+        tight.Host.Prepared=ClientPolicy.Blocked("A copied DLL is incompatible.");
+        tightEngine.Apply(tightRelease,false,source:tightSource);
+        Check(tight.Host.HelperResult.Outcome==UpdateOutcome.Failed && tight.Code==tightCode && !tightEngine.JournalActive
+            && !Directory.Exists(tight.Record.Stage),"prepared binding check stops before live pair changes");
+        tight.Host.HandOffs=0;
+        tight.Host.Staged=ClientPolicy.Blocked("Unsafe client folder.");
+        Check(tightEngine.Apply(tightRelease,false).Outcome==UpdateOutcome.Held && tight.Host.HandOffs==0,
+            "a non-binding safety block never offers a client upgrade");
+
+        foreach(string point in new[]{"client:start:1","client:moved:1","client:start:2","client:moved:2","record:saved","exe:replaced"}) {
+            var (broken,update,updatedSource)=CoupledFixture(temp);
+            string before=broken.Code;
+            var crashing=broken.Engine(at=> { if(at==point) throw new SimulatedCrash(); });
+            Throws<SimulatedCrash>(()=>crashing.Apply(update,false,source:updatedSource),"combined upgrade can crash at "+point);
+            var recovered=broken.Engine();
+            recovered.Resume();
+            if(point=="exe:replaced") {
+                Check(InstallRecord.Load(broken.Root).ClientVersion=="38.0.0" && recovered.Journal.Phase==SwapJournal.Swapped,
+                    "recovery finishes the coupled commit after launcher replacement");
+                recovered.ReportHealth(HealthOutcome.Failed,"failed first launch");
+            }
+            Check(broken.Code==before && !recovered.JournalActive && !Directory.Exists(broken.Record.Backup),
+                "recovery restores exact old pair after "+point);
+        }
+
+        foreach(string point in new[]{"client:start:0","client:moved:0","client:retire-prior","client:retired-prior","client:retired-prior-record"}) {
+            var (broken,update,updatedSource)=CoupledFixture(temp);
+            var prior=new ClientBackupRecord { Schema=ClientBackupRecord.CurrentSchema, InstallId=broken.Record.InstallId,
+                ClientVersion="37.0.0", BackupPath=broken.Record.Backup, Files=broken.Record.Files, Payload=broken.Record.Payload };
+            WriteRel(prior.BackupPath,InstallRecord.Marker,broken.Record.InstallId);
+            WriteRel(prior.BackupPath,"previous.txt","prior backup");
+            Atomic.Save(ClientUpgrade.BackupRecordPath(broken.Root),prior);
+            string backupHash=TreeHash(prior.BackupPath), before=broken.Code;
+            var crashing=broken.Engine(at=> { if(at==point) throw new SimulatedCrash(); });
+            Throws<SimulatedCrash>(()=>crashing.Apply(update,false,source:updatedSource),"existing backup crash at "+point);
+            var recovered=broken.Engine();
+            recovered.Resume();
+            if(point.StartsWith("client:retir",StringComparison.Ordinal)) {
+                Check(recovered.Journal.Phase==SwapJournal.Swapped && ClientUpgrade.LoadBackup(broken.Root)==null
+                    && ClientVersion.Read(prior.BackupPath)=="37.2.0","committed recovery retires only the older backup");
+                recovered.ReportHealth(HealthOutcome.Failed,"failed first launch");
+                Check(broken.Code==before,"committed rollback still restores the immediate previous pair");
+            } else {
+                Check(broken.Code==before && TreeHash(prior.BackupPath)==backupHash && ClientUpgrade.LoadBackup(broken.Root)?.ClientVersion=="37.0.0",
+                    "precommit undo restores the previously retained backup and metadata");
+            }
+            Check(!Directory.Exists(ClientUpgrade.PriorBackup(broken.Record)),"temporary backup path cleaned during recovery");
+        }
+
+        var (damaged,damagedRelease,damagedSource)=CoupledFixture(temp);
+        var damagedEngine=damaged.Engine();
+        damagedEngine.Apply(damagedRelease,false,source:damagedSource);
+        string updated=damaged.Code;
+        WriteRel(damaged.Record.Backup,"Hearthstone.exe","broken");
+        RejectsBecause(()=>damagedEngine.ReportHealth(HealthOutcome.Failed,"first launch failed"),"previous client copy is missing or damaged",
+            "damaged backup refuses automatic rollback");
+        Check(damaged.Code==updated && damagedEngine.Journal.Phase==SwapJournal.Swapped,
+            "refused automatic rollback keeps the current pair intact");
+    }
+
     static void EngineTests(string temp) {
         Atomic.FlushToDisk=false;
         SaveScanTests(temp);
         StageRefusals(temp);
+        CoupledTests(temp);
         HoldAndGateTests(temp);
         BackupTests(temp);
         CrashMatrix(temp,true,AfterCrash.ShortcutResume);

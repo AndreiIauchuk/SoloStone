@@ -47,7 +47,7 @@ internal static partial class PoweredUpGlowTests
             SourceType=PegasusShared.DeckSourceType.DECK_SOURCE_TYPE_NORMAL };
         foreach(var group in ids.GroupBy(id=>id))
         {
-            var slot=new CollectionDeckSlot { CardID=group.Key };slot.SetCount(group.Count(),TAG_PREMIUM.NORMAL);deck.GetSlots().Add(slot);
+            var slot=new CollectionDeckSlot { CardID=group.Key };slot.SetSlotCount(group.Count(),TAG_PREMIUM.NORMAL);deck.GetSlots().Add(slot);
         }
         return deck;
     }
@@ -64,7 +64,7 @@ internal static partial class PoweredUpGlowTests
             typeof(SideboardDeck).GetField("<MainDeck>k__BackingField",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(side,parent);
             foreach(string id in row.Cards)
             {
-                var slot=new CollectionDeckSlot { CardID=id };slot.SetCount(1,TAG_PREMIUM.NORMAL);side.GetSlots().Add(slot);
+                var slot=new CollectionDeckSlot { CardID=id };slot.SetSlotCount(1,TAG_PREMIUM.NORMAL);side.GetSlots().Add(slot);
             }
             parent.GetAllSideboards().Add(row.Source,side);
         }

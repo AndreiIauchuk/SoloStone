@@ -276,7 +276,7 @@ internal static class NativeAchievements
     {
         try
         {
-            if (RewardUtils.InitializeRewardItemDataModel(item, TAG_RARITY.INVALID, premium, out string reason)) list.Items.Add(item);
+            if (NativeClientApi.InitializeReward(item, TAG_RARITY.INVALID, premium, out string reason)) list.Items.Add(item);
             else log?.LogWarning("NATIVE_FEATS reward preview skipped " + feat.Id + ": " + reason);
         }
         catch (Exception error) { log?.LogWarning("NATIVE_FEATS reward preview failed " + feat.Id + ": " + error.Message); }

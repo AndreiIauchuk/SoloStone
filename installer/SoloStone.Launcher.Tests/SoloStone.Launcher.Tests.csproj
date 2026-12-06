@@ -13,6 +13,10 @@
     <Content Include="../../plugin/InstallerRuntime.cs" Link="launcher-source/InstallerRuntime.cs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../plugin/OfflineProbe.csproj" Link="launcher-source/OfflineProbe.csproj" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fixtures/**" Link="fixtures/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../plugin/client-bindings.txt" LogicalName="client-bindings.txt" />
+    <EmbeddedResource Include="../../plugin/classic-bindings.txt" LogicalName="classic-bindings.txt" />
+    <Compile Include="../SoloStone.Launcher/ClientBindingMetadata.cs" Link="ClientBindingMetadata.cs" />
+    <Compile Include="../SoloStone.Launcher/ReleaseBindingCheck.cs" Link="ReleaseBindingCheck.cs" />
     <EmbeddedResource Include="$(TestedClientFile)" LogicalName="tested-client.json" />
     <Content Include="../../plugin/OfflineProbe.cs" Link="plugin-source/OfflineProbe.cs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../plugin/OfflineGuard.cs" Link="plugin-source/OfflineGuard.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -35,6 +39,7 @@
     <Compile Include="../SoloStone.Launcher/RuntimeProtection.cs" Link="RuntimeProtection.cs" />
     <Compile Include="../SoloStone.Launcher/Fs.cs" Link="Fs.cs" />
     <Compile Include="../SoloStone.Launcher/Install.cs" Link="Install.cs" />
+    <Compile Include="../SoloStone.Launcher/ClientUpgrade.cs" Link="ClientUpgrade.cs" />
     <Compile Include="../SoloStone.Launcher/ClientPolicy.cs" Link="ClientPolicy.cs" />
     <Compile Include="../SoloStone.Launcher/Minisign.cs" Link="Minisign.cs" />
     <Compile Include="../SoloStone.Launcher/ReleaseManifest.cs" Link="ReleaseManifest.cs" />
@@ -50,6 +55,7 @@
     <Compile Include="../SoloStone.Launcher/Gui/TestHooksCore.cs" Link="Gui/TestHooksCore.cs" />
     <Compile Include="../../plugin/InstallerRuntime.cs" Link="InstallerRuntime.cs" />
     <Compile Include="../../plugin/OfflineGuard.cs" Link="OfflineGuard.cs" />
+    <Compile Include="../../plugin/ClientBindingRows.cs" Link="ClientBindingRows.cs" />
     <Compile Include="../../plugin/ClientBindings.cs" Link="ClientBindings.cs" />
     <Compile Include="../../plugin/ProfileCatalog.cs" Link="ProfileCatalog.cs" />
     <Compile Include="../../plugin/GrindTiers.cs" Link="GrindTiers.cs" /><Compile Include="../../plugin/NpcDifficultyIds.cs" Link="NpcDifficultyIds.cs" />

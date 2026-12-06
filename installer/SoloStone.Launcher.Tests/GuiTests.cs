@@ -61,15 +61,15 @@ sealed class FakeLauncherOps : ILauncherOps
     public int LaunchCode; public Exception LaunchFails, CheckFails, FirewallFails; public bool? AcceptedWarning; public bool? AppliedAccepting;
     public int OpenLeases;
     sealed class Lease : IDisposable { readonly FakeLauncherOps o; public Lease(FakeLauncherOps o) { this.o = o; o.OpenLeases++; o.Calls.Add("Lease"); } public void Dispose() { o.OpenLeases--; o.Calls.Add("Unlease"); } }
-    public Exception LeaseFails, SkipFails; public string LatestNow, AppliedOffered;
+    public Exception LeaseFails, SkipFails; public string LatestNow, AppliedOffered, AppliedSource, PlannedRelease;
     IDisposable ILauncherOps.Lease() { if (LeaseFails != null) throw LeaseFails; return new Lease(this); }
     public Exception ResumeFails;
     public bool AfterHelper { get; set; }
     public ResumeOutcome Resume() { Calls.Add("Resume"); if (ResumeFails != null) throw ResumeFails; return Resumed; }
     public StatusReport Status() { Calls.Add("Status"); return Report; }
     public UpdateStatus Check(CancellationToken cancel) { Calls.Add("Check"); if (CheckFails != null) throw CheckFails; cancel.ThrowIfCancellationRequested(); return Checked; }
-    public UpdateResult Apply(bool acceptWarning, CancellationToken cancel, string offeredVersion, Action committing) {
-        Calls.Add("Apply"); AppliedAccepting = acceptWarning; AppliedOffered = offeredVersion; cancel.ThrowIfCancellationRequested();
+    public UpdateResult Apply(bool acceptWarning, CancellationToken cancel, string offeredVersion, Action committing, string source = null) {
+        Calls.Add("Apply"); AppliedAccepting = acceptWarning; AppliedOffered = offeredVersion; AppliedSource = source; cancel.ThrowIfCancellationRequested();
         if (LatestNow != null && offeredVersion != null && LatestNow != offeredVersion) return new UpdateResult { Outcome = UpdateOutcome.NewerOffered, Version = LatestNow, Message = "SoloStone " + LatestNow + " is available" };
         return Applied;
     }
@@ -87,6 +87,16 @@ sealed class FakeLauncherOps : ILauncherOps
     public string SkippedVersion() { Calls.Add("SkippedVersion"); return Skipped; }
     public void SkipVersion(string version) { Calls.Add("SkipVersion:" + version); if (SkipFails != null) throw SkipFails; Skipped = version; }
     public void RepairFirewall() { Calls.Add("RepairFirewall"); if (FirewallFails != null) { var e = FirewallFails; FirewallFails = null; throw e; } }
+    public ClientUpgradePlan UpgradePlanResult = new ClientUpgradePlan { Source = @"C:\Games\Hearthstone", Target = @"C:\SoloStone\client", CurrentClientVersion = "37.0.0", SourceVerdict = Program.AllowVerdict(), Space = UpgradeSpaceKind.WithRollback };
+    public ClientUpgradeResult UpgradeResult;
+    public long DeleteBackupFreed = 14L * 1024 * 1024 * 1024;
+    public ClientUpgradePlan PlanClientUpgrade(string source, string releaseVersion = null) { Calls.Add("PlanClientUpgrade:" + source); PlannedRelease = releaseVersion; return UpgradePlanResult; }
+    public ClientUpgradeResult UpgradeClient(string source, bool acceptWarning, bool allowNoRollback, Action<string> progress, CancellationToken cancel) {
+        Calls.Add("UpgradeClient:" + source + ":warn=" + acceptWarning + ":noRollback=" + allowNoRollback);
+        progress("Copying updated client…");
+        return UpgradeResult ?? new ClientUpgradeResult { Record = new InstallRecord { ClientVersion = "37.2.0" }, PreviousVersion = "37.0.0", BackupCreated = !allowNoRollback, BackupBytes = allowNoRollback ? 0 : DeleteBackupFreed };
+    }
+    public long DeleteClientBackup() { Calls.Add("DeleteClientBackup"); Report.ClientBackupVersion = null; Report.ClientBackupBytes = 0; Report.ClientBackupRestorable = false; return DeleteBackupFreed; }
 }
 
 static partial class Program
@@ -128,8 +138,33 @@ static partial class Program
         FirewallBatchWizardTests();
         LauncherStart();
         LauncherButtons();
+        CoupledUpgradeWindow();
         GuiWording();
     }
+    static void CoupledUpgradeWindow() {
+        var ops=new FakeLauncherOps { Checked=new UpdateStatus { State=UpdateState.Available, Latest=new LatestRelease { Version="2.0.0" } } };
+        var model=new LauncherModel();
+        var runner=new LauncherRunner(model,ops,Inline);
+        runner.Start(CancellationToken.None);
+        ops.Applied=new UpdateResult { Outcome=UpdateOutcome.NeedsClientUpgrade, Version="2.0.0" };
+        runner.UpdateNow(CancellationToken.None);
+        Check(model.UpgradeOpen && model.CoupledRelease=="2.0.0" && !model.CanRunClientUpgrade && !model.CanPlay,
+            "a client mismatch opens the coupled source panel");
+        model.CloseUpgrade();
+        Check(model.CanPlay && model.CanOffer,"closing the coupled panel lets the player keep using the old pair");
+        runner.UpdateNow(CancellationToken.None);
+        runner.CheckClientUpgrade(ops.UpgradePlanResult.Source);
+        Check(model.CanRunClientUpgrade && ops.PlannedRelease=="2.0.0","source readiness belongs to the offered release");
+        model.EditUpgradeSource(@"C:\Other");
+        Check(!model.CanRunClientUpgrade,"editing the source invalidates the plan");
+        runner.CheckClientUpgrade(ops.UpgradePlanResult.Source);
+        ops.Applied=new UpdateResult { Outcome=UpdateOutcome.Swapped, Version="2.0.0" };
+        runner.UpgradeClient(ops.UpgradePlanResult.Source,false,false,CancellationToken.None);
+        Check(ops.AppliedSource==ops.UpgradePlanResult.Source && ops.AppliedOffered=="2.0.0"
+            && ops.Calls.Contains("Restart:leases=0") && !ops.Calls.Any(call=>call.StartsWith("UpgradeClient:",StringComparison.Ordinal)),
+            "coupled Apply hands off the selected source after releasing the lease");
+    }
+
     static void FolderDiscovery() {
         string root = Path.Combine(OperatingSystem.IsMacOS() ? "/private/tmp" : Path.GetTempPath(), "solostone-discovery-" + Guid.NewGuid().ToString("N"));
         try {

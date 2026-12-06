@@ -199,6 +199,19 @@ static partial class Program
             Check(found.Count==1 && found[0].StartsWith(planted.Item2,StringComparison.Ordinal),"a planted missing target fails V1: "+planted.Item1+" -> "+string.Join("; ",found));
         }
         Check(ClientBindings.Missing(new[]{"E\t*\tBindingFixture`1\tIterate\t*","M\t*\tBindingFixtureChild\tPlain\t*","F\t*\tBindingFixtureChild\tValue\t*","M\t*\tBindingFixture`1\tOverload\t*"},ThisProcess).Count==0,"an iterator, inherited members and any-overload rows pass");
+        string plain="M\t"+own+"\tBindingFixture`1\tPlain\tSystem.Void()";
+        string missingOverload="M\t"+own+"\tBindingFixture`1\tPlain\tSystem.Void(System.Int32)";
+        string missingName="M\t"+own+"\tBindingFixture`1\tGone\tSystem.Void()";
+        var pairedCases=new[]{
+            (plain+" | "+missingOverload,true), (missingOverload+" | "+plain,true),
+            (missingOverload+" | "+missingName,false), (plain+" | malformed",false),
+            (plain+" | "+plain.Replace("System.Void()","*"),false)
+        };
+        var fixtureMetadata=new BindingScan.Client(new[]{Path.GetDirectoryName(typeof(BindingFixture<>).Assembly.Location)});
+        foreach(var (row, valid) in pairedCases) {
+            Check((ClientBindings.Missing(new[]{row},ThisProcess).Count==0)==valid,"runtime checks complete signatures in either alternative: "+row);
+            Check((fixtureMetadata.Problem(row)==null)==valid,"metadata checks complete signatures in either alternative: "+row);
+        }
         var throwing=new ClientBindings.Client { Assembly=_=>throw new InvalidOperationException("boom"), Type=(a,n)=>throw new TypeLoadException("boom"), Iterator=_=>false };
         Check(ClientBindings.Missing(new[]{"A\tx\t\t\t","T\t*\ty\t\t"},throwing).Count==2,"a lookup that throws counts as missing");
         RejectsBecause(()=>ClientBindings.ReadRows(null),"missing","no manifest refuses");
@@ -212,8 +225,8 @@ static partial class Program
         // The real registrations against the rows. Compiler-made iterator classes count as their method.
         var iterator=typeof(BindingFixture<>).GetNestedTypes(BindingFlags.NonPublic).Single(t=>t.Name.StartsWith("<Iterate>",StringComparison.Ordinal));
         var none=new MethodBase[0];
-        var covered=ClientBindings.Uncovered(new MethodBase[]{typeof(BindingFixture<>).GetMethod("Plain"),iterator.GetMethod("MoveNext",BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public),typeof(string).GetMethod("Trim",Type.EmptyTypes),typeof(Console).GetMethod("SetOut")},
-            new[]{"M\t*\tBindingFixture`1\tPlain\t*","E\t*\tBindingFixture`1\tIterate\t*"},none);
+        var covered=ClientBindings.Uncovered(new MethodBase[]{typeof(BindingFixture<>).GetMethod("Plain"),typeof(BindingFixture<>).GetProperty("Property").GetGetMethod(true),iterator.GetMethod("MoveNext",BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public),typeof(string).GetMethod("Trim",Type.EmptyTypes),typeof(Console).GetMethod("SetOut")},
+            new[]{"M\t*\tBindingFixture`1\tPlain\t*","P\t*\tBindingFixture`1\tProperty\t*","E\t*\tBindingFixture`1\tIterate\t*"},none);
         Check(covered.Count==0,"named patches are covered, and the runtime's own patched methods are not the client's: "+string.Join(";",covered));
         Check(ClientBindings.Uncovered(new MethodBase[]{typeof(BindingFixture<>).GetMethod("Plain")},new[]{"M\t*\tBindingFixture`1\tOther\t*"},none).Single()=="BindingFixture`1.Plain","a patch no row names is reported");
         var observed=typeof(BindingFixture<>).GetMethod("Plain");

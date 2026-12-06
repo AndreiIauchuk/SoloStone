@@ -2643,7 +2643,7 @@ internal static class TestControlCrafting
         var acquired = profile.Acquired;
         bool craftingMode = CraftingManager.GetIsInCraftingMode();
         var crafting = CraftingManager.IsInitialized ? CraftingManager.Get() : null;
-        string shownCardId = craftingMode && crafting != null && crafting.GetShownCardInfo(out var shownCard, out _)
+        string shownCardId = craftingMode && crafting != null && crafting.ShownCard(out var shownCard, out _)
             ? shownCard.GetCardId() : null;
         var owned = ledger?.OwnedCounts();
         var ids = requestedIds.Length != 0 ? requestedIds : (owned ?? profile.Collection)
@@ -2656,7 +2656,7 @@ internal static class TestControlCrafting
             NetCache.CardValue nativePrice = null;
             // Without the local ledger hook, retail price lookup may depend on unloaded client data.
             if (ledger != null && NativeUIProbe.Active)
-                nativePrice = CraftingManager.GetCardValue(id, TAG_PREMIUM.NORMAL, out _);
+                nativePrice = NativeClientApi.CraftPrice(id, TAG_PREMIUM.NORMAL);
             cards.Add(new JsonNode {
                 { "cardId", id }, { "ledgerCount", owned == null ? (int?)null : owned.TryGetValue(id, out int ownedCount) ? ownedCount : 0 },
                 { "acquired", acquired.TryGetValue(id, out int count) ? count : 0 },

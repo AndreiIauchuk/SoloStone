@@ -61,8 +61,8 @@ internal static class NativeHiddenEntries
         "OptionsMenu.Awake", "OptionsMenu.Show", "OptionsMenu.UpdateUI", "OptionsMenu.UpdateOtherUI",
         "DeckPickerTrayDisplay.SetReplayableTutorialActive", "ReplayableTutorialPopup.Awake",
         "BoxProductBanner.Start", "PRTBButton.Start", "PRTBButton.ShowInternal",
-        "SPJEntryButton.Awake", "SPJEntryButton.ShowButton", "LuckyDrawButton.OnEnable",
-        "LuckyDrawButton.SetButtonEnabledAndVisible", "Hearthstone.Progression.JournalButton.Awake",
+        "SPJEntryButton.Awake", "SPJEntryButton.ShowButton", "LuckyDrawButton.Awake",
+        "Hearthstone.Progression.JournalButton.Awake",
         "Hearthstone.Progression.JournalButton.OnReady",
         "CurrencyFrame.Bind", "CurrencyFrame.Show"
     };
@@ -128,6 +128,8 @@ internal static class NativeHiddenEntries
             MethodInfo method = ResolveMethod(hook);
             if (method != null) harmony.Patch(method, postfix: new HarmonyMethod(typeof(NativeHiddenEntries), nameof(Apply)));
         }
+        foreach (var method in NativeClientApi.LuckyDrawRefreshMethods())
+            harmony.Patch(method, postfix: new HarmonyMethod(typeof(NativeHiddenEntries), nameof(Apply)));
         foreach (string route in new[] { "Box.FireButtonPressEvent", "Hub.OnBoxButtonPressed" })
         {
             MethodInfo method = ResolveMethod(route);

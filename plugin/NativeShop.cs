@@ -858,7 +858,6 @@ internal static class NativeShop
         new[] { "Field", "PurchaseManager+PurchaseManagerOptions", "SuppressVcConfirmation", "*", "", "" },
         new[] { "Method", "AssetLoader", "Get", "*", "", "" },
         new[] { "Property", "Hearthstone.Store.ProductDataService", "ProductMap", "*", "", "" },
-        new[] { "Method", "Hearthstone.Store.ProductDataService", "SetProduct", "Network+Bundle", "", "" },
         new[] { "Field", "Hearthstone.Store.ProductDataService", "m_hasSetPages", "*", "", "" },
         new[] { "Field", "CatalogNetworkPages", "m_pages", "*", "", "" },
         new[] { "Field", "CatalogNetworkPages", "m_placements", "*", "", "" },
@@ -1972,22 +1971,21 @@ internal static class NativeShop
             products = __instance; seeded = false; NativeShopPurchase.CatalogueVersion++;
             NativeShopDecks.Inject(Refuse);
             NativeShopPurchase.Seed(NativeEntryValid, Refuse);
-            ((IDictionary)Read(products, "ProductMap")).Clear(); products.ProductCatalog.Clear(); products.ShopPlacementIds.Clear();
-            var setProduct = Method(typeof(ProductDataService), "SetProduct");
+            ((IDictionary)Read(products, "ProductMap")).Clear(); NativeClientApi.ShopProductIds(products).Clear(); products.ShopPlacementIds.Clear();
             var refused = new HashSet<string>();
             foreach (var product in NativeShopPurchase.Products)
             {
                 try
                 {
-                    if (!(bool)setProduct.Invoke(products, new object[] { BuildBundle(product, Quote(product)) }))
+                    if (!NativeClientApi.UpdateShopProduct(products, BuildBundle(product, Quote(product))))
                         throw new InvalidOperationException("bundle refused");
                 }
                 catch (Exception error)
                 {
                     // One unusable offer is excluded and logged; it never takes down the shop.
                     refused.Add(product.Id);
-                    // Pinned SetProduct adds the PMT id first and ProductMap only after ProductInfo is built.
-                    RecoverStep("refused bundle cleanup", () => products.ProductCatalog.Remove(NativeShopPurchase.PmtId(product)));
+                    // The native update adds the PMT id first and ProductMap only after ProductInfo is built.
+                    RecoverStep("refused bundle cleanup", () => NativeClientApi.ShopProductIds(products).Remove(NativeShopPurchase.PmtId(product)));
                     Refuse("excluded " + product.Id + ": " + (error.InnerException ?? error).Message);
                 }
             }
@@ -2004,7 +2002,7 @@ internal static class NativeShop
             page.Clear(); foreach (var section in BuildSections()) page.AddSection(section);
             products.ShopPlacementIds.Add(PageId);
             Write(products, "m_hasSetPages", true);
-            products.ReconcileHearthstoneServerAndCommerceSdkProducts();
+            NativeClientApi.ReconcileShopProducts(products);
             Trace("local catalogue policy: no retail product events or preorder tags; availability from V10 catalogue");
             if (((IDictionary)Read(products, "ProductMap")).Count != NativeShopPurchase.Products.Count) throw new InvalidOperationException("local bundles failed reconciliation");
             seeded = true;
@@ -2529,7 +2527,7 @@ internal static class NativeShop
         {
             int price = Profile.PurchasePrice(local.Id);
             var bundle = BuildBundle(local, Quote(local));
-            Call(products, "SetProduct", bundle);
+            NativeClientApi.UpdateShopProduct(products, bundle);
             var info = FindInfo(NativeShopPurchase.PmtId(local));
             // Deck pages show this in their text panel: owned/missing copies follow every quote rebuild; a text
             // failure only falls back to the generic description.

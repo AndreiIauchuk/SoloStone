@@ -22,6 +22,7 @@
     <Compile Include="../../plugin/ProfileCatalog.cs" />
     <Compile Include="../../plugin/NativeStrings.cs" Link="NativeStrings.cs" />
     <Compile Include="../../plugin/OfflineGuard.cs" />
+    <Compile Include="../../plugin/ClientBindingRows.cs" Link="ClientBindingRows.cs" />
     <Compile Include="../../plugin/ClientBindings.cs" />
     <Compile Include="../../plugin/SelectedProfile.cs" />
     <Compile Include="../../plugin/LocalClassRewards.cs" />

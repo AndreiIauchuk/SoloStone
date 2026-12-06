@@ -210,9 +210,36 @@ site NativeBigCardWatchdog.ResolveAdmissionBindings | Field | HistoryManager.Run
 
 # NativeCosmeticCheck+<CheckPet>d__33.MoveNext
 
-# NativeCrafting.Prefix
-row M CraftingManager GetCardValue # Prefix(...) with a byref parameter list the scanner cannot read: CraftingManager.GetCardValue(string, premium, CardValueDbfRecord&)
-site NativeCrafting.Prefix | Method | (unknown type) # the rows above cover the one call that passes MakeByRefType parameters; the other Prefix calls are plain typeof and name literals the scanner reads
+
+# NativeClientApi only looks up the exact targets declared below.
+site NativeCrafting.Prefix | Method | (unknown type) # Network request blockers are specified by the names above
+site NativeCrafting.Initialize | Patch | (target not known from the IL) # CraftPriceMethod, CanCraftMethod and CraftEventMethod select the exact client signatures below
+site NativeHiddenEntries.Initialize | Patch | (target not known from the IL) # LuckyDrawRefreshMethods selects the exact refresh hooks below
+either M CollectionManager GetCard CollectibleCard(System.String,TAG_PREMIUM) | M CollectionManager GetCard CollectibleCard(System.String,TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CollectionManager GetTrialCardCount System.Int32(System.String,TAG_PREMIUM) | M CollectionManager GetTrialCardCount System.Int32(System.String,TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CollectionManager IsCardInCollection System.Boolean(System.String,TAG_PREMIUM) | M CollectionManager IsCardInCollection System.Boolean(System.String,TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CollectionManager GetNumCopiesInCollection System.Int32(System.String,TAG_PREMIUM) | M CollectionManager GetNumCopiesInCollection System.Int32(System.String,TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CollectionDeck CanCardBeAddedAsOwned System.Boolean(System.String,TAG_PREMIUM) | M CollectionDeck CanCardBeAddedAsOwned System.Boolean(System.String,TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CollectionDeck AddCard System.Boolean(System.String,TAG_PREMIUM,System.Boolean,EntityDef,DeckRule+RuleType[]) | M CollectionDeck AddCard System.Boolean(System.String,TAG_PREMIUM,System.Int32,System.Boolean,EntityDef,DeckRule+RuleType[]) # 37.2 adds a premium variant parameter
+either M CollectionDeck InsertSlotWithCard CollectionDeckSlot(System.String,TAG_PREMIUM,System.Boolean,System.Int32) | M CollectionDeck InsertSlotWithCard CollectionDeckSlot(System.String,TAG_PREMIUM,System.Int32,System.Boolean,System.Int32) # 37.2 adds a premium variant parameter
+either M CollectionDeckSlot GetCount System.Int32(TAG_PREMIUM) | M CollectionDeckSlot GetCount System.Int32(TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CollectionDeckSlot SetCount System.Void(System.Int32,TAG_PREMIUM) | M CollectionDeckSlot SetCount System.Void(System.Int32,TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CraftingManager CanUpgradeCardToGolden CraftingManager+CanCraftCardResult(System.String,TAG_PREMIUM,EntityDef) | M CraftingManager CanUpgradeCardToGolden CraftingManager+CanCraftCardResult(System.String,TAG_PREMIUM,System.Int32,EntityDef) # 37.2 adds a premium variant parameter
+either M CraftingManager CanCraftCardRightNow CraftingManager+CanCraftCardResult(EntityDef,TAG_PREMIUM) | M CraftingManager CanCraftCardRightNow CraftingManager+CanCraftCardResult(EntityDef,TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CraftingManager GetShownCardInfo System.Boolean(EntityDef&,TAG_PREMIUM&) | M CraftingManager GetShownCardInfo System.Boolean(EntityDef&,TAG_PREMIUM&,System.Int32&) # 37.2 adds a premium variant parameter
+either M CraftingUI IsCraftingEventForCardActive System.Boolean(System.String,TAG_PREMIUM,System.Boolean&) | M CraftingUI IsCraftingEventForCardActive System.Boolean(System.String,TAG_PREMIUM,System.Int32,System.Boolean&) # 37.2 adds a premium variant parameter
+either M RewardUtils InitializeRewardItemDataModel System.Boolean(Hearthstone.DataModels.RewardItemDataModel,TAG_RARITY,TAG_PREMIUM,System.String&) | M RewardUtils InitializeRewardItemDataModel System.Boolean(Hearthstone.DataModels.RewardItemDataModel,TAG_RARITY,TAG_PREMIUM,System.Int32,System.String&) # 37.2 adds a premium variant parameter
+either M CardDef GetPortraitTexturePath System.String(TAG_PREMIUM,System.Boolean,TAG_PREMIUM&) | M CardDef GetPortraitTexturePath System.String(TAG_PREMIUM,System.Int32,System.Boolean,TAG_PREMIUM&) # 37.2 adds a premium variant parameter
+either M CardDef GetPortraitMaterialPath System.String(TAG_PREMIUM) | M CardDef GetPortraitMaterialPath System.String(TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CardDef GetPortraitTexture Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Texture>(TAG_PREMIUM,System.Boolean,System.Boolean) | M CardDef GetPortraitTexture Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Texture>(TAG_PREMIUM,System.Int32,System.Boolean,System.Boolean) # 37.2 adds a premium variant parameter
+either M CardDef GetPortraitMaterial Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Material>(TAG_PREMIUM) | M CardDef GetPortraitMaterial Blizzard.T5.AssetManager.AssetHandle`1<UnityEngine.Material>(TAG_PREMIUM,System.Int32) # 37.2 adds a premium variant parameter
+either M CraftingManager GetCardValue NetCache+CardValue(System.String,TAG_PREMIUM,CardValueDbfRecord&) | M CraftingManager GetCardValue NetCache+CardValue(System.String,TAG_PREMIUM,System.Int32,CardValueDbfRecord&) # 37.2 adds a premium variant parameter
+either C CardRewardData .ctor System.Void(System.String,TAG_PREMIUM,System.Int32,System.Boolean) | C CardRewardData .ctor System.Void(System.String,TAG_PREMIUM,System.Int32,System.Boolean,System.Int32) # 37.2 adds a premium variant parameter
+either M Hearthstone.Store.ProductDataService SetProduct System.Boolean(Network+Bundle) | M Hearthstone.Store.ProductDataService UpdateServerProduct System.Boolean(Network+Bundle) # 37.2 renames the server-bundle updater
+either M Hearthstone.Store.ProductDataService get_ProductCatalog System.Collections.Generic.HashSet`1<System.Int64>() | M Hearthstone.Store.ProductDataService get_KnownPmtIds System.Collections.Generic.HashSet`1<System.Int64>() # 37.2 renames the product ID set
+either M Hearthstone.Store.ProductDataService ReconcileHearthstoneServerAndCommerceSdkProducts System.Collections.Generic.IList`1<Hearthstone.Store.ProductInfo>() | M Hearthstone.Store.ProductDataService RemoveInvalidProductInfos System.Void() # 37.2 replaces shop reconciliation
+either M LuckyDrawButton OnEnable System.Void() | M LuckyDrawButton RefreshData System.Boolean() # 37.2 refreshes its button through RefreshData
+either M LuckyDrawButton SetButtonEnabledAndVisible System.Void(System.Boolean) | M LuckyDrawButton RefreshData System.Boolean() # 37.2 refreshes its button through RefreshData
 
 # NativeCrafting.SetUiText
 site NativeCrafting.SetUiText | Property | (unknown type) # UberText.Text on CraftingUI.m_craftValue (a compiled row); UberText is outside references/game; a miss throws in the token craft cost label (#74)
@@ -342,8 +369,7 @@ row M Hub HandleAreanaButtonPressed # NativeHiddenEntries string table (hides re
 row M Hub HandleBaconButtonPressed # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing
 row M Hub HandleGameModesButtonPressed # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing
 row M Hub OnBoxButtonPressed # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing
-row M LuckyDrawButton OnEnable # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing
-row M LuckyDrawButton SetButtonEnabledAndVisible # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing
+row M LuckyDrawButton Awake # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing
 row M LuckyDrawButton ShowLuckyDraw # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing
 row M LuckyDrawButtonController Show # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing
 row M MiscellaneousMenu OnCreditsButtonReleased # NativeHiddenEntries string table (hides retail UI); a miss only warns and leaves the retail control showing

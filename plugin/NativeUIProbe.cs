@@ -1789,7 +1789,7 @@ internal static partial class NativeUIProbe
         var manager = CollectionManager.Get() ?? throw new InvalidOperationException("Native collection unavailable during pack commit");
         var rewards = NativeUIProjection.PackGrantDeltas(Profile, grants,
             (id, premium) => manager.GetOwnedCount(id, (TAG_PREMIUM)premium))
-            .Select(card => new CardRewardData(card.Id, (TAG_PREMIUM)card.Premium, card.Count)).ToList();
+            .Select(card => NativeClientApi.CardReward(card.Id, (TAG_PREMIUM)card.Premium, card.Count)).ToList();
         if (rewards.Count != 0) manager.AddCardRewards(rewards, true);
         var verified = new List<string>();
         foreach (var pair in grants.OrderBy(pair => pair.Key, StringComparer.Ordinal))
@@ -1810,7 +1810,7 @@ internal static partial class NativeUIProbe
         var manager = CollectionManager.Get() ?? throw new InvalidOperationException("Native collection unavailable for premium grants.");
         var deltas = NativeUIProjection.PremiumGrantDeltas(Profile.OwnedCards,
             (id, premium) => manager.GetOwnedCount(id, (TAG_PREMIUM)premium), Heroes.Contains);
-        if (deltas.Count > 0) manager.AddCardRewards(deltas.Select(delta => new CardRewardData(delta.Id, (TAG_PREMIUM)delta.Premium, delta.Count)).ToList(), true);
+        if (deltas.Count > 0) manager.AddCardRewards(deltas.Select(delta => NativeClientApi.CardReward(delta.Id, (TAG_PREMIUM)delta.Premium, delta.Count)).ToList(), true);
         foreach (var delta in deltas)
             if (manager.GetOwnedCount(delta.Id, (TAG_PREMIUM)delta.Premium) < Profile.OwnedCount(delta.Id, delta.Premium))
                 throw new InvalidOperationException("Native premium refresh mismatch: " + delta.Id + "/" + delta.Premium);
