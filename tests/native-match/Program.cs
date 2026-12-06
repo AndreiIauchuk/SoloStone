@@ -155,6 +155,7 @@ internal static partial class Program
             ConcedeFinishesThroughEngine(); NpcConcedeForTestWinsThroughEngine(); LoseForTestIsAPlainLoss();
             Console.WriteLine("PASS engine-ending tests: human concede, NPC concede and fault handling, plain loss"); return;
         }
+        if (args.Contains("--sandbox-stage-only")) { NativeMatch.ClockFreeBot = true; SandboxStageNative(); return; }
         if (args.Contains("--debug-scenario-only")) { NativeMatch.ClockFreeBot = true; DebugScenarioTests(); return; }
         if (args.Contains("--turn-timer-only")) { PlayerTurnTimerTests(); return; }
         if (args.Contains("--npc-rope-only")) { NpcRopeClock(); return; }
@@ -174,6 +175,7 @@ internal static partial class Program
         RewindPresentationTags();
         CoinFlipTests();
         DebugScenarioTests();
+        SandboxStageNative();
         RunTreasureAdmission();
         Check(admissionResults.All(result => result.Faults.Count == 0), "run treasure native admission");
         HeroSkinPresentationTests();

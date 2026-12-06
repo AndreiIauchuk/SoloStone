@@ -308,6 +308,7 @@ internal static class NativeUiTree
                 if (element is CollectionDeckBoxVisual deckBox)
                 {
                     item.DeckId = deckBox.GetDeckID(); item.Selected = deckBox.IsSelected();
+                    item.Loaner = item.DeckId > 0 && NativeUIProjection.IsLoanerId(item.DeckId);
                     var boxDeck = deckBox.GetCollectionDeck();
                     item.DeckName = boxDeck?.Name; item.DeckClass = boxDeck?.GetClasses()?.FirstOrDefault().ToString();
                     if (item.Id == null && item.DeckId > 0) item.Id = "deck:" + item.DeckId;

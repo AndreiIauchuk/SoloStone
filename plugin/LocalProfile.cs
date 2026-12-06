@@ -886,6 +886,18 @@ public sealed partial class LocalProfile : IDisposable
     internal void ArmNpcDifficulty(string id) { armedNpcDifficulty = id; }
     internal void DisarmDebugScenario() { armedDebugScenario = false; armedFirstPlayer = null; }
 
+#if !SOLOSTONE_RELEASE
+    internal void MarkSandboxStage(string id)
+    {
+        if (data.Pending?.Id != id) throw new InvalidOperationException("No pending native match");
+        if (data.Pending.DebugScenario) return;
+        var next = Snapshot();
+        next.Pending.DebugScenario = true;
+        next.Pending.PlacementOpponent = null;
+        Commit(next);
+    }
+#endif
+
     private LocalMatchRecord Begin(string deck, string opponent, int seed, string npcId, string npcDeckId, double? npcRating,
         bool unstarted, LocalAchievementPendingContext achievementContext, string mode, LocalPlacementOpponent placementOpponent = null)
     {

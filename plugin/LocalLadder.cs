@@ -128,6 +128,14 @@ internal static class LocalLadder
     // A debug scenario match (DebugScenario.cs) ends without a result screen or any reward: once the native end-of-game screen
     // has been asked for (or after a bounded wait), Settle drops the pending record (its central debug gate; nothing else
     // changes) and the finished-match router returns to the deck picker, as after an acknowledged result.
+#if !SOLOSTONE_RELEASE
+    internal static void MarkSandboxStage(string id)
+    {
+        if (active?.Id != id || profile == null) throw new InvalidOperationException("No pending native match");
+        profile.MarkSandboxStage(id);
+        active.DebugScenario = true;
+    }
+#endif
     private static float scenarioDoneAt = -1;
     private static void FinishDebugScenario()
     {
@@ -252,7 +260,7 @@ internal static class LocalLadder
             var queued = playtest;
             // One-shot debug scenario (engine-source builds only; null elsewhere): armed on the pending record below so the
             // match can never settle. Bound read failures throw before BeginLaunch for ranked, casual, playtest and rematch.
-            // The file is consumed once the match is staged (inside the launch callback).
+            // Reading claims and retires the file before the launch callback.
             DebugScenario scenario = DebugScenario.Read(null, message => Debug.LogWarning(message), ClientBridge.ClientKnowsCard,
                 DebugScenario.RunId, NativeTestControl.DiagnosticsEnabled);
             LocalAchievementPendingContext achievementContext = encounter != null && playtest == null && scenario == null && NativeMatch.SupportsAchievementEvidence

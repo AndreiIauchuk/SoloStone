@@ -189,7 +189,10 @@ internal static partial class Program
     private static void RejectedScenarioDropsItsEncounter()
     {
         // The NPC goes first (three opening cards), so four npcOpeningHand cards do not fit: Validate rejects the scenario.
-        var scenario = DebugScenario.Parse("npcHero=LOOTA_BOSS_18h\nnpcDeck=" + GiantRatDeck + "\nnpcOpeningHand=CS2_182,CS2_182,CS2_182,CS2_182\nhumanSeat=second\nmissionId=2663");
+        const string launchId = "2a5a5623-2a7d-475f-b574-0f197cd538e1";
+        var scenario = DebugScenario.Parse("npcHero=LOOTA_BOSS_18h\nnpcDeck=" + GiantRatDeck
+            + "\nnpcOpeningHand=CS2_182,CS2_182,CS2_182,CS2_182\nhumanSeat=second\nmissionId=2663"
+            + "\nrunId=" + RunA + "\nsandboxLaunchId=" + launchId);
         var run = new Capture();
         var match = new NativeMatch(run.Send, "mage", "warrior", 4242) { DebugScenario = scenario, StartingPlayer = 2, BotTrace = _ => { } };
         Check(match.ActiveEncounter.MissionId == 2663, "debug scenario asks to stage the run mission");
@@ -199,6 +202,9 @@ internal static partial class Program
         var npc = match.Game.Player2;
         var ladder = LocalDecks.Get("warrior");
         Check(match.DebugScenario == null && match.ActiveEncounter == null, "the rejected scenario and its encounter are dropped");
+        Check(match.SandboxLaunchId == launchId && match.SandboxLaunchRunId == RunA,
+            "sandbox ownership survives opening validation failure");
+        Console.WriteLine("PASS sandbox ownership survives opening validation failure");
         Check(npc.Hero.Card.Id == ladder.Hero && Dealt(npc).All(ladder.CardIds.Contains) && Dealt(npc).Count() == ladder.CardIds.Count,
             "the ladder opponent keeps its own hero and deck: " + npc.Hero.Card.Id);
     }
@@ -506,9 +512,14 @@ internal static partial class Program
     private sealed class DecisionKinds : IMatchRecorder
     {
         internal readonly List<string> Kinds = new List<string>();
+        internal readonly List<(int Index, int Seed, string Action)> Decisions = new();
         public bool Enabled => true;
         public void OnMulligan(int playerId, IReadOnlyList<int> kept) { }
-        public void OnDecision(GoldenContext context, GoldenDecision trace, string lethal, bool reuse, int nodes, double ms, double slice) => Kinds.Add(trace.DriverKind);
+        public void OnDecision(GoldenContext context, GoldenDecision trace, string lethal, bool reuse, int nodes, double ms, double slice)
+        {
+            Kinds.Add(trace.DriverKind);
+            Decisions.Add((context.DecisionIndex, context.ArtificialSeed, trace.Action.ToString()));
+        }
         public void OnHumanAction(int turn, string action, int index, IReadOnlyList<int> choices, bool conceded) { }
         public void OnEmote(int playerId, string emote, int eventIndex) { }
         public void OnConcession(int playerId, int turn) { }

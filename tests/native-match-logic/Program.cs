@@ -37,6 +37,7 @@ internal static partial class Program
             ["--npc-pets-only"] = () => { NpcPetSeatTests(); Console.WriteLine("PASS npc pet seats: resolution, forms, world seats"); },
             ["--coin-flip-only"] = () => { CoinFlipControl(); Console.WriteLine("PASS coin flip: launch-bound control"); },
             ["--debug-scenario-only"] = DebugScenarioChecks,
+            ["--sandbox-stage-only"] = SandboxStageTests.Run,
             ["--fair-view-only"] = FairViewChecks,
             ["--match-event-log-only"] = MatchEventLogChecks,
             ["--controller-admission-only"] = ControllerAdmissionControls,

@@ -2,6 +2,7 @@ using MiniJSON;
 using UnityEngine;
 
 NativeTestControl.CheckBoardTrace();
+NativeTestControl.CheckSandboxStageProtocol();
 
 internal sealed partial class NativeTestControl
 {

@@ -572,8 +572,6 @@ internal static class ClientBridge
             }
             catch (Exception error) { try { log.LogWarning("match-journal unavailable: " + error.Message); } catch { } }
             ArmStagedMatch();
-            // Last refusal point before the stage jobs queue: the file is retired here so it can never apply to a second match.
-            scenario?.Consume(message => log.LogInfo(message));
             QueueStagedMatch(nativeMatchmaking);
         }
         catch (Exception error)
@@ -718,7 +716,6 @@ internal static class ClientBridge
 #endif
             WireNativeMatch();
             ArmStagedMatch();
-            scenario?.Consume(message => log.LogInfo(message));
             QueueStagedMatch(false);
         }
         catch (Exception error) { DropStagedMatch(error); }
@@ -883,6 +880,20 @@ internal static class ClientBridge
 // Test control only (compiled out of a public build): reads, recovery and option validation for the endpoint.
     internal static NativeTestControl.View ReadTestControlView() => NativeTestControl.ReadView(match, matchId);
     internal static MiniJSON.JsonNode OpponentPetsTestState() => NativeOpponentPetsOption.State(match);
+    // The in-match card sandbox (`sandbox-stage`): rebuild the live match in place (NativeMatch.SandboxStage). The pending
+    // record is marked DebugScenario after preparation and before the swap, so the staged game cannot affect progression.
+    internal static void SandboxStageForTest(string requestedMatch, string scenario, Action<string> committed)
+    {
+#if ENGINE_SOURCE
+        NativeTestControl.AssertMainThread();
+        if (!OwnsLiveMatch || requestedMatch != matchId)
+            throw new InvalidOperationException("No active isolated native match");
+        var parsed = DebugScenario.ParseSandboxStage(scenario, match.FirstPlayer, ClientKnowsCard);
+        match.SandboxStage(parsed, () => LocalLadder.MarkSandboxStage(requestedMatch), committed);
+#else
+        throw new NotSupportedException("Sandbox staging requires EngineSource.");
+#endif
+    }
     internal static Dictionary<string, object> TestControlEntities(string requestedMatch, int[] ids)
     {
         NativeTestControl.AssertMainThread();
@@ -1344,8 +1355,14 @@ internal static class ClientBridge
         try
         {
             NativeTestControl.ObserveSend("option", __0, __1, __2, __3, __4);
+#if !SOLOSTONE_RELEASE
+            string optionMatch = matchId;
+#endif
             Option?.Invoke(__0, __1, __2, __3, __4);
             NativeTestControl.EngineAccepted();
+#if !SOLOSTONE_RELEASE
+            NativeTestControl.RecordAcceptedOption(optionMatch, __0, __1, __2, __3);
+#endif
         }
         catch (TurnExpiredException error) { NativeTestControl.SendRejected(error); }
         catch (Exception error) { NativeTestControl.SendFailed(error); throw; }
