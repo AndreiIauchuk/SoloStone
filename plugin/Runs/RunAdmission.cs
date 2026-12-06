@@ -29,24 +29,15 @@ public sealed class RunAdmission
 
     public bool CanPlay(string id) => !string.IsNullOrEmpty(id) && playableCard(id);
 
-    // The cards a bundle of this bucket draws from: its list, and for a class-pool bucket also every playable collectible card
-    // of its class (the classCards source given to Evaluate; none when it was not given).
+    // The cards a bundle of this bucket draws from: its list, and for a class-pool bucket also every playable Wild collectible
+    // card of its class (the classCards source given to Evaluate; none when it was not given).
     public IReadOnlyList<string> Pool(RunBucket bucket) =>
         bucket.ClassPool && pools.TryGetValue(bucket.Id, out var pool) ? pool : bucket.Cards;
 
-    // Eligible collectible cards of a class, one id per name (a reprint shares its original's name), for class-pool buckets.
-    internal static IEnumerable<string> ClassCards(string cardClass) =>
-        SabberStoneCore.Model.Cards.All.Where(c => c.Collectible && c.Class.ToString() == cardClass
-            && !c.Id.StartsWith("VAN_", StringComparison.Ordinal))
-#if ENGINE_SOURCE
-            .Where(SabberStoneCore.Model.OfflinePoolPolicy.Load().AllowsCard)
-#endif
-            .GroupBy(c => c.Name).Select(g => g.Select(c => c.Id).OrderBy(id => id, StringComparer.Ordinal).First())
-            .OrderBy(id => id, StringComparer.Ordinal).ToList();
-
     // playable: the engine implements the card and the client can show it. labelled: the client can show the card; used for
     // display-only cards (a loot bucket's title card), which never enter play.
-    // classCards: the collectible card ids of a class (CardClass name), for class-pool buckets.
+    // classCards: the deckable Wild collectible card ids of a class (CardClass name; the shipped source is
+    // RunClassCards.ClassCards), for class-pool buckets.
     public static RunAdmission Evaluate(RunDefinition definition, Func<string, bool> playable, Func<string, bool> labelled,
         Func<string, IEnumerable<string>> classCards = null)
     {

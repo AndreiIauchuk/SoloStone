@@ -91,11 +91,18 @@ internal static class Program
             foreach (RunBucket bucket in definition.Buckets)
                 Check(bucket.Source.StartsWith("https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), bucket.Id + ": names its wiki source");
 
-            RunAdmission admission = RunAdmission.Evaluate(definition, Playable, Labelled, RunAdmission.ClassCards);
+            RunAdmission admission = RunAdmission.Evaluate(definition, Playable, Labelled, RunClassCards.ClassCards);
             Check(admission.IsReady == (admission.Problems().Count == 0), definition.Id + ": readiness agrees with its problems");
             foreach (RunBucket bucket in definition.Buckets.Where(b => b.ClassPool))
-                Check(admission.Pool(bucket).Count > bucket.Cards.Count && bucket.Cards.All(admission.Pool(bucket).Contains)
-                    && admission.Pool(bucket).Except(bucket.Cards).All(id => Playable(id)), bucket.Id + ": a class pool adds the class's playable cards to its list");
+            {
+                IReadOnlyList<string> pool = admission.Pool(bucket);
+                Check(pool.Count > bucket.Cards.Count && bucket.Cards.All(pool.Contains)
+                    && pool.Except(bucket.Cards).All(id => Playable(id)), bucket.Id + ": a class pool adds the class's playable cards to its list");
+                var portraits = pool.Where(id => id.StartsWith("HERO_", StringComparison.Ordinal) || Find(id).Set == CardSet.HERO_SKINS).ToList();
+                Check(portraits.Count == 0, bucket.Id + ": a class pool excludes base heroes and hero skins (" + string.Join(", ", portraits) + ")");
+                var classic = pool.Where(id => id.StartsWith("VAN_", StringComparison.Ordinal)).ToList();
+                Check(classic.Count == 0, bucket.Id + ": a class pool excludes Classic VAN_ cards (" + string.Join(", ", classic) + ")");
+            }
             foreach (string line in admission.Report()) Console.WriteLine(line);
             if (!admission.IsReady)
                 Throws<InvalidOperationException>(() => new RunEngine(admission).Start(definition.Classes[0].Class, "HERO_08", 1),
@@ -130,17 +137,22 @@ internal static class Program
 
         // Developer builds play an incomplete run: each round without an admitted boss fights an admitted one, and offers
         // with nothing admitted are skipped. Public builds refuse (checked above for every definition that is not ready).
-        RunAdmission lootAdmission = RunAdmission.Evaluate(loot, Playable, Labelled, RunAdmission.ClassCards);
+        RunAdmission lootAdmission = RunAdmission.Evaluate(loot, Playable, Labelled, RunClassCards.ClassCards);
         var magePool = lootAdmission.Pool(loot.Bucket("mage-unique"));
         Check(!magePool.Contains("BE_257"), "Mage Unique excludes unreleased Thaw From Ice");
         Check(new[] { "KAR_009", "EDR_804", "BE_EVENT_101" }.All(magePool.Contains),
             "Mage Unique includes historical, active Standard and active extra cards");
         foreach (var extra in new[] { "BE_036", "BE_EVENT_100", "BE_EVENT_101", "BE_EVENT_102" }.Select(EngineCards.FromId))
-            Check(RunAdmission.ClassCards(extra.Class.ToString()).Contains(extra.Id), extra.Id + " remains eligible for its class");
+            Check(RunClassCards.ClassCards(extra.Class.ToString()).Contains(extra.Id), extra.Id + " remains eligible for its class");
         var zephrysBuckets = loot.Buckets.Where(b => b.Cards.Contains("ULD_003")).OrderBy(b => b.Id, StringComparer.Ordinal).ToList();
         Check(zephrysBuckets.Select(b => b.Id).SequenceEqual(new[] { "mage-unique", "priest-unique", "warlock-unique" })
             && zephrysBuckets.All(b => b.ClassPool && lootAdmission.Buckets.Contains(b.Id) && lootAdmission.Pool(b).Contains("ULD_003")),
             "loot: Zephrys the Great can roll in the Mage, Priest and Warlock Unique bundles");
+        // Playable Hero cards (Death Knights) remain eligible in Unique class pools while base hero portraits (HERO_07/08/09) stay out.
+        Check(!lootAdmission.Pool(loot.Bucket("mage-unique")).Contains("HERO_08") && lootAdmission.Pool(loot.Bucket("mage-unique")).Contains("ICC_833")
+            && !lootAdmission.Pool(loot.Bucket("priest-unique")).Contains("HERO_09") && lootAdmission.Pool(loot.Bucket("priest-unique")).Contains("ICC_830")
+            && !lootAdmission.Pool(loot.Bucket("warlock-unique")).Contains("HERO_07") && lootAdmission.Pool(loot.Bucket("warlock-unique")).Contains("ICC_831"),
+            "loot: Unique class pools exclude HERO_07/08/09 portraits and keep playable Death Knight Hero cards");
         var vitality = new RunEngine(lootAdmission, allowIncomplete: true).Start("PRIEST", "HERO_09", 5);
         int plain = new RunEngine(lootAdmission, allowIncomplete: true).FightStartHealth(vitality);
         vitality.Passives.Add("LOOTA_800");
@@ -202,7 +214,7 @@ internal static class Program
     private static void DungeonRunDraft(RunDefinition loot)
     {
         const string cthun = "OG_280", potion = "LOOTA_800";
-        var engine = new RunEngine(RunAdmission.Evaluate(loot, Playable, Labelled, RunAdmission.ClassCards));
+        var engine = new RunEngine(RunAdmission.Evaluate(loot, Playable, Labelled, RunClassCards.ClassCards));
         var cults = loot.Buckets.Where(b => b.GuaranteedCard != null).ToList();
         Check(cults.Select(b => b.Class).SequenceEqual(new[] { "DRUID", "PRIEST", "ROGUE", "WARLOCK" })
             && cults.All(b => b.GuaranteedCard == cthun && b.ChosenWeight == 5 && engine.Admission.Buckets.Contains(b.Id)),

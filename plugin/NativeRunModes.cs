@@ -378,7 +378,7 @@ internal static class NativeRunModes
 #else
         const bool developer = true;
 #endif
-        return new RunEngine(RunAdmission.Evaluate(definition, Playable, Labelled, RunAdmission.ClassCards), allowIncomplete: developer, report: message => log?.LogWarning(message));
+        return new RunEngine(RunAdmission.Evaluate(definition, Playable, Labelled, RunClassCards.ClassCards), allowIncomplete: developer, report: message => log?.LogWarning(message));
     }
 
     // The client's Dungeon Run play button (and every later adventure's) asks the server for a game with the chosen hero on

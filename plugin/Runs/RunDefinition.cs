@@ -63,7 +63,8 @@ public sealed class RunBucket
     // Cards the bundle leaves out. Kept in the file so the list still matches its source.
     public IReadOnlyList<string> Excluded;
     // "pool": "class" (Dungeon Run's Mage, Priest and Warlock "Unique" bundles): the bundle draws from the listed cards and
-    // every collectible card of the class, three different cards the run deck does not hold yet.
+    // every deckable Wild collectible card of the class (RunClassCards: playable Hero cards in, hero portraits, hero skins
+    // and Classic VAN_ cards out), three different cards the run deck does not hold yet.
     public bool ClassPool;
 }
 
