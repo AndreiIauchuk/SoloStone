@@ -132,7 +132,9 @@ internal static class NpcPresentationTests
         int cursor = packets.Count;
         match.TickNpc();
         Check(packets.Skip(cursor).OfType<EntityChoices>().Any(p => p.PlayerId == 1), "pending concession stranded human choice");
-        match.SendChoices(packets.OfType<EntityChoices>().Last().Id, new List<int> { offer.Id });
+        // The forged offer never reached the wire, so the native prompt carries its display proxy.
+        var stranded = packets.OfType<EntityChoices>().Last(p => p.PlayerId == 1);
+        match.SendChoices(stranded.Id, new List<int> { stranded.Entities[0] });
         Check(match.NpcRunner?.Active == true && !match.OpponentConceded, "pending choice did not resume NPC");
         match.StopNpc();
 

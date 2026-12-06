@@ -2914,10 +2914,19 @@ public sealed class NativeMatch
         humanOptions = null;
 #if ENGINE_SOURCE
         deckChoiceOriginals.Clear(); privateDeckOffers.Clear();
-        if (choices.ChoiceType == ChoiceType.GENERAL && choices.Entities.Any(id => Game.IdEntityDic[id].Zone?.Type == EngineZone.DECK))
+        // A GENERAL choice answered into HAND: ChoiceCardMgr loads a hand actor for every offer, so an offer the wire
+        // has never named needs a display proxy. DECK offers keep their anonymous deck actor, and sources that move
+        // real deck cards into SETASIDE (legacy Tracking DS1_184 and its Classic VAN_ printing, Master's Call TRL_339)
+        // leave the moved offers nameless too. Fresh Discover offers are published named and keep their own actors.
+        bool handDelivery = choices.ChoiceType == ChoiceType.GENERAL
+            && Game.Player1.Choice.ChoiceAction == ChoiceAction.HAND;
+        bool NeedsOfferProxy(IPlayable offer) => offer.Zone?.Type == EngineZone.DECK
+            || handDelivery && offer.Zone?.Type == EngineZone.SETASIDE && !revealedEntities.Contains(offer.Id);
+
+        if (choices.ChoiceType == ChoiceType.GENERAL && choices.Entities.Any(id => NeedsOfferProxy(Game.IdEntityDic[id])))
         {
             var history = new NativePowerHistory();
-            // ChoiceCardMgr forces hand actors. Never let it touch an original DECK Card.
+            // ChoiceCardMgr forces hand actors. Keep the originals separate so the chosen card can move to HAND.
             // Match DiscoverRealRules' private SETASIDE display actors without changing engine decisions/RNG.
             privateDeckOffers.UnionWith(choices.Entities.Where(id => Game.IdEntityDic[id].Zone?.Type == EngineZone.DECK));
             RefreshPrivacyTargets();
@@ -2926,7 +2935,7 @@ public sealed class NativeMatch
             {
                 int original = choices.Entities[i];
                 var offered = Game.IdEntityDic[original];
-                if (offered.Zone?.Type != EngineZone.DECK) continue;
+                if (!NeedsOfferProxy(offered)) continue;
                 // Published after SendHistory at the suspended decision boundary: no earlier entry is being named.
                 var snapshot = PowerHistoryBuilder.ShowEntity(offered).Entity;
                 int proxy = nextDeckChoiceId--;
@@ -3417,7 +3426,9 @@ public sealed class NativeMatch
         try
         {
             if (!EnsureEventLog()) return;
-            eventLog.ChoiceOpen(Game, choices.PlayerId, choices.ChoiceType.ToString(), choices.SourceId, choices.Entities);
+            // The wire offer list may hold deck/SETASIDE display proxies; the timeline resolves engine ids.
+            eventLog.ChoiceOpen(Game, choices.PlayerId, choices.ChoiceType.ToString(), choices.SourceId,
+                choices.Entities.Select(ChoiceEngineId).ToList());
             FlushEventBatch();
         }
         catch (Exception error) { try { BotTrace?.Invoke("event-log-error=" + error.GetType().Name); } catch { } }

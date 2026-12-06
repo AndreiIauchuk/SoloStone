@@ -499,7 +499,8 @@ internal static partial class Program
         var opField = typeof(HistoryFacts).GetField("NextOperation", BindingFlags.Instance | BindingFlags.NonPublic);
         long operationsBefore = (long)opField.GetValue(game.HistoryFacts);
         var open = ChoiceRetirementPlay(match, capture, tracking, 0);
-        match.SendChoices(open.Id, new List<int> { player.Choice.Choices.First() });
+        // The wire offer is a display proxy; the engine's own choice keeps the SETASIDE original.
+        match.SendChoices(open.Id, new List<int> { open.Entities[0] });
         int rewind = player.Choice.Choices.Single(id => game.IdEntityDic[id].Card.Id == "TIME_000tb");
         match.SendChoices(capture.Last<EntityChoices>(17).Id, new List<int> { rewind });
         player = game.Player1;
