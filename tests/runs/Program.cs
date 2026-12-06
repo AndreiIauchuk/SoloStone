@@ -36,12 +36,6 @@ internal static class Program
     private static bool Playable(string id) { EngineCard card = Find(id); return card != null && card.Implemented; }
     private static bool Labelled(string id) => Find(id) != null;
 
-    // As the plugin's: every collectible card of a class, one id per name.
-    private static IEnumerable<string> ClassCards(string cardClass) =>
-        EngineCards.All.Where(c => c.Collectible && c.Class.ToString() == cardClass)
-            .GroupBy(c => c.Name).Select(g => g.Select(c => c.Id).OrderBy(id => id, StringComparer.Ordinal).First())
-            .OrderBy(id => id, StringComparer.Ordinal).ToList();
-
     private static int Main(string[] args)
     {
         NpcWorldJson.Parser = text => MiniJSON.Json.Deserialize(text);
@@ -97,7 +91,7 @@ internal static class Program
             foreach (RunBucket bucket in definition.Buckets)
                 Check(bucket.Source.StartsWith("https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), bucket.Id + ": names its wiki source");
 
-            RunAdmission admission = RunAdmission.Evaluate(definition, Playable, Labelled, ClassCards);
+            RunAdmission admission = RunAdmission.Evaluate(definition, Playable, Labelled, RunAdmission.ClassCards);
             Check(admission.IsReady == (admission.Problems().Count == 0), definition.Id + ": readiness agrees with its problems");
             foreach (RunBucket bucket in definition.Buckets.Where(b => b.ClassPool))
                 Check(admission.Pool(bucket).Count > bucket.Cards.Count && bucket.Cards.All(admission.Pool(bucket).Contains)
@@ -136,7 +130,13 @@ internal static class Program
 
         // Developer builds play an incomplete run: each round without an admitted boss fights an admitted one, and offers
         // with nothing admitted are skipped. Public builds refuse (checked above for every definition that is not ready).
-        RunAdmission lootAdmission = RunAdmission.Evaluate(loot, Playable, Labelled, ClassCards);
+        RunAdmission lootAdmission = RunAdmission.Evaluate(loot, Playable, Labelled, RunAdmission.ClassCards);
+        var magePool = lootAdmission.Pool(loot.Bucket("mage-unique"));
+        Check(!magePool.Contains("BE_257"), "Mage Unique excludes unreleased Thaw From Ice");
+        Check(new[] { "KAR_009", "EDR_804", "BE_EVENT_101" }.All(magePool.Contains),
+            "Mage Unique includes historical, active Standard and active extra cards");
+        foreach (var extra in new[] { "BE_036", "BE_EVENT_100", "BE_EVENT_101", "BE_EVENT_102" }.Select(EngineCards.FromId))
+            Check(RunAdmission.ClassCards(extra.Class.ToString()).Contains(extra.Id), extra.Id + " remains eligible for its class");
         var zephrysBuckets = loot.Buckets.Where(b => b.Cards.Contains("ULD_003")).OrderBy(b => b.Id, StringComparer.Ordinal).ToList();
         Check(zephrysBuckets.Select(b => b.Id).SequenceEqual(new[] { "mage-unique", "priest-unique", "warlock-unique" })
             && zephrysBuckets.All(b => b.ClassPool && lootAdmission.Buckets.Contains(b.Id) && lootAdmission.Pool(b).Contains("ULD_003")),
@@ -202,7 +202,7 @@ internal static class Program
     private static void DungeonRunDraft(RunDefinition loot)
     {
         const string cthun = "OG_280", potion = "LOOTA_800";
-        var engine = new RunEngine(RunAdmission.Evaluate(loot, Playable, Labelled, ClassCards));
+        var engine = new RunEngine(RunAdmission.Evaluate(loot, Playable, Labelled, RunAdmission.ClassCards));
         var cults = loot.Buckets.Where(b => b.GuaranteedCard != null).ToList();
         Check(cults.Select(b => b.Class).SequenceEqual(new[] { "DRUID", "PRIEST", "ROGUE", "WARLOCK" })
             && cults.All(b => b.GuaranteedCard == cthun && b.ChosenWeight == 5 && engine.Admission.Buckets.Contains(b.Id)),

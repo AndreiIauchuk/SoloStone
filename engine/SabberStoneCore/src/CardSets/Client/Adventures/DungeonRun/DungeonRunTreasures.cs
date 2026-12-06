@@ -134,11 +134,15 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
             Generic.AddEnchantmentBlock(c.Game, Cards.FromId("LOOTA_802e"), source, c.Hero.HeroPower);
         }
 
+        internal static bool IsTomeSecret(Card card) =>
+            card.IsSecret && card.Collectible && card.Implemented && !card.ExcludeFromLegacyRandomPools
+            && OfflinePoolPolicy.Load().AllowsCard(card);
+
         private static void MysteriousTome(IPlayable source)
         {
             var c = source.Controller; var game = c.Game;
             // One entry per card: a Secret and its reprint are one card (the first printing by id stands for both).
-            var pool = Cards.All.Where(card => card.IsSecret && card.Collectible && card.Implemented && !card.ExcludeFromLegacyRandomPools)
+            var pool = Cards.All.Where(IsTomeSecret)
                 .GroupBy(card => card, CardIdentity.Comparer).Select(group => group.Select(card => card.Id).OrderBy(id => id, StringComparer.Ordinal).First())
                 .OrderBy(id => id, StringComparer.Ordinal).ToList();
             for (int i = 0; i < 3 && pool.Count > 0 && !c.SecretZone.IsFull; i++)

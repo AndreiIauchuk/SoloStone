@@ -1,5 +1,6 @@
 using System.Linq;
 using SabberStoneCore.Actions;
+using SabberStoneCore.CardSets.Client.Adventures.DungeonRun;
 using SabberStoneCore.Config;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
@@ -31,9 +32,21 @@ internal static class DungeonRunTreasuresProof
 
     private static Game[] Both(string treasure, string[] deck = null) => new[] { Fight(treasure, deck), Reload(Fight(treasure, deck)) };
 
+    // Give an otherwise eligible printing only the future set tag: neither type nor legacy exclusions can mask a leak.
+    private static void CheckTreasurePool(string releasedId, Func<Card, bool> eligible)
+    {
+        Card released = Cards.FromId(releasedId);
+        Check(eligible(released), releasedId + " remains eligible for its treasure");
+        Card future = released.Clone();
+        future.Tags[GameTag.CARD_SET] = (int)Cards.FromId("BE_257").Set;
+        Check(!eligible(future), releasedId + " is excluded from its treasure when printed in Black Empire");
+    }
+
     [GroupProof("dungeon-run-treasures")]
     internal static void Run()
     {
+        CheckTreasurePool("LOOT_108", DungeonRunActiveTreasures.IsForgeWeapon);
+        CheckTreasurePool("EX1_295", DungeonRunTreasures.IsTomeSecret);
         Game plain = Fight(null);
 
         // Battle Totem / Totem of the Dead: the player's Battlecries / Deathrattles trigger twice; the boss's do not.

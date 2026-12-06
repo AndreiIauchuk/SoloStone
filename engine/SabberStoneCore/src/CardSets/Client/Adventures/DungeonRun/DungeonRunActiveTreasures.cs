@@ -18,6 +18,10 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
     // 3 and 7. Names, costs, stats and keywords come from the facts file; these modules add the behaviour.
     internal static class DungeonRunActiveTreasures
     {
+        internal static bool IsForgeWeapon(Card card) =>
+            card.Type == CardType.WEAPON && card.Rarity == Rarity.LEGENDARY && card.Collectible && card.Implemented
+            && !card.ExcludeFromLegacyRandomPools && OfflinePoolPolicy.Load().AllowsCard(card);
+
         internal static void Apply(Action<int, string, Action<Card>> register)
         {
             // Bag of Coins (0): Fill your hand with Coins.
@@ -231,8 +235,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
 
             // Portable Forge (1): Discover a Legendary weapon (of any class) and equip it.
             register(47042, "LOOTA_841", card => Spell(card, new CustomTask((game, controller, source, target, stack) => {
-                var pool = Cards.All.Where(c => c.Type == CardType.WEAPON && c.Collectible && c.Rarity == Rarity.LEGENDARY && c.Implemented
-                        && !c.ExcludeFromLegacyRandomPools).GroupBy(c => c.Name).Select(g => g.OrderBy(c => c.Id, StringComparer.Ordinal).First())
+                var pool = Cards.All.Where(IsForgeWeapon).GroupBy(c => c.Name).Select(g => g.OrderBy(c => c.Id, StringComparer.Ordinal).First())
                     .OrderBy(c => c.Id, StringComparer.Ordinal).ToList();
                 var offer = new List<Card>();
                 while (offer.Count < 3 && pool.Count > 0)
