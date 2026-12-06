@@ -9,7 +9,7 @@ internal static partial class Program
 {
     private sealed record AdmissionResult(string Family, string Card, int Seat, List<NativeAdmission.Fault> Faults);
     private static readonly List<AdmissionResult> admissionResults = new();
-    private static void AdmitFixture(string family, string card, int seat, IEnumerable<PegasusGame.PowerHistory> packets, SabberStoneCore.Model.Game game)
+    private static List<NativeAdmission.Fault> AdmitFixture(string family, string card, int seat, IEnumerable<PegasusGame.PowerHistory> packets, SabberStoneCore.Model.Game game)
     {
         var sent = packets.ToArray();
         InventoryEmptyTriggers(family, card, seat, sent, game);
@@ -24,6 +24,7 @@ internal static partial class Program
             var capture = new Capture(); foreach (var packet in sent) capture.Send(19, packet);
             DumpDrawHistory($"{family}-{card}-seat{seat}", capture, 0);
         }
+        return faults;
     }
 
     private static void NativeAdmissionSweep(string onlyCard = null)

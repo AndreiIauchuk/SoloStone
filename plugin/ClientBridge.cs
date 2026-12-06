@@ -91,7 +91,9 @@ internal static partial class ClientBridge
             postfix: new HarmonyMethod(typeof(ClientBridge), nameof(RefreshHandChoiceTargeting)));
         InstallAssemblePicker(harmony);
         NativeBigCardWatchdog.Initialize(harmony);
+        NativeBigCardLoadRecovery.Initialize(harmony, logger);
         NativeSpellWatchdog.Initialize(harmony);
+        NativeSpellStartupGuard.Initialize(harmony, logger);
         NativeSigilGuard.Initialize(harmony, logger);
         NativeTurnBannerHold.Initialize(harmony, logger);
         ProfileStartupStatus.ClearBound(reports);
@@ -132,6 +134,7 @@ internal static partial class ClientBridge
         // The pinned client's method is the parameterless instance one; selecting by name alone would drift onto any overload
         // a later client adds, so the empty parameter list is part of the pin (and of the binding manifest row).
         Patch(harmony, typeof(InactivePlayerKicker), "CheckInactivity", nameof(SuppressIdleKick), Type.EmptyTypes);
+        InstallReconnect(harmony);
         Patch(harmony, typeof(CardTextBuilder), "GetDefaultCardName", nameof(LocalCardName));
         Patch(harmony, typeof(CardTextBuilder), "GetRawCardTextInHand", nameof(LocalRawCardText), new[] { typeof(string) }, nameof(ClassicRawCardText));
         // Pinned builder names the Soldier from the CONTROLLER's tag 4534 only; a cross-class card in hand needs its own (NativeHeraldText).
@@ -489,7 +492,7 @@ internal static partial class ClientBridge
         NativeMatchmaking.Update();
         bool gameplay = SceneMgr.IsInitialized() && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.GAMEPLAY;
         NativeBigCardWatchdog.Update(staged && requested && localConnected && gameplay && match?.Game != null,
-            match?.HumanChoiceId >= 0 || match?.OpposingChoiceId >= 0, matchId, log);
+            match?.HumanChoiceId >= 0, matchId, log, opposingChoicePending: match?.OpposingChoiceId >= 0);
         if (requested && gameplay) npcGameplaySeen = true;
         if (match?.Game != null && requested && (!localConnected || npcGameplaySeen && !gameplay))
         {

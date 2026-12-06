@@ -10,6 +10,9 @@
   <ItemGroup>
     <Compile Include="../shared/ClientTestInputs.cs" />
     <Compile Include="../../plugin/NativeStallClock.cs" Link="NativeStallClock.cs" />
+    <Compile Include="../../plugin/ClientBridge.Reconnect.cs" />
+    <Compile Include="../../plugin/BlockingDiagnostics.cs" />
+    <Compile Include="../../plugin/NativeLocalReconnect.cs" Link="NativeLocalReconnect.cs" />
     <PackageReference Include="Lib.Harmony" Version="2.4.2" />
     <Reference Include="Blizzard.T5.MiniJSON"><HintPath>../../references/game/Blizzard.T5.MiniJSON.dll</HintPath></Reference>
     <Compile Include="../shared/GroupProofs.cs" Link="GroupProofs.cs" />

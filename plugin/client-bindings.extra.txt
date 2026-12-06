@@ -197,6 +197,10 @@ row M HistoryManager RunFinishedCallbackAndDestroyBigCard # ReflectionBindings t
 row M HistoryManager CutoffBigCardTransformEffects # ReflectionBindings table row
 row F HistoryManager m_pendingBigCardEntry # ReflectionBindings table row
 row F HistoryManager+BigCardEntry m_finishedCallback # ReflectionBindings table row
+row F HistoryManager+BigCardEntry m_waitForSecretSpell # identifies the task whose Secret controller waits for this preview
+site NativeBigCardLoadRecovery.Initialize | Enumerate | AssetLoader.(members chosen at run time) # four-argument history prefab request and callback signature
+site NativeBigCardLoadRecovery.Initialize | Patch | (target not known from the IL) # AssetLoader.InstantiatePrefab and HistoryManager.BigCardLoadedCallback, checked by the pinned history load test
+site NativeBigCardLoadRecovery.Initialize | Field | (unknown type) # callback and Secret flag on the native load coroutine's BigCardEntry argument
 row F HistoryManager m_showingBigCard # ReflectionBindings table row
 site NativeBigCardWatchdog.ResolveAdmissionBindings | Field | HistoryManager.RunFinishedCallbackAndDestroyBigCard (not on this type) # the ReflectionBindings string table of the big-card watchdog, rows above; a miss disables the watchdog
 

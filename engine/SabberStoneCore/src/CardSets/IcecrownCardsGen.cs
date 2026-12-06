@@ -2374,7 +2374,7 @@ namespace SabberStoneCore.CardSets
 					{
 						// 14 total waves (C: wiki.gg/wiki/Defile; independent E tests: HearthPwn 199710).
 						int waves = p[defileWaves] + 1;
-						if (waves < 14 && p.Game.DeadMinions.Count > 0)
+						if (waves < ComplexTask.DeathTriggeredDamageWaveLimit && p.Game.DeadMinions.Count > 0)
 						{
 							p.NativeTags[defileWaves] = waves;
 							// The native POWER blocks can finish before their hits have read visibly.

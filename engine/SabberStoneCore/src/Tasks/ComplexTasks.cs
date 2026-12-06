@@ -27,6 +27,9 @@ namespace SabberStoneCore.Tasks
 {
 	internal static class ComplexTask
 	{
+		// Maximum total waves, including the first, for Defile-style damage that repeats on a kill.
+		internal const int DeathTriggeredDamageWaveLimit = 14;
+
 		public static ISimpleTask Repeat(ISimpleTask task, int times)
 		{
 			ISimpleTask[] list = new ISimpleTask[times];

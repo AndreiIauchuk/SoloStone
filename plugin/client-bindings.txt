@@ -188,7 +188,11 @@ E	Assembly-CSharp	DraftDisplay	NotifySceneLoadedWhenReady	*
 E	Assembly-CSharp	DraftScene	NotifySceneLoadedWhenReady	*
 E	Assembly-CSharp	MulliganManager	WaitForHeroesAndStartAnimations	*
 E	Assembly-CSharp	PackOpeningDirector	NewHighlightsReadyImpl	*
+E	Assembly-CSharp	SecretSpellController	ContinueWithSecretEvents	()
 E	Assembly-CSharp	ShopBrowser	LoadSectionsCoroutine	()
+E	Assembly-CSharp	SideQuestSpellController	ContinueWithSecretEvents	()
+E	Assembly-CSharp	SigilSpellController	ContinueWithSecretEvents	()
+E	Assembly-CSharp	SpellController	WaitForCardsThenDoTaskList	()
 F	*	UberText	m_RenderQueue	*
 F	*	com.blizzard.commerce.Model.Page	pageId	*
 F	*	com.blizzard.commerce.Model.Placement	page	*
@@ -517,6 +521,7 @@ F	Assembly-CSharp	GameModeDisplay	m_slidingTray	SlidingTray
 F	Assembly-CSharp	GameSaveDataManager+SubkeySaveRequest	Key	GameSaveKeyId
 F	Assembly-CSharp	GameSaveDataManager+SubkeySaveRequest	Long_Values	System.Int64[]
 F	Assembly-CSharp	GameSaveDataManager+SubkeySaveRequest	Subkey	GameSaveKeySubkeyId
+F	Assembly-CSharp	GameState	m_reconnectIfStuckTimer	*
 F	Assembly-CSharp	GameState	m_serverBlockingSpellControllers	*
 F	Assembly-CSharp	GameState	m_serverBlockingSpells	*
 F	Assembly-CSharp	Gameplay	m_prefabContext	*
@@ -559,6 +564,7 @@ F	Assembly-CSharp	HistoryManager	m_currentBigCard	*
 F	Assembly-CSharp	HistoryManager	m_pendingBigCardEntry	*
 F	Assembly-CSharp	HistoryManager	m_showingBigCard	*
 F	Assembly-CSharp	HistoryManager+BigCardEntry	m_finishedCallback	*
+F	Assembly-CSharp	HistoryManager+BigCardEntry	m_waitForSecretSpell	*
 F	Assembly-CSharp	LocalOptions	m_path	*
 F	Assembly-CSharp	MassDisenchant	m_disenchantButton	NormalButton
 F	Assembly-CSharp	MassPackOpeningSummary	m_cards	*
@@ -885,6 +891,7 @@ M	Assembly-CSharp	AssetLoader	IsRuntimeAssetVariantAvailable	*
 M	Assembly-CSharp	AssetLoader	LoadAsset	*
 M	Assembly-CSharp	AssetLoader	LoadGameObject	*
 M	Assembly-CSharp	AssetLoader	LoadMaterial	*
+M	Assembly-CSharp	AttackSpellController	ActivateSpellDeathState	(Card)
 M	Assembly-CSharp	AttackSpellController	FinishEverything	()
 M	Assembly-CSharp	AttackSpellController	LaunchAttack	()
 M	Assembly-CSharp	AttackSpellController	LaunchAttack	*
@@ -1606,6 +1613,7 @@ M	Assembly-CSharp	GameState	IsMulliganManagerActive	System.Boolean()
 M	Assembly-CSharp	GameState	IsMulliganPhase	System.Boolean()
 M	Assembly-CSharp	GameState	IsResponsePacketBlocked	System.Boolean()
 M	Assembly-CSharp	GameState	MustWaitForChoices	System.Boolean()
+M	Assembly-CSharp	GameState	ReconnectIfStuck	()
 M	Assembly-CSharp	GameState	SetBusy	System.Void(System.Boolean)
 M	Assembly-CSharp	GameState	WasConcedeRequested	System.Boolean()
 M	Assembly-CSharp	GameState	WasRestartRequested	System.Boolean()
@@ -1966,16 +1974,21 @@ M	Assembly-CSharp	HeroSkinUtils+HeroSkinProductData	set_ProductId	System.Void(Sy
 M	Assembly-CSharp	HistoryCard	GetDisplayTimeMS	System.Int32()
 M	Assembly-CSharp	HistoryCard	HasBigCardPostTransformedEntity	System.Boolean()
 M	Assembly-CSharp	HistoryItem	GetEntity	Entity()
+M	Assembly-CSharp	HistoryManager	BigCardLoadedCallback	*
 M	Assembly-CSharp	HistoryManager	CutoffBigCardTransformEffects	()
 M	Assembly-CSharp	HistoryManager	CutoffBigCardTransformEffects	*
+M	Assembly-CSharp	HistoryManager	Get	()
 M	Assembly-CSharp	HistoryManager	Get	HistoryManager()
 M	Assembly-CSharp	HistoryManager	GetCurrentBigCard	HistoryCard()
 M	Assembly-CSharp	HistoryManager	GetPendingBigCardEntity	Entity()
+M	Assembly-CSharp	HistoryManager	HasBigCard	()
 M	Assembly-CSharp	HistoryManager	IsShowingBigCard	System.Boolean()
+M	Assembly-CSharp	HistoryManager	NotifyOfSecretSpellFinished	()
 M	Assembly-CSharp	HistoryManager	PlayBigCardCounteredEffects	()
 M	Assembly-CSharp	HistoryManager	PlayBigCardCounteredEffects	*
 M	Assembly-CSharp	HistoryManager	RunFinishedCallbackAndDestroyBigCard	()
 M	Assembly-CSharp	HistoryManager	RunFinishedCallbackAndDestroyBigCard	*
+M	Assembly-CSharp	HistoryManager	WaitForCardLoadedAndCreateBigCard	*
 M	Assembly-CSharp	HistoryManager+BigCardFinishedCallback	Invoke	System.Void()
 M	Assembly-CSharp	Hub	HandleAreanaButtonPressed	*
 M	Assembly-CSharp	Hub	HandleBaconButtonPressed	*
@@ -2332,6 +2345,7 @@ M	Assembly-CSharp	Network+EntityChoices	get_Entities	System.Collections.Generic.
 M	Assembly-CSharp	Network+EntityChoices	get_ID	System.Int32()
 M	Assembly-CSharp	Network+EntityChoices	get_Source	System.Int32()
 M	Assembly-CSharp	Network+GameSetup	get_Board	System.Int32()
+M	Assembly-CSharp	Network+GameSetup	get_DisconnectWhenStuckSeconds	System.UInt32()
 M	Assembly-CSharp	Network+GameSetup	set_Board	System.Void(System.Int32)
 M	Assembly-CSharp	Network+HistBlockStart	get_BlockType	PegasusGame.HistoryBlock+Type()
 M	Assembly-CSharp	Network+HistBlockStart	get_EffectCardId	System.Collections.Generic.List`1<System.String>()
@@ -2496,6 +2510,7 @@ M	Assembly-CSharp	PowerSpellController	GetOrCreateEffect	(Card,PowerTaskList)
 M	Assembly-CSharp	PowerSpellController	InitPowerSpell	(CardEffect,Card)
 M	Assembly-CSharp	PowerTask	DoEarlyConcedeTask	System.Void()
 M	Assembly-CSharp	PowerTask	IsCompleted	System.Boolean()
+M	Assembly-CSharp	PowerTaskList	GetAttackType	AttackType()
 M	Assembly-CSharp	PowerTaskList	GetBlockStart	Network+HistBlockStart()
 M	Assembly-CSharp	PowerTaskList	GetBlockType	PegasusGame.HistoryBlock+Type()
 M	Assembly-CSharp	PowerTaskList	GetId	System.Int32()
@@ -2503,6 +2518,7 @@ M	Assembly-CSharp	PowerTaskList	GetSourceEntity	Entity(System.Boolean)
 M	Assembly-CSharp	PowerTaskList	GetTaskList	System.Collections.Generic.List`1<PowerTask>()
 M	Assembly-CSharp	PowerTaskList	IsComplete	System.Boolean()
 M	Assembly-CSharp	PowerTaskList	IsStartOfBlock	System.Boolean()
+M	Assembly-CSharp	PowerTaskList	IsSubSpellTaskList	System.Boolean()
 M	Assembly-CSharp	PowerTaskList	OnTaskCompleted	*
 M	Assembly-CSharp	PrefabInstanceLoadTracker	InstantiatePrefab	*
 M	Assembly-CSharp	PresenceMgr	SetPrevStatus	*
@@ -2605,6 +2621,7 @@ M	Assembly-CSharp	SceneMgr	SetNextMode	System.Void(SceneMgr+Mode,SceneMgr+Transi
 M	Assembly-CSharp	SceneMgr	get_LoadingScreen	LoadingScreen()
 M	Assembly-CSharp	ScreenEffectsHandle	StartEffect	System.Void(ScreenEffectParameters,System.Action)
 M	Assembly-CSharp	ScreenEffectsHandle	StopEffect	System.Void(System.Action)
+M	Assembly-CSharp	SecretSpellController	ContinueWithSecretEvents	()
 M	Assembly-CSharp	SellableDeckProductPage	GetFirstVariantToDisplay	*
 M	Assembly-CSharp	SetFilterItem	get_FormatType	PegasusShared.FormatType()
 M	Assembly-CSharp	SetFilterItem	get_IconTexture	UnityEngine.Texture()
@@ -2651,9 +2668,11 @@ M	Assembly-CSharp	ShopUtils	TryGetBoosterVirtualCurrencyType	*
 M	Assembly-CSharp	ShopUtils	TryGetMainVirtualCurrencyType	*
 M	Assembly-CSharp	ShopWindowController	Get	ShopWindowController()
 M	Assembly-CSharp	ShopWindowController	GetWindow	!!0()
+M	Assembly-CSharp	SideQuestSpellController	ContinueWithSecretEvents	()
 M	Assembly-CSharp	SideboardDeck	InitCardCount	System.Void()
 M	Assembly-CSharp	SideboardDeck	get_MainDeck	CollectionDeck()
 M	Assembly-CSharp	SideboardDeck	get_OwnerCardDbId	System.Int32()
+M	Assembly-CSharp	SigilSpellController	ContinueWithSecretEvents	()
 M	Assembly-CSharp	SlidingTray	ToggleTraySlider	System.Void(System.Boolean,UnityEngine.Transform,System.Boolean)
 M	Assembly-CSharp	SoundManager	Get	SoundManager()
 M	Assembly-CSharp	SoundManager	IsActive	(UnityEngine.AudioSource)
@@ -2678,11 +2697,16 @@ M	Assembly-CSharp	Spell	IsActive	()
 M	Assembly-CSharp	Spell	ReleaseSpell	()
 M	Assembly-CSharp	Spell	RemoveStateFinishedCallback	*
 M	Assembly-CSharp	SpellController	AttachPowerTaskList	(PowerTaskList)
+M	Assembly-CSharp	SpellController	ForceKill	System.Void()
 M	Assembly-CSharp	SpellController	GetPowerTaskList	PowerTaskList()
 M	Assembly-CSharp	SpellController	GetSource	Card()
 M	Assembly-CSharp	SpellController	GetSources	System.Collections.Generic.List`1<Card>()
 M	Assembly-CSharp	SpellController	GetTarget	Card()
 M	Assembly-CSharp	SpellController	GetTargets	System.Collections.Generic.List`1<Card>()
+M	Assembly-CSharp	SpellController	IsCardBusy	(Card)
+M	Assembly-CSharp	SpellController	IsProcessingTaskList	System.Boolean()
+M	Assembly-CSharp	SpellController	OnFinished	()
+M	Assembly-CSharp	SpellController	WaitForCardsThenDoTaskList	()
 M	Assembly-CSharp	SpellManager	CreateSpell	(System.String)
 M	Assembly-CSharp	SpellManager	GetSpell	(System.String)
 M	Assembly-CSharp	SpellStateAudioSource	Play	*
@@ -3430,6 +3454,7 @@ T	Assembly-CSharp	Assets.Global
 T	Assembly-CSharp	Assets.Global+PresenceStatus		
 T	Assembly-CSharp	Assets.Global+RewardTrackType		
 T	Assembly-CSharp	AttackSpellController		
+T	Assembly-CSharp	AttackType		
 T	Assembly-CSharp	BannerManager		
 T	Assembly-CSharp	BaseHeroSkinInfoManager		
 T	Assembly-CSharp	BasePhoneDeckTray		
@@ -3520,6 +3545,7 @@ T	Assembly-CSharp	CreateButton
 T	Assembly-CSharp	CurrencyFrame		
 T	Assembly-CSharp	CurrencyManager		
 T	Assembly-CSharp	CurrencyType		
+T	Assembly-CSharp	CutsceneAttackSpellController		
 T	Assembly-CSharp	DbfLocValue		
 T	Assembly-CSharp	DbfRecord		
 T	Assembly-CSharp	Dbf`1		
@@ -3865,6 +3891,7 @@ T	Assembly-CSharp	SceneMgr+TransitionHandlerType
 T	Assembly-CSharp	ScreenEffectParameters		
 T	Assembly-CSharp	ScreenEffectsHandle		
 T	Assembly-CSharp	ScrollbarControl		
+T	Assembly-CSharp	SecretSpellController		
 T	Assembly-CSharp	SellableDeckDbfRecord		
 T	Assembly-CSharp	SellableDeckProductPage		
 T	Assembly-CSharp	SetFilterItem		
@@ -3890,8 +3917,10 @@ T	Assembly-CSharp	ShopTabController+TabData
 T	Assembly-CSharp	ShopTabData		
 T	Assembly-CSharp	ShopType		
 T	Assembly-CSharp	ShopWindowController		
+T	Assembly-CSharp	SideQuestSpellController		
 T	Assembly-CSharp	SideboardCardDbfRecord		
 T	Assembly-CSharp	SideboardDeck		
+T	Assembly-CSharp	SigilSpellController		
 T	Assembly-CSharp	SlidingTray		
 T	Assembly-CSharp	SoundDef		
 T	Assembly-CSharp	SoundManager		

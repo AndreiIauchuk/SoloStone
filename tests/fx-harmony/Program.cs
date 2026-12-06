@@ -14,6 +14,8 @@ internal static class Program
         {
             NativeFxTelemetry.Run();
             BoardCornerHookSmoke.Run();
+            SpellStartupGuardSmoke.Run();
+            BigCardLoadRecoverySmoke.Run();
             // The sub-spell pin reads the client's own library and the plugin built against it (run.py builds the plugin when a client is set up).
             if (File.Exists(PinnedSubSpellHooks.ClientLibrary) && File.Exists(PinnedSubSpellHooks.BuiltPlugin)) PinnedSubSpellHooks.Run();
             else Console.WriteLine("SKIP pinned sub-spell hooks: needs the client's Assembly-CSharp.dll (run.py --client) and the plugin built against it");
