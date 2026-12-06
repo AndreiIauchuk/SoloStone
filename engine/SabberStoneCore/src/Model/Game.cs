@@ -1611,6 +1611,8 @@ namespace SabberStoneCore.Model
             CardSets.Client.Sets.GennCursedKing.Refresh(Player2);
             Actions.BasicHeroPowerRules.RefreshPortals(Player1);
             Actions.BasicHeroPowerRules.RefreshPortals(Player2);
+            CardSets.Client.Sets.DeathwingWorldbreaker.Refresh(Player1);
+            CardSets.Client.Sets.DeathwingWorldbreaker.Refresh(Player2);
 			foreach (var card in Player1.HandZone)
 				{ Actions.CostRules.RefreshManaNumbers(card); card.Card.UpdateHistoryDisplays(card); }
 			foreach (var card in Player2.HandZone)

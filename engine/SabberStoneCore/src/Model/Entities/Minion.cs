@@ -149,7 +149,9 @@ namespace SabberStoneCore.Model.Entities
             Actions.PayloadRules.Clear(this, Actions.PayloadPolicy.Silence);
 			if (Actions.HeraldRules.IsSoldier(Card))
             {
-                this[GameTag.TAG_SCRIPT_DATA_NUM_1] = 0;
+                // #275: Silence returns the Soldier to its printed self, so the text counter follows the printed card
+                // ("Deal 2 damage"), never a fabricated 0 ("Deal 0 damage"). The realized factor still drops (printed stats).
+                this[GameTag.TAG_SCRIPT_DATA_NUM_1] = Card[GameTag.TAG_SCRIPT_DATA_NUM_1];
                 this[Actions.HeraldRules.RealizedFactor] = 0;
             }
             // remove keywords

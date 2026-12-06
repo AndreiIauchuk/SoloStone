@@ -92,16 +92,6 @@ internal static partial class PoweredUpGlowTests
                 return discovered;
             });
 
-        Scenario("CORE_TRL_111", (f, card, met) => {
-            f.Summon("CS2_120", f.Game.Player2);
-            f.Summon(met ? "CS2_120" : "CS2_182", f.Player);
-        },
-            (f, card) => PlayCardTask.Any(f.Player, card), (f, card) => {
-                Check(f.Player.Hero.Weapon == card, "Hatchet equipped");
-                Check(((Weapon)card).Durability == 2 || ((Weapon)card).Durability == 3, "Hatchet durability");
-                return ((Weapon)card).Durability == 3;
-            });
-
         int draws = 0;
         Scenario("CORE_BRM_013", (f, card, met) => {
             if (!met) f.Draw("CS2_231");

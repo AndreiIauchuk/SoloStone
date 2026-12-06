@@ -29,6 +29,12 @@ namespace SabberStoneCore.CardSets
 {
 	public class UngoroCardsGen
 	{
+		private static ISimpleTask ReturnPyros(string nextForm) => ComplexTask.Create(
+			// Cheat Death may already have returned the original with its own discount.
+			new ConditionTask(EntityType.SOURCE, SelfCondition.IsInZone(Zone.GRAVEYARD)),
+			new FlagTask(true, new MoveToSetaside(EntityType.SOURCE)),
+			new AddCardTo(nextForm, EntityType.HAND));
+
 		private static void HeroPowers(IDictionary<string, CardDef> cards)
 		{
 			// ------------------------------------ HERO_POWER - HUNTER
@@ -668,9 +674,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("UNG_027", new CardDef(new Power
 			{
-				DeathrattleTask = ComplexTask.Create(
-					new MoveToSetaside(EntityType.SOURCE),
-					new AddCardTo("UNG_027t2", EntityType.HAND))
+				DeathrattleTask = ReturnPyros("UNG_027t2")
 			}));
 
 			// ------------------------------------------ MINION - MAGE
@@ -843,9 +847,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("UNG_027t2", new CardDef(new Power
 			{
-				DeathrattleTask = ComplexTask.Create(
-					new MoveToSetaside(EntityType.SOURCE),
-					new AddCardTo("UNG_027t4", EntityType.HAND))
+				DeathrattleTask = ReturnPyros("UNG_027t4")
 			}));
 
 			// ------------------------------------------ MINION - MAGE

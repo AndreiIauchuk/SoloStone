@@ -298,6 +298,7 @@ internal static partial class Program
         OverloadManaParity();
         PrintedCardTags();
         JadeGolemProjection();
+        DeathwingTierTextHistory();
         if (args.Contains("--printed-tags-only")) return;
         if (args.Contains("--history-fields-only"))
         {

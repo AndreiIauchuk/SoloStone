@@ -35,7 +35,9 @@ internal static partial class Program
             this.played = played;
             this.predicted = predicted;
             oldHero = owner.Game.IdEntityDic[played].Card.Type == CardType.HERO ? owner.Hero.Id : 0;
-            foreach (var card in owner.HeroPowers.Cast<IPlayable>().Append(owner.Hero))
+            var boardCards = owner.HeroPowers.Cast<IPlayable>().Append(owner.Hero);
+            if (owner.Hero.Weapon is Weapon weapon) boardCards = boardCards.Append(weapon);
+            foreach (var card in boardCards)
             {
                 EntityZone[card.Id] = CardZone[card.Id] = (int)EngineZone.PLAY;
                 Controller[card.Id] = owner.PlayerId;
@@ -224,7 +226,7 @@ internal static partial class Program
             DragPlay($"Paleomancy keeps all, hand {hand}", "TLC_434", hand, 0, (match, owner) => CorpseRules.Gain(owner, 5), expectCreation: false);
             cases++;
         }
-        // A weapon replacing a weapon: the old one leaves in the PLAY list itself, as it does live today (#83); not wrapped.
+        // A weapon replacing a weapon: the old one leaves in a processed child list (#378).
         // The new weapon must also clear ZONE_POSITION=0 right after ZONE=PLAY, before the old weapon leaves or any nested
         // block starts, so ZoneMgr matches the client's local prediction (predictedPosition=0) without replaying the equip.
         DragPlay("Axe over Twig", "CS2_106", 2, 1, (match, owner) =>
@@ -244,7 +246,7 @@ internal static partial class Program
                 $"Axe over Twig clears ZONE_POSITION=0 right after ZONE=PLAY before Twig leaves (enter={enter}, clear={clear}, old={old})");
             int depth = 0;
             for (int at = play; at < old; at++) { if (rows[at].HasPowerStart) depth++; if (rows[at].HasPowerEnd) depth--; }
-            Check(depth == 1, "the replaced weapon leaves inside the PLAY block's own list, as it does today (depth " + depth + ")");
+            Check(depth == 2, "the replaced weapon leaves inside a processed child list (depth " + depth + ")");
         });
         cases++;
         // Purifier's Maul (LOOT_286t4, Battlecry weapon): ZONE=PLAY must occur once and clear ZONE_POSITION=0 immediately

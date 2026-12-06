@@ -267,8 +267,8 @@ row in that list, the client silently drops it. Seen so far:
 - a card created in hand gets no actor: it counts as in hand but never shows, and the queue can hang (#118, #82, #116, #183);
 - a hero card's new hero power never replaces the old one (#169, #88).
 
-**The rule:** in a human PLAY block, the list that moves the played card to PLAY may move no other card. R7 allows two:
-the hero a hero card replaces, and a weapon the played weapon replaces. A creation, zone move, hide, reveal or controller
+**The rule:** in a human PLAY block, the list that moves the played card to PLAY may move no other card. R7 allows the
+hero a hero card replaces. A creation, zone move, hide, reveal or controller
 change of any other card goes into a nested block (see `NativeMatch.NestPredictedPlayCreations`). Opponent plays aren't
 predicted, so their shape is free.
 

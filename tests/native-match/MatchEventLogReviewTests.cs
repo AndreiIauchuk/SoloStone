@@ -176,6 +176,9 @@ internal static partial class Program
         var (match, _, _) = LoggedBoard();
         var game = match.Game; var player = game.Player1;
         for (int i = 0; i < 3; i++) EngineEntity.FromCard(player, Cards.FromId("CS2_182"), zone: player.HandZone);
+        // #277: a damaged minion is part of the restored state; its reset FULL_ENTITY carries maximum HEALTH plus DAMAGE.
+        var wounded = EngineEntity.FromCard(player, Cards.FromId("CS2_182"), zone: player.BoardZone);
+        ((ICharacter)wounded).Damage = 3;
         FlushHistory(match);
         var sink = new List<string>();
         var log = new MatchEventLog("synth000-0000", sink.Add);
@@ -188,6 +191,7 @@ internal static partial class Program
         log.Observe(game, batch);
         Check(sink.Count(l => l.Contains(" REWIND ")) == 1 && !sink.Any(l => Regex.IsMatch(l, @" (CREATE|SHUFFLE_INTO_DECK|ENCHANT|PAYLOAD) ")),
             "reset batch logs one REWIND and no creations:\n" + string.Join("\n", sink.Take(10)));
+        Check(!sink.Any(l => l.Contains(" RESYNC ")), "a damaged minion in the reset state is not drift:\n" + string.Join("\n", sink.Where(l => l.Contains(wounded.Id.ToString()))));
         int mark = game.PowerHistory.Full.Count;
         sink.Clear();
         Generic.Draw(player);

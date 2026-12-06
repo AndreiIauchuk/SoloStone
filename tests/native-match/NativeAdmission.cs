@@ -207,10 +207,6 @@ internal static partial class NativeAdmission
                 else if (data.HasTagChange && data.TagChange.Entity != start.Source && !Cardless(data.TagChange.Entity)
                     && data.TagChange.Tag is (int)GameTag.ZONE or (int)GameTag.CONTROLLER)
                 {
-                    // A weapon replaced by the played weapon leaves in this list (live-checked, #83; the client's weapon zone owns it).
-                    if (played.Type == (int)CardType.WEAPON && data.TagChange.Tag == (int)GameTag.ZONE
-                        && data.TagChange.Value == (int)SabberStoneCore.Enums.Zone.GRAVEYARD
-                        && state.TryGetValue(data.TagChange.Entity, out var oldWeapon) && oldWeapon.Type == (int)CardType.WEAPON) continue;
                     if (data.TagChange.Tag == (int)GameTag.ZONE && Zone(data.TagChange.Entity) != data.TagChange.Value)
                         faults.Add(new("R7", task.Row, start.Source, data.TagChange.Entity, $"card moved to zone {data.TagChange.Value} in the predicted PLAY list", played.Card));
                     else if (data.TagChange.Tag == (int)GameTag.CONTROLLER)

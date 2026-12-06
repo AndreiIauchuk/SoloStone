@@ -6482,10 +6482,7 @@ public sealed class NativeMatch
                     var row = list[at];
                     int id = HistoryEntity(row);
                     if (id == 0 || id == source || Cardless(id)) continue;
-                    // The weapon a new weapon replaces leaves in this list today (live-checked: Twig, #83); the client's weapon zone owns it.
-                    if (played.CardType == (int)CardType.WEAPON && row.HasTagChange && row.TagChange.Tag == (int)GameTag.ZONE
-                        && row.TagChange.Value == (int)EngineZone.GRAVEYARD
-                        && wireEntities.TryGetValue(id, out var replaced) && replaced.CardType == (int)CardType.WEAPON) continue;
+                    // A predicted equip hides the previous weapon. Its retirement still needs a processed zone move (#378).
                     if (row.HasFullEntity || row.HasHideEntity
                         || row.HasTagChange && (row.TagChange.Tag == (int)GameTag.ZONE || row.TagChange.Tag == (int)GameTag.CONTROLLER))
                         moved.Add(id);
@@ -7407,6 +7404,10 @@ public sealed class NativeMatch
                 ? new[] { GameTag.ATK, GameTag.HEALTH, GameTag.COST }.Select(tag => new NativeTag { Name = (int)tag,
                     Value = tags.FirstOrDefault(shown => shown.Name == (int)tag)?.Value ?? 0 }).ToList()
 #if ENGINE_SOURCE
+                // #381: Pyros keeps SoloStone's 6/10 forms while the client database uses 4/8.
+                // Send the printed baseline independently of the entity's effective cost.
+                : !hidden && name is "UNG_027t2" or "UNG_027t4" && raceDefinition != null
+                ? new List<NativeTag> { new NativeTag { Name = (int)GameTag.COST, Value = raceDefinition.Cost } }
                 : raceDefinition != null && !hidden && name == raceDefinition.Id && HeraldDefinitionFactor(raceDefinition, entity.Tags) > 1
                 ? HeraldDefinitionTags(raceDefinition, HeraldDefinitionFactor(raceDefinition, entity.Tags))
 #endif

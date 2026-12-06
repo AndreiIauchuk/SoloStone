@@ -195,7 +195,7 @@ namespace SabberStoneCore.Actions
 						if (span[i].Card.Type != type) continue;
 						buffer[k++] = i;
 					}
-					card = k == 0 ? null : span[rnd.Next(k)];
+					card = k == 0 ? null : span[buffer[rnd.Next(k)]];
 
 					span = c.Opponent.DeckZone.GetSpan();
 					k = 0;
@@ -204,13 +204,17 @@ namespace SabberStoneCore.Actions
 						if (span[i].Card.Type != type) continue;
 						buffer[k++] = i;
 					}
-					cardOp = k == 0 ? null : span[rnd.Next(k)];
+					cardOp = k == 0 ? null : span[buffer[rnd.Next(k)]];
 				}
+
+				bool success = (card?.Cost ?? -1) > (cardOp?.Cost ?? -1);
+				// #360: the client's GameUtils.GetJoustWinner resolves the outcome from MetaData.Data (the winning entity),
+				// never from the Info pair; without it the joust reveal cannot name a winner. A side with no card of the
+				// joust type loses, so the other side's card is the winner.
+				IPlayable winner = success ? card : cardOp;
 
 				if (c.Game.History)
 				{
-					// TODO: should create new entities?
-
 					var info = new List<int>();
 					if (card != null)
 					{
@@ -222,10 +226,7 @@ namespace SabberStoneCore.Actions
 						info.Add(cardOp.Id);
 						cardOp[GameTag.REVEALED] = 1;
 					}
-					if (card != null)
-						c.Game.PowerHistory.Add(PowerHistoryBuilder.FullEntity(card));
-					if (cardOp != null)
-						c.Game.PowerHistory.Add(PowerHistoryBuilder.FullEntity(cardOp));
+					// The jousters already exist in their decks. SHOW reveals the registered entities in task order.
 					if (card != null)
 						c.Game.PowerHistory.Add(PowerHistoryBuilder.ShowEntity(card));
 					if (cardOp != null)
@@ -233,7 +234,7 @@ namespace SabberStoneCore.Actions
 					var metaData = new PowerHistoryMetaData()
 					{
 						Type = MetaDataType.JOUST,
-
+						Data = winner?.Id ?? 0,
 						Info = info
 					};
 					c.Game.PowerHistory.Add(metaData);
@@ -247,11 +248,8 @@ namespace SabberStoneCore.Actions
 						c.Game.PowerHistory.Add(PowerHistoryBuilder.HideEntity(cardOp));
 						cardOp[GameTag.REVEALED] = 0;
 					}
-
-					// if new entities are created, must be moved to setaside
 				}
 
-				bool success = (card?.Cost ?? -1) > (cardOp?.Cost ?? -1);
 				c.Game.Log(LogLevel.INFO, BlockType.JOUST, "JoustBlock", !c.Game.Logging ? "" : $"{c.Name} initiatets joust with {card} {card?.Cost} vs. {cardOp?.Cost} {cardOp}, {(success ? "Won" : "Loose")} the joust.");
 
 				// TODO shuffle deck .... or ... just let it be?

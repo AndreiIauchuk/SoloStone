@@ -48,7 +48,7 @@ namespace SabberStoneCore.Conditions
 		public static readonly SelfCondition IsDamaged = new SelfCondition(me => me is ICharacter && ((ICharacter)me).Damage > 0);
 		public static readonly SelfCondition IsUndamaged = new SelfCondition(me => me is ICharacter && ((ICharacter)me).Damage == 0);
 
-		public static SelfCondition IsControllingRace(Race race) => new SelfCondition(me => me.Controller.BoardZone.Any(p => p.Card.IsRace(race)));
+		public static SelfCondition IsControllingRace(Race race) => new SelfCondition(me => me.Controller.BoardZone.AnyInteractable(p => p.Card.IsRace(race)));
 
 		public static readonly SelfCondition IsControllingFrozen =
 			new SelfCondition(me => me.Controller.BoardZone.Any(p => p.IsFrozen));

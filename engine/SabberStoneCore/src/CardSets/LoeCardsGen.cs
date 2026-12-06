@@ -874,10 +874,10 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("LOE_073", new CardDef(new Power
 			{
-				// TODO [LOE_073] Fossilized Devilsaur && Test: Fossilized Devilsaur_LOE_073
 				InfoCardId = "LOE_073e",
-				//PowerTask = null,
-				//Trigger = null,
+				PowerTask = ComplexTask.Create(
+					new ConditionTask(EntityType.SOURCE, LegacyPoweredUpRules.Beast),
+					new FlagTask(true, new AddEnchantmentTask("LOE_073e", EntityType.SOURCE)))
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL

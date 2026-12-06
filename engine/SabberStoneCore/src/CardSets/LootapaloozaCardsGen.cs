@@ -3513,16 +3513,21 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("LOOT_539", new CardDef(new Power
 			{
-				// TODO [LOOT_539] Spiteful Summoner && Test: Spiteful Summoner_LOOT_539
-				// TODO Generic.RevealCardBlock
-				// only functional part of the card is implemented for now
+				// #383: the selected spell is revealed to both seats through the shared reveal helper (Spire Security's shape):
+				// a REVEAL_CARD block with Show/Hide, the spell staying in the deck and other deck cards staying hidden.
 				PowerTask = ComplexTask.Create(
 					new IncludeTask(EntityType.DECK),
 					new FilterStackTask(SelfCondition.IsSpell),
 					new RandomTask(1, EntityType.STACK),
-					new GetGameTagTask(GameTag.COST, EntityType.STACK),
-					new RandomMinionNumberTask(GameTag.COST),
-					new SummonTask())
+					new CustomTask((g, c, s, t, stack) => {
+						if (stack?.Playables != null && stack.Playables.Count > 0)
+							SabberStoneCore.Actions.Generic.RevealCardBlock((IPlayable)s, stack.Playables[0]);
+					}),
+					new ConditionTask(EntityType.SOURCE, SelfCondition.IsNotBoardFull),
+					new FlagTask(true, ComplexTask.Create(
+						new GetGameTagTask(GameTag.COST, EntityType.STACK),
+						new RandomMinionNumberTask(GameTag.COST),
+						new SummonTask())))
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
