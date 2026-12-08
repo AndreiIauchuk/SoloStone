@@ -131,6 +131,9 @@ internal static class DeckLibrarySuite
         Program.Require(plan.Id == AutoDeckPlan.PlanIdFor(entry.Id) && plan.DeckId == entry.Id, "derived plan ids " + entry.Id);
         Program.Require(plan.MulliganRules.Count > 0 && plan.CardRoles.Count > 0 && plan.AggressionCurve.Count > 0 && plan.Weights != null,
             "derived plan is empty for " + entry.Id);
+        Program.Require(plan.ClassicCoinTwoDropAllowed == (entry.IsClassic
+            && (entry.Tags.Archetype == DeckArchetype.Aggro || entry.Tags.Archetype == DeckArchetype.Midrange)),
+            "Classic Coin 2-drop archetype for " + entry.Id);
         Program.Require(plan.Hints.Count == 0, "derived plans carry no PlanHints");
         var aoe = CardRoleClassifier.ClassifyDeck(entry).Where(c => (c.Auto & AutoRole.ImmediateClear) != 0).Select(c => c.CardId).ToArray();
         Program.Require(aoe.Length == 0 || plan.Holds.Any(h => h.Condition == HoldCondition.AoeWideBoard && aoe.All(h.CardIds.Contains)),

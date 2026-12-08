@@ -7,6 +7,28 @@ public static partial class DeckPlans
     internal const string Miracle = "npc-classic-miracle-rogue", Savage = "npc-classic-savage-combo",
         Freeze = "npc-classic-alexstrasza-freeze", Handlock = "npc-classic-molten-handlock";
 
+    internal static bool IsClassicOpeningCoinTurn(FairFacts facts, DeckPlan plan) =>
+        plan != null && plan.DeckId != null && plan.DeckId.StartsWith("npc-classic-", StringComparison.Ordinal)
+        && facts.Turn == 2 && facts.Own.BaseMana == 1;
+
+    internal static bool IsClassicCoinTwoDropPlan(DeckPlan plan) =>
+        plan != null && plan.ClassicCoinTwoDropAllowed;
+
+    internal static bool IsClassicCoinFollowup(FairBotState state, BotAction action, DeckPlan plan)
+    {
+        if (action.Type == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.HERO_POWER) {
+            var target = state.Facts.Opponent.Board.FirstOrDefault(c => c.EntityId == action.Target);
+            if (target == null) return false;
+            try { return !state.Apply(action).Facts.Opponent.Board.Any(c => c.EntityId == target.EntityId); }
+            catch (Exception error) when (FairHistory.IsPrivate(error)) { return false; }
+            catch (SimulationFailureException error) { state.ReportFault(error); return false; }
+        }
+        if (!IsClassicCoinTwoDropPlan(plan)
+            || action.Type != SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.PLAY_CARD) return false;
+        var source = state.Facts.Own.Hand.FirstOrDefault(c => c.EntityId == action.Source);
+        return source != null && source.Type == SabberStoneCore.Enums.CardType.MINION && source.Cost == 2;
+    }
+
     internal static DeckPlan ClassicOverlay(string deckId)
     {
         string[] keeps;

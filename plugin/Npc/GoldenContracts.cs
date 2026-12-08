@@ -255,14 +255,16 @@ public sealed class DeckPlan
     public IReadOnlyList<DiscoverPreference> DiscoverPreferences { get; }
     public IReadOnlyList<RewindPreference> RewindPreferences { get; }
     public EvaluatorWeights Weights { get; }
+    public bool ClassicCoinTwoDropAllowed { get; }
     public DeckPlan(string id, string deckId, IEnumerable<MatchupClasses> matchupClasses,
         IEnumerable<MulliganRule> mulliganRules, IEnumerable<CardRoleEntry> cardRoles, IEnumerable<HoldRule> holds,
         IEnumerable<RemovalThreshold> removalThresholds, IEnumerable<AggressionPoint> aggressionCurve,
         IEnumerable<PlanHint> hints, IEnumerable<DiscoverPreference> discoverPreferences,
-        IEnumerable<RewindPreference> rewindPreferences, EvaluatorWeights weights)
+        IEnumerable<RewindPreference> rewindPreferences, EvaluatorWeights weights, bool classicCoinTwoDropAllowed = false)
     { Id = id; DeckId = deckId; MatchupClasses = GoldenData.Copy(matchupClasses); MulliganRules = GoldenData.Copy(mulliganRules);
       CardRoles = GoldenData.Copy(cardRoles); Holds = GoldenData.Copy(holds); RemovalThresholds = GoldenData.Copy(removalThresholds);
       AggressionCurve = GoldenData.Copy(aggressionCurve); Hints = GoldenData.Copy(hints);
+      ClassicCoinTwoDropAllowed = classicCoinTwoDropAllowed;
       DiscoverPreferences = GoldenData.Copy(discoverPreferences); RewindPreferences = GoldenData.Copy(rewindPreferences); Weights = weights; }
 }
 

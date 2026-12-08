@@ -161,6 +161,8 @@ internal sealed class TurnBeam : INodeJob
     private readonly BotAction firstAction;
     private readonly HashSet<int> heldSources;
     private readonly int[] originalHand;
+    private readonly bool classicOpeningCoinTurn, classicOpeningCoinSpent;
+    private readonly int classicOpeningCoinId;
     private List<TurnLine> frontier, next = new List<TurnLine>(), expanded = new List<TurnLine>(), older = new List<TurnLine>();
     private int parent, action, horizon = -1, settledChoices;
     private BotAction[] actions;
@@ -198,6 +200,10 @@ internal sealed class TurnBeam : INodeJob
         this.firstAction = firstAction; this.defensiveDiversity = defensiveDiversity;
         this.heldSources = new HashSet<int>(heldSources ?? Enumerable.Empty<int>());
         rootState = state; this.evaluate = evaluate; this.cap = Math.Max(1, cap); this.width = width; this.endTurn = endTurn; this.plan = plan; this.inputs = inputs;
+        classicOpeningCoinTurn = !endTurn && DeckPlans.IsClassicOpeningCoinTurn(state.Facts, plan?.Plan);
+        var coin = classicOpeningCoinTurn ? state.Facts.Own.Hand.FirstOrDefault(c => c.CardId == "GAME_005") : null;
+        classicOpeningCoinId = coin?.EntityId ?? 0;
+        classicOpeningCoinSpent = classicOpeningCoinTurn && coin == null && state.Facts.Own.Mana > state.Facts.Own.BaseMana;
         this.dedupe = dedupe; this.prune = prune; release = !endTurn && !GoldenAblation.HoldLineStates;
         originalHand = state.Facts.Own.Hand.Select(c => c.EntityId).ToArray();
         frontier = new List<TurnLine> { new TurnLine { State = state, Value = evaluate(state), PublicBoardSafe = !endTurn && DeckPlanEvaluator.PublicBoardSurvives(state.Facts) } };
@@ -336,6 +342,7 @@ internal sealed class TurnBeam : INodeJob
         if (actions == null) {
             var legal = node.State.OrderedActions.Where(a =>
                 (firstAction == null || node.Actions.Count > 0 || a.Equals(firstAction))
+                && AllowsClassicOpeningCoinAction(node, a)
                 && (a.Type != PlayerTaskType.PLAY_CARD || !heldSources.Contains(a.Source))).ToArray(); node.Expanded = true;
             if (prune) legal = Prune(node.State.Facts, legal);
             if (!endTurn && (firstAction == null || node.Actions.Count > 0)
@@ -385,6 +392,22 @@ internal sealed class TurnBeam : INodeJob
         if (!endTurn && child.NeedsEndpointProjection(plan, GoldenAblation.LegacyEval)) pendingScore = line;
         else line.Release(dedupe && !ends, allocation);
         if (Nodes >= cap) { Capped = true; Finish(); }
+    }
+    private bool AllowsClassicOpeningCoinAction(TurnLine node, BotAction action)
+    {
+        if (!classicOpeningCoinTurn) return true;
+        bool afterCoin = node.Actions.Count > 0 && node.Actions[node.Actions.Count - 1].Source == classicOpeningCoinId
+            && node.Actions[node.Actions.Count - 1].Type == PlayerTaskType.PLAY_CARD;
+        if (node.Actions.Count == 0 && classicOpeningCoinSpent)
+            return DeckPlans.IsClassicCoinFollowup(node.State, action, plan.Plan);
+        if (afterCoin) return DeckPlans.IsClassicCoinFollowup(node.State, action, plan.Plan);
+        if (classicOpeningCoinId == 0 || action.Type != PlayerTaskType.PLAY_CARD || action.Source != classicOpeningCoinId)
+            return true;
+        FairBotState after;
+        try { after = node.State.Apply(action); }
+        catch (Exception error) when (FairHistory.IsPrivate(error)) { return false; }
+        catch (SimulationFailureException error) { node.State.ReportFault(error); return false; }
+        return after.Actions.Any(next => DeckPlans.IsClassicCoinFollowup(after, next, plan.Plan));
     }
     // Coverage heuristic only; the unchanged reply search decides whether a public/prior threat is real.
     // Node accounting: a node is one built child state plus its evaluation. Like PublicBoardSurvives, margin is

@@ -83,7 +83,8 @@ public static class AutoDeckPlan
             weights = new EvaluatorWeights(weights.OwnLife, weights.EnemyLife, weights.BoardAttack, weights.BoardHealth, weights.Hand,
                 weights.DivineShield, weights.HeldDragon, weights.WarptoothSetup, 3, weights.BoardSpace, weights.BattlecrySetup, weights.Herald);
         var derived = new DeckPlan(PlanIdFor(deck.Id), deck.Id, Matchups, mulligan, roles, holds, thresholds, AggressionFor(archetype),
-            new PlanHint[0], new DiscoverPreference[0], new RewindPreference[0], weights);
+            new PlanHint[0], new DiscoverPreference[0], new RewindPreference[0], weights,
+            deck.IsClassic && (archetype == DeckArchetype.Aggro || archetype == DeckArchetype.Midrange));
         return deck.IsClassic ? Overlay(derived, DeckPlans.ClassicOverlay(deck.Id)) : derived;
     }
 
@@ -101,7 +102,8 @@ public static class AutoDeckPlan
             Pick(handWritten.MulliganRules, derived.MulliganRules), roles, Pick(handWritten.Holds, derived.Holds),
             Pick(handWritten.RemovalThresholds, derived.RemovalThresholds), Pick(handWritten.AggressionCurve, derived.AggressionCurve),
             handWritten.Hints, Pick(handWritten.DiscoverPreferences, derived.DiscoverPreferences),
-            Pick(handWritten.RewindPreferences, derived.RewindPreferences), handWritten.Weights ?? derived.Weights);
+            Pick(handWritten.RewindPreferences, derived.RewindPreferences), handWritten.Weights ?? derived.Weights,
+            derived.ClassicCoinTwoDropAllowed);
     }
 
     // Archetype priors used by Derive (data, so calibration can tune them without code changes later).
