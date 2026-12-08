@@ -20,6 +20,14 @@ internal static partial class PoweredUpGlowTests
             return f.Game.Player2.Hero.Damage == 5;
         });
 
+        Minion houndTarget = null;
+        Scenario("DS1_070", (f, card, met) => {
+            f.Summon("CS2_120", f.Game.Player2);
+            if (met) houndTarget = f.Summon("CS2_120", f.Player);
+        }, (f, card) => PlayCardTask.MinionTarget(f.Player, card, houndTarget),
+            (f, card) => houndTarget != null && houndTarget.HasTaunt
+                && houndTarget.AttackDamage == houndTarget.Card.ATK + 2 && houndTarget.Health == houndTarget.Card.Health + 2);
+
         Scenario("GVG_080", (f, card, met) => {
             f.Summon("CS2_120", f.Game.Player2);
             if (met) f.Summon("CS2_120", f.Player);
@@ -58,13 +66,21 @@ internal static partial class PoweredUpGlowTests
 
         // The cue must switch live as a friendly Beast enters and leaves the board (the Discord report: it never came on).
         var fixture = new Fixture();
-        var cards = new[] { "EX1_539", "GVG_080", "AT_010", "LOE_073" }.Select(fixture.Draw).ToArray();
+        var cards = new[] { "EX1_539", "DS1_070", "GVG_080", "AT_010", "LOE_073" }.Select(fixture.Draw).ToArray();
         fixture.Summon("CS2_120", fixture.Game.Player2);
         fixture.Flush();
         foreach (var card in cards) fixture.Expected(card, 0, card.Card.Id + " dark with only an enemy Beast");
         var friend = fixture.Summon("CS2_120", fixture.Player);
         fixture.Flush();
         foreach (var card in cards) fixture.Expected(card, 1, card.Card.Id + " glows with a friendly Beast");
+        Check(DormantRules.Make(friend, 1, "TIME_046e", fixture.Player.Hero), "friendly Beast becomes Dormant");
+        fixture.Flush();
+        fixture.Expected(cards[0], 0, "Kill Command stays dark with a Dormant Beast");
+        fixture.Expected(cards[1], 0, "Houndmaster stays dark with a Dormant Beast");
+        Check(DormantRules.Awaken(friend), "friendly Beast awakens");
+        fixture.Flush();
+        fixture.Expected(cards[0], 1, "Kill Command glows when its Beast becomes targetable");
+        fixture.Expected(cards[1], 1, "Houndmaster glows when its Beast becomes targetable");
         fixture.Player.SetasideZone.Add(fixture.Player.BoardZone.Remove(friend));
         fixture.Flush();
         foreach (var card in cards) fixture.Expected(card, 0, card.Card.Id + " goes dark when the friendly Beast leaves");
