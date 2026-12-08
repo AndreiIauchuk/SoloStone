@@ -503,7 +503,7 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("DS1_070", new CardDef(new Dictionary<PlayReq, int>() { { PlayReq.REQ_TARGET_IF_AVAILABLE, 0 }, { PlayReq.REQ_FRIENDLY_TARGET, 0 }, { PlayReq.REQ_TARGET_WITH_RACE, 20 } }, new Power
 			{
 				PowerTask = new AddEnchantmentTask("DS1_070o", EntityType.TARGET)
-			}));
+			}) { Configure = card => card.PoweredUpWhen(LegacyPoweredUpRules.HasBattlecryTarget) });
 
 			// ---------------------------------------- MINION - HUNTER
 			// [DS1_175] Timber Wolf - COST:1 [ATK:1/HP:1]

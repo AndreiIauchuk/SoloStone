@@ -19,6 +19,7 @@ namespace SabberStoneCore.Model
         internal static bool AnotherMech(IPlayable source) => source.Controller.BoardZone
             .Any(p => p != source && p.IsRace(Race.MECHANICAL));
         internal static bool ControlsBeast(IPlayable source) => Beast.Eval(source);
+        internal static bool HasBattlecryTarget(IPlayable source) => source.HasAnyValidPlayTargets;
         internal static bool EmptyHand(IPlayable source) => !source.Controller.HandZone.Any(p => p != source);
         internal static bool FourEnemyMinions(IPlayable source) => source.Controller.Opponent.BoardZone.CountExceptUntouchables >= 4;
         internal static bool MortalStrike(IPlayable source) => LowHealth.Eval(source.Controller.Hero);
@@ -27,18 +28,24 @@ namespace SabberStoneCore.Model
 
         internal static void Apply(Dictionary<string, Card> cards)
         {
-            cards["CORE_KAR_062"].PoweredUpWhen(HoldingDragon);
-            cards["CORE_LOE_039"].PoweredUpWhen(AnotherMech);
-            cards["CORE_TRL_111"].PoweredUpWhen(ControlsBeast);
-            cards["TRL_111"].PoweredUpWhen(ControlsBeast);
-            cards["CORE_BRM_013"].PoweredUpWhen(EmptyHand);
-            cards["EX1_085"].PoweredUpWhen(FourEnemyMinions);
-            cards["EX1_408"].PoweredUpWhen(MortalStrike);
-            cards["EX1_409"].PoweredUpWhen(WeaponEquipped);
-            cards["EX1_625"].PoweredUpWhen(InShadowform);
+            cards["CORE_KAR_062"].PoweredUpWhen(HoldingDragon); // Core Netherspite Historian: Discovers a Dragon if holding one
+            cards["CORE_LOE_039"].PoweredUpWhen(AnotherMech); // Core Gorillabot A-3: Discovers a Mech if controlling another
+            cards["CORE_TRL_111"].PoweredUpWhen(ControlsBeast); // Core Headhunter's Hatchet: gains Durability with a Beast
+            cards["TRL_111"].PoweredUpWhen(ControlsBeast); // Headhunter's Hatchet: gains Durability with a Beast
+            cards["CORE_BRM_013"].PoweredUpWhen(EmptyHand); // Core Quick Shot: draws a card if the hand is empty after playing
+            cards["EX1_085"].PoweredUpWhen(FourEnemyMinions); // Mind Control Tech: takes a minion if the opponent has four
+            cards["EX1_408"].PoweredUpWhen(MortalStrike); // Mortal Strike: deals 6 damage at 12 or less Health
+            cards["EX1_409"].PoweredUpWhen(WeaponEquipped); // Upgrade!: buffs an equipped weapon
+            cards["EX1_625"].PoweredUpWhen(InShadowform); // Shadowform: upgrades the Hero Power if already in Shadowform
             // #366: the Beast-conditional classic cards share the Headhunter's Hatchet glow predicate, so the hand cue
             // tracks a friendly Beast entering and leaving the board while their powers answer the same condition.
             cards["EX1_539"].PoweredUpWhen(ControlsBeast);   // Kill Command: 5 damage instead of 3
+            if (cards.TryGetValue("VAN_EX1_539", out var classicKillCommand))
+                classicKillCommand.PoweredUpWhen(ControlsBeast); // Classic Kill Command: 5 damage instead of 3
+            if (cards.TryGetValue("VAN_EX1_085", out var classicMindControlTech))
+                classicMindControlTech.PoweredUpWhen(FourEnemyMinions); // Classic Mind Control Tech: takes a minion if the opponent has four
+            if (cards.TryGetValue("VAN_DS1_070", out var classicHoundmaster))
+                classicHoundmaster.PoweredUpWhen(HasBattlecryTarget); // Classic Houndmaster: buffs a friendly Beast
             cards["GVG_080"].PoweredUpWhen(ControlsBeast);   // Druid of the Fang: transforms with a Beast
             cards["AT_010"].PoweredUpWhen(ControlsBeast);    // Ram Wrangler: summons a random Beast with a Beast
             cards["LOE_073"].PoweredUpWhen(ControlsBeast);   // Fossilized Devilsaur: gains Taunt with a Beast
