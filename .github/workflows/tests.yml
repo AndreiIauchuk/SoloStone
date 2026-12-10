@@ -52,7 +52,7 @@ jobs:
           manifest_changed="false"
           while IFS= read -r path; do
             case "$path" in
-              README.md|docs/*.md) ;;
+              README.md|docs/*.md|github-pages/*) ;;
               release-manifest.json|release-manifest.json.minisig) manifest_changed="true" ;;
               *) mode="full" ;;
             esac
