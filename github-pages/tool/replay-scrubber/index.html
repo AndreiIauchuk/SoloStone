@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-aoTVoHtls8b9SG6pUvjg7I4ucHBcu/AA7xQY31DUBog='; script-src 'sha256-lOpDwsy0xWedPDMsO1hC7r3az2AfnXG1unzQ3CwmrlA='; img-src data:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-BlozKJPIaoRsVDJtioh0TwGZMWD1jsH3OzJ1rq+tRVg='; script-src 'sha256-5UxEa6bhP8l4CN2EVu6qiKzZMdmGUOI83JXT3h5MJDw='; img-src data:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
   <title>SoloStone · Replay Scrubber</title>
   <style>
     :root {
@@ -157,6 +157,20 @@
     .steps strong {
       color: var(--text);
       font-weight: 600;
+    }
+
+    .steps a {
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: underline;
+      text-decoration-color: rgba(226, 180, 102, 0.5);
+      text-underline-offset: 3px;
+      transition: color 0.14s ease, text-decoration-color 0.14s ease;
+    }
+
+    .steps a:hover {
+      color: var(--gold);
+      text-decoration-color: var(--gold);
     }
 
     .step-n {
@@ -742,9 +756,9 @@
       <section class="steps-box" aria-label="How to get logs">
         <div class="steps-title">How to get logs</div>
         <ol class="steps">
-          <li><span class="step-n">1</span><span>Record Wild games with <strong>Hearthstone Deck Tracker</strong> (or <strong>Firestone</strong>)</span></li>
-          <li><span class="step-n">2</span><span>Open any replay on <strong>HSReplay.net</strong> and click <strong>Download XML</strong></span></li>
-          <li><span class="step-n">3</span><span>Drop the <code>.xml</code> below and share only the scrubbed file</span></li>
+          <li><span class="step-n">1</span><span>Record Wild games with free <a href="https://hsreplay.net/downloads/" target="_blank" rel="noopener noreferrer">Hearthstone Deck Tracker</a> (no Premium needed) or <a href="https://www.firestoneapp.com/" target="_blank" rel="noopener noreferrer">Firestone</a></span></li>
+          <li><span class="step-n">2</span><span>Open a match in <a href="https://hsreplay.net/games/mine/" target="_blank" rel="noopener noreferrer">HSReplay My Replays</a> and click <strong>Download XML</strong> (if it opens in a tab, press <code>Ctrl+S</code> / <code>Cmd+S</code>)</span></li>
+          <li><span class="step-n">3</span><span>Drop the <code>.xml</code> below and share the scrubbed file</span></li>
         </ol>
       </section>
 
@@ -803,7 +817,7 @@
         <ol class="share-steps">
           <li><span class="step-n">1</span><span>Download your scrubbed file(s) below</span></li>
           <li><span class="step-n">2</span><span>Drop them in <strong id="channelLabel">#retail-animation-logs</strong> on the SoloStone Discord (no description needed!)</span></li>
-          <li><span class="step-n">3</span><span>Never paste raw HSReplay links - only upload scrubbed files</span></li>
+          <li><span class="step-n">3</span><span>Avoid posting raw HSReplay links - you can, just know you're letting the world know your account contributed</span></li>
         </ol>
         <div class="share-actions">
           <button type="button" id="donePrimaryDownloadBtn" class="btn btn-primary btn-lg">Download scrubbed XML</button>
@@ -865,7 +879,7 @@
           <li><strong>Stripped:</strong> BattleTags (<code>Player 1</code> / <code>Player 2</code>), Battle.net IDs (<code>accountHi</code> / <code>accountLo</code>), ranks, cardbacks, server <code>&lt;Game id&gt;</code>, embedded <code>hsreplay.net/replay/...</code> XML comments, real dates, local timezones, and replay-ID filenames.</li>
           <li><strong>Kept:</strong> every card ID, entity, <code>&lt;Block&gt;</code>, <code>&lt;SubSpell&gt;</code>, format/build, and microsecond-exact relative timing (shifted to <code>2000-01-01T00:00:00Z</code>).</li>
         </ul>
-        <p>This page runs <strong>100% locally in your browser</strong> with a strict hash-pinned Content-Security-Policy blocking all network requests. Upload only scrubbed XMLs - never paste raw HSReplay links.</p>
+        <p>This page runs <strong>100% locally in your browser</strong> with a strict hash-pinned Content-Security-Policy blocking all network requests. Avoid posting raw HSReplay links - you can, just know you're letting the whole world know your account contributed.</p>
       </div>
     </div>
   </dialog>
@@ -1871,7 +1885,7 @@
           const r = valid[0].result;
           triggerDownload(new Blob([r.outputBytes], { type: "application/xml;charset=utf-8" }), r.outputFilename);
         } else {
-          downloadItemsAsZip(valid, `solostone-replays-${valid.length}.zip`);
+          downloadItemsAsZip(valid, `retail-replays-${valid.length}.zip`);
         }
       });
 
@@ -1879,7 +1893,7 @@
 
       historyZipBtn.addEventListener("click", () => {
         if (history.length > 0) {
-          downloadItemsAsZip(history, `solostone-replays-all-${history.length}.zip`);
+          downloadItemsAsZip(history, `retail-replays-all-${history.length}.zip`);
         }
       });
 
