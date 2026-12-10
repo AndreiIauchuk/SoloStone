@@ -78,6 +78,7 @@ namespace SabberStoneCore.Loader
                         SingleTask = new AddEnchantmentTask("EX1_509e", EntityType.SOURCE) } };
                     break;
                 case "VAN_EX1_536":
+                    card.Text = "Whenever a Secret is revealed, gain +1 Durability.";
                     card.Power = new Power { Trigger = new Trigger(TriggerType.SECRET_REVEALED) {
                         SingleTask = new AddEnchantmentTask("EX1_536e", EntityType.WEAPON) } };
                     break;
