@@ -328,7 +328,7 @@ internal static partial class NativeUIProbe
 
     private static void PrepareLocalDelete(long deckId, AlertPopup confirmation)
     {
-        // #57: "deleting" a Core starter loaner hides it for this save; personal decks keep their own path below.
+        // #57: "deleting" a Core or Classic starter loaner hides it for this save; personal decks keep their own path below.
         string starter = NativeUIProjection.HideableLoanerKey(deckId);
         if (starter != null && decks.ContainsKey(deckId)) { HideStarterLoaner(deckId, starter, confirmation); return; }
         bool committed = false;

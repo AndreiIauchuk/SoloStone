@@ -3,7 +3,7 @@ using System.Linq;
 // #57 hidden starter decks (owner 2026-10-28): copy and test-control ids. Pure text, so test-control checks it on the Mac.
 internal static class NativeStarterText
 {
-    // Native tray delete of a Core starter loaner hides it for this save; the native confirm says so.
+    // Native tray delete of a Core or Classic starter loaner hides it for this save; the native confirm says so.
     internal const string HideHeader = "Hide Starter Deck";
     internal const string HideBody = "Hide this starter deck? Its cards and your class progress stay. You can restore starter decks in Options > SoloStone Options.";
     // Native Options button (a rare fallback), shown only while this save hides at least one starter.

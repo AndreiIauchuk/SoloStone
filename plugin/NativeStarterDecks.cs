@@ -2,7 +2,7 @@ using System;
 using BepInEx.Logging;
 using UnityEngine;
 
-// #57 hidden starter decks (owner 2026-10-28). Deleting a Core starter loaner in the native tray hides it for this save
+// #57 hidden starter decks (owner 2026-10-28). Deleting a Core or Classic starter loaner in the native tray hides it for this save
 // (NativeDeckEditor). This adds the way back as a rare fallback in Options > SoloStone Options: a plank labelled "Restore Starter
 // Decks" (NativeOptionsPanels builds the row and hands it to Attach), shown only while the save hides at least one starter (re-checked
 // each time the panel lays out). It opens one native confirm; RESTORE clears the hidden list, and the starters return with the next

@@ -162,6 +162,16 @@ internal static partial class Program
                 && NativeUIProbe.ExpectedHeader(id, deck, deck.Name, ordered[id]).FormatType == PegasusShared.FormatType.FT_CLASSIC,
                 "Classic starter projects with correct native format " + deck.Id);
         }
+        // #438: Classic starters hide like Core starters; the Classic test deck stays non-hideable.
+        Check(starters.All(deck => LocalProfile.IsHideableLoaner(deck.Id)
+            && NativeUIProjection.HideableLoanerKey(NativeUIProjection.DeckId(deck.Id)) == deck.Id
+            && NativeUIProjection.ShowDeckBoxDeleteButton(true, true, NativeUIProjection.DeckId(deck.Id), true)
+            && !NativeUIProjection.ShowDeckBoxDeleteButton(true, true, NativeUIProjection.DeckId(deck.Id), false)),
+            "every Classic starter shows the native delete (hide) button");
+        long proofId = NativeUIProjection.DeckId(LocalDecks.ClassicProofId);
+        Check(!LocalProfile.IsHideableLoaner(LocalDecks.ClassicProofId) && NativeUIProjection.HideableLoanerKey(proofId) == null
+            && !NativeUIProjection.ShowDeckBoxDeleteButton(true, true, proofId, true),
+            "the Classic test deck stays non-hideable");
         var nativeDeck = new CollectionDeck { FormatType = PegasusShared.FormatType.FT_CLASSIC };
         var validForFormat = typeof(CollectionDeck).GetMethod("IsValidForFormat", System.Reflection.BindingFlags.Instance
             | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
@@ -173,6 +183,36 @@ internal static partial class Program
             && (VisualsFormatType)formats.GetMethod("ToVisualsFormatType").Invoke(null, new object[] { PegasusShared.FormatType.FT_CLASSIC, false }) == VisualsFormatType.VFT_CASUAL,
             "installed client selects Classic ranked and Casual visuals");
         var options = new ProfileOptions { InfiniteDust = true };
+        // #438: a Classic starter hides like a Core starter: one commit, stable slots, no queueing, and the hide
+        // survives reloads. The Classic-unavailable reload closes the proof (ClassicCompatibility.Disable is one-way).
+        string hidePath = Path.Combine(Path.GetDirectoryName(path), "hide-classic.xml");
+        using (var p = new LocalProfile(hidePath, options)) {
+            Check(p.HideLoaner(starter.Id) && !p.HideLoaner(starter.Id) && p.IsLoanerHidden(starter.Id)
+                && p.HiddenLoaners.SequenceEqual(new[] { starter.Id }), "hiding a Classic starter commits once (idempotent)");
+            var shown = NativeUIProjection.VisibleLoanerKeys(combined, p.HiddenLoaners);
+            Check(!shown.Contains(starter.Id) && shown.Count == combined.Count - 1
+                && starters.Where(d => d.Id != starter.Id).All(d => shown.Contains(d.Id))
+                && NativeUIProjection.PlayerLoanerKeys.All(key => shown.Contains(key)),
+                "the hidden Classic starter leaves the tray; every other starter stays");
+            var noPersonal = Array.Empty<System.Collections.Generic.KeyValuePair<long, long>>();
+            var fullRanks = NativeUIProjection.ExpectedNativeSortOrders(noPersonal, combined);
+            var hiddenRanks = NativeUIProjection.ExpectedNativeSortOrders(noPersonal, shown);
+            Check(shown.All(key => hiddenRanks[NativeUIProjection.DeckId(key)] == fullRanks[NativeUIProjection.DeckId(key)]),
+                "remaining starters keep their sort orders");
+            string hiddenError = null;
+            try { NativeUIProjection.ValidateStart(p, starter.Id, LocalDecks.Get(starter.Id), false); }
+            catch (InvalidOperationException error) { hiddenError = error.Message; }
+            Check(hiddenError != null && hiddenError.Contains("hidden"), "a hidden Classic starter cannot queue a match");
+            var visible = starters.First(d => d.Id != starter.Id);
+            NativeUIProjection.ValidateStart(p, visible.Id, visible, false);
+        }
+        using (var p = new LocalProfile(hidePath, options))
+            Check(p.IsLoanerHidden(starter.Id) && p.HiddenLoaners.SequenceEqual(new[] { starter.Id }), "the hidden Classic starter persists across reload");
+        using (var p = new LocalProfile(hidePath, options))
+            Check(p.RestoreLoaners() && p.HiddenLoaners.Count == 0 && !p.IsLoanerHidden(starter.Id),
+                "restore shows the hidden Classic starter again");
+        using (var p = new LocalProfile(hidePath, options))
+            Check(p.HideLoaner(starter.Id), "re-hide for the Classic-unavailable reload at the end of the proof");
         // Exercise an existing save with a pre-Classic Standard deck, including the missing-format representation.
         using (var original = new LocalProfile(path, options)) {
             original.CreateDraft("Old Standard", "HERO_08");
@@ -338,7 +378,8 @@ internal static partial class Program
         var v18Bytes = File.ReadAllBytes(v18Path);
         using (var upgraded = new LocalProfile(v18Path, options))
             Check(upgraded.IsClassicPreferred && upgraded.GetDraft(draftId).Format == LocalProfile.ClassicFormat &&
-                XDocument.Load(v18Path).Root.Element("Version").Value == "19", "V18 upgrades with Classic preference and decks intact");
+                XDocument.Load(v18Path).Root.Element("Version").Value == LocalProfile.SaveVersion.ToString(),
+                "V18 upgrades with Classic preference and decks intact");
         Check(File.ReadAllBytes(v18Path + ".v18.bak").SequenceEqual(v18Bytes), "V18 migration saves a byte-exact backup");
 
         foreach (var cause in new[] { "catalog", "ui" }) {
@@ -377,6 +418,11 @@ internal static partial class Program
         try { using var invalid = new LocalProfile(path, options); }
         catch (InvalidOperationException) { rejected = true; }
         Check(rejected, "corrupt Classic ladder rejected on load");
+        // #438, last: the stored hide loads with Classic unavailable (Disable is one-way, so nothing Classic follows).
+        ClassicCompatibility.Disable("test: Classic unavailable");
+        using (var unavailable = new LocalProfile(hidePath, options))
+            Check(LocalDecks.ClassicStarters.Count == 0 && unavailable.IsLoanerHidden(starter.Id),
+                "a hidden Classic starter stays loadable with Classic unavailable");
         Console.WriteLine("PASS Classic decks, ladder, milestones, packs, crafting and reload");
     }
 

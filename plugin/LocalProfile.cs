@@ -586,7 +586,8 @@ public sealed partial class LocalProfile : IDisposable
     private const int ClassicMigrationVersion = 16;
     // V18: Dungeon Run pet XP changes the totals the V17 reader validates against match receipts.
     // V19: Classic play preferences and match modes are unreadable by the V18 release.
-    private const int CurrentVersion = 19;
+    // V20: HiddenLoaners may hold Classic starter keys ("classic-*"), which the V19 release rejects on load.
+    private const int CurrentVersion = 20;
     internal const int SaveVersion = CurrentVersion;
     internal const string ClassicFormat = "Classic";
     internal const string StandardFormat = "Standard";
@@ -595,16 +596,21 @@ public sealed partial class LocalProfile : IDisposable
     public const int MaximumCustomDecks = 100;
     internal static string PersonalDeckLimitMessage => "The personal deck limit is " + MaximumCustomDecks + ".";
 
-    // Hideable: a Core starter loaner (LocalDecks.PlayerCoreStarterDecks); builds without the source engine list none, so
-    // they accept the starter id shape only and never lose a save that hid starters.
+    // Hideable: a Core or Classic starter loaner; builds without the source engine list none, so they accept the
+    // starter id shapes only and never lose a save that hid starters.
     internal const string StarterLoanerPrefix = "player-core-";
+    internal const string ClassicStarterLoanerPrefix = "classic-";
     internal static bool IsHideableLoaner(string key) => key != null && (LocalDecks.PlayerCoreStarterDecks.Count != 0
         ? LocalDecks.PlayerCoreStarterDecks.Any(deck => deck.Id == key)
+            || LocalDecks.ClassicStarters.Any(deck => deck.Id == key)
         : IsStarterLoanerShape(key));
-    // Stored hides keep the shape check only: a later build that renames or drops a starter must not make the save
-    // unloadable; an id with no current deck simply hides nothing.
+    // Stored hides keep the shape check only: a later build that renames or drops a starter (or runs with Classic
+    // disabled) must not make the save unloadable; an id with no current deck simply hides nothing.
     private static bool IsStarterLoanerShape(string key) =>
-        key != null && key.StartsWith(StarterLoanerPrefix, StringComparison.Ordinal) && key.Length <= 64 && ValidName(key, 64);
+        key != null
+        && (key.StartsWith(StarterLoanerPrefix, StringComparison.Ordinal)
+            || key.StartsWith(ClassicStarterLoanerPrefix, StringComparison.Ordinal))
+        && key.Length <= 64 && ValidName(key, 64);
     public IReadOnlyList<string> HiddenLoaners => data.HiddenLoaners.ToArray();
     public bool IsLoanerHidden(string key) => key != null && data.HiddenLoaners.Contains(key);
     // Match-derived XP always reads the receipt, including replay and history reconciliation.
@@ -635,7 +641,7 @@ public sealed partial class LocalProfile : IDisposable
         return true;
     }
 
-    // Native tray delete of a starter: hide it for this save. Idempotent; refuses anything but a Core starter.
+    // Native tray delete of a starter: hide it for this save. Idempotent; refuses anything but a Core or Classic starter.
     public bool HideLoaner(string key)
     {
         if (!IsHideableLoaner(key)) throw new InvalidOperationException("Only starter decks can be hidden.");
@@ -768,7 +774,7 @@ public sealed partial class LocalProfile : IDisposable
 
     // Versions the constructor loads (older ones are upgraded in place). The startup preflight shares this so the two cannot drift.
     internal static bool IsSupportedVersion(int version) =>
-        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == 18 || version == CurrentVersion;
+        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == 18 || version == 19 || version == CurrentVersion;
 
     public LocalProfile(string path) : this(path, false) { }
 

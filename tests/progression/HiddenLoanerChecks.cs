@@ -22,6 +22,7 @@ internal static class HiddenLoanerChecks
         string mage = starters.First(key => key == "player-core-mage"), priest = starters.First(key => key == "player-core-priest");
         Check(starters.Length == NativeUIProjection.PlayerLoanerCapacity && starters.All(LocalProfile.IsHideableLoaner)
             && !LocalProfile.IsHideableLoaner("player-rogue-imbue") && !LocalProfile.IsHideableLoaner(LocalDecks.TestDecisionsId)
+            && !LocalProfile.IsHideableLoaner(LocalDecks.ClassicProofId)
             && !LocalProfile.IsHideableLoaner("custom:910000010") && !LocalProfile.IsHideableLoaner(null),
             "only the Core starter loaners can be hidden");
 
@@ -83,9 +84,27 @@ internal static class HiddenLoanerChecks
                 "a hidden id for a starter this build no longer has keeps the save loadable");
         }
 
+        // #438: a Classic starter key passes the same stored-hide shape check, so a save that hid one stays loadable
+        // even where the Classic catalog is absent; only an installed Classic starter can be hidden.
+        {
+            var data = Read(path); data.HiddenLoaners = new List<string> { "classic-mage" };
+            string classic = Path.Combine(dir, "classic-hidden.xml"); Write(classic, data);
+            byte[] classicBytes = File.ReadAllBytes(classic);
+            using var profile = new LocalProfile(classic);
+            Check(profile.IsLoanerHidden("classic-mage") && File.ReadAllBytes(classic).SequenceEqual(classicBytes),
+                "a save hiding a Classic starter stays loadable and byte-equal");
+            bool refused = false;
+            try { profile.HideLoaner("classic-mage"); }
+            catch (InvalidOperationException) { refused = true; }
+            Check(refused == (LocalDecks.ClassicStarters.Count == 0), "hiding a Classic starter needs the installed Classic catalog");
+            Check(profile.RestoreLoaners() && profile.HiddenLoaners.Count == 0 && !profile.IsLoanerHidden("classic-mage"),
+                "restore clears a hidden Classic starter");
+        }
+
         // Tamper: non-starter or repeated ids are rejected on load.
         foreach (var (name, hidden) in new[] { ("retired", new[] { "player-rogue-imbue" }),
-            ("duplicate", new[] { mage, mage }), ("personal", new[] { "custom:910000010" }) })
+            ("duplicate", new[] { mage, mage }), ("personal", new[] { "custom:910000010" }),
+            ("test-classic", new[] { LocalDecks.ClassicProofId }) })
         {
             var data = Read(path); data.HiddenLoaners = hidden.ToList();
             string bad = Path.Combine(dir, "bad-" + name + ".xml"); Write(bad, data);

@@ -590,15 +590,16 @@ internal static class NativeUIProjection
         isLocked && TryProjectDeckBoxLock(probeActive, collectionContext, deckId, out bool locked) && locked;
     internal static bool ShowDeckBoxDeleteButton(bool probeActive, bool collectionContext, long deckId,
         bool requested) => requested && !(probeActive && collectionContext && IsLoanerId(deckId) && HideableLoanerKey(deckId) == null);
-    // Starters this save hid (LocalProfile.HiddenLoaners) never project; only Core starters can be hidden.
+    // Starters this save hid (LocalProfile.HiddenLoaners) never project; only Core and Classic starters can be hidden.
     internal static IReadOnlyList<string> VisibleLoanerKeys(IEnumerable<string> projected, IEnumerable<string> hiddenLoaners)
     {
         var hidden = new HashSet<string>(hiddenLoaners ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
         return projected.Where(key => !hidden.Contains(key)).ToArray();
     }
-    // Core starter loaners can be "deleted" from the tray: that hides them for the save (LocalProfile.HideLoaner).
+    // Core and Classic starter loaners can be "deleted" from the tray: that hides them for the save (LocalProfile.HideLoaner).
     internal static string HideableLoanerKey(long deckId) =>
-        LocalDecks.PlayerCoreStarterDecks.Select(deck => deck.Id).FirstOrDefault(key => DeckId(key) == deckId);
+        LocalDecks.PlayerCoreStarterDecks.Concat(LocalDecks.ClassicStarters)
+            .Select(deck => deck.Id).FirstOrDefault(key => DeckId(key) == deckId);
     internal static bool CanMutatePersonal(long deckId, IEnumerable<long> persistedIds) => IsPersonalId(deckId)
         && persistedIds != null && persistedIds.Contains(deckId);
     // Owner 2026-10-30: test/showcase loaners (and the legacy pinned decks only a harness selector shows) are for Sandbox

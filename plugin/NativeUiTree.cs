@@ -104,7 +104,7 @@ internal static class NativeUiTree
             if (button.Mode != null) Name(button.Element, "picker.format." + button.Mode.ToLowerInvariant());
         foreach (var control in NativeProfileSelector.Controls) Name(control.Key, control.Value);
         foreach (var control in NativeReportUI.Controls) Name(control.Key, control.Value);
-        // #57: a Core starter's delete button (it hides the starter) and Options' Restore Starter Decks plank. Personal
+        // #57: a Core or Classic starter's delete button (it hides the starter) and Options' Restore Starter Decks plank. Personal
         // decks' delete buttons keep their path ids: deleting a personal deck is not a reviewed test-control action.
         foreach (var deckBox in UnityEngine.Object.FindObjectsByType<CollectionDeckBoxVisual>(FindObjectsSortMode.None))
             if (NativeUIProjection.HideableLoanerKey(deckBox.GetDeckID()) != null)
