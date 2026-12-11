@@ -1594,6 +1594,28 @@ namespace SabberStoneCore.Kettle
         public string Print() => $"{PowerType} SpellPrefabGUID={SpellPrefabGuid} Source={Source} TargetCount={Targets.Count} Targets={string.Join(",", Targets)}";
     }
 
+    // The native client resolves the ritual prefab from its own card definition, so the engine only
+    // carries the inputs the display FX reads: the controller on the source card (FX_DATANUM_1), the
+    // premium flag and C'Thun's DBF id (FX_DATANUM_2/3), and the accumulated bonus stats on the
+    // controller (CTHUN_*_BUFF). The FX builds its own C'Thun actor from those, which is why the
+    // display works with no C'Thun in the deck and never reveals the real copy's location.
+    public sealed class PowerHistoryCthunRitual : PowerHistorySubSpellStart
+    {
+        internal static void Publish(IEntity source, Controller owner, IPlayable proxy)
+        {
+            var history = owner.Game.PowerHistory;
+            history.Add(PowerHistoryBuilder.TagChange(source.Id, GameTag.FX_DATANUM_1, owner.Id));
+            history.Add(PowerHistoryBuilder.TagChange(source.Id, GameTag.FX_DATANUM_2, proxy[GameTag.PREMIUM]));
+            history.Add(PowerHistoryBuilder.TagChange(source.Id, GameTag.FX_DATANUM_3, Cards.FromId("OG_280").AssetId));
+            // The prefab adds these bonuses to the printed stats of its own display actor.
+            history.Add(PowerHistoryBuilder.TagChange(owner.Id, GameTag.CTHUN_ATTACK_BUFF, proxy[GameTag.ATK] - proxy.Card.ATK));
+            history.Add(PowerHistoryBuilder.TagChange(owner.Id, GameTag.CTHUN_HEALTH_BUFF, proxy[GameTag.HEALTH] - proxy.Card.Health));
+            history.Add(PowerHistoryBuilder.TagChange(owner.Id, GameTag.CTHUN_TAUNT_BUFF, proxy[GameTag.TAUNT]));
+            history.Add(new PowerHistoryCthunRitual());
+            history.Add(new PowerHistorySubSpellEnd());
+        }
+    }
+
     public class PowerHistorySubSpellEnd : IPowerHistoryEntry
     {
         public PowerType PowerType => PowerType.SUB_SPELL_END;

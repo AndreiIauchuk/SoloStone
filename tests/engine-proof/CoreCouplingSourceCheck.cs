@@ -4,7 +4,8 @@ using SabberStoneCore.Model;
 internal static class CoreCouplingSourceCheck
 {
     // Re-baselined on main after Classic mode, #396, #391, and #395's legacy death snapshot aliases in ContinuationRegistry (+3).
-    private const int CardIdLimit = 1391;
+    // +1: the C'Thun ritual display names OG_280 (the portal actor's card) once from PowerHistoryCthunRitual.
+    private const int CardIdLimit = 1392;
     private const int ClientSetReferenceLimit = 38;
     private static readonly Regex ClientSetReference = new(@"\bCardSets\s*\.\s*Client\s*\.\s*Sets\s*[.;]");
 

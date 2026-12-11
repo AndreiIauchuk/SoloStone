@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Kettle;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 
@@ -63,9 +64,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			IPlayable proxyCthun;
 			if (!controller.SeenCthun)
 			{
-				proxyCthun = Entity.FromCard(in controller, Cards.FromId("OG_279"));
+				// Give the ritual proxy its SETASIDE zone in the creation snapshot before publishing PROXY_CTHUN.
+				proxyCthun = Entity.FromCard(in controller, Cards.FromId("OG_279"), zone: controller.SetasideZone);
 				proxyCthun[GameTag.REVEALED] = 1;
-				controller.SetasideZone.Add(proxyCthun);
 				controller.ProxyCthun = proxyCthun.Id;
 				controller.SeenCthun = true;
 			}
@@ -109,10 +110,12 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 					break;
 
 				case RitualType.Taunt:
-					if (proxyCthun[GameTag.TAUNT] == 1) break;
-					foreach (IPlayable p in entities)
-						Generic.AddEnchantmentBlock(game, TauntEnchantmentCard, (IPlayable) source, p, 0,
-							0, 0);
+					// A redundant Taunt grant skips the enchantment, but the card was still played and the
+					// empowerment display still plays, so only the enchantment is guarded here.
+					if (proxyCthun[GameTag.TAUNT] != 1)
+						foreach (IPlayable p in entities)
+							Generic.AddEnchantmentBlock(game, TauntEnchantmentCard, (IPlayable) source, p, 0,
+								0, 0);
 
 					break;
 
@@ -123,6 +126,15 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 							stack.Number1, 0);
 
 					break;
+			}
+
+			if (_type != RitualType.Check)
+			{
+				// Settle the proxy's accumulated stats before the ritual display reads them.
+				// The proxy is off-board, so this cannot fire a stat-gain trigger.
+				(proxyCthun.OngoingEffect as OngoingEnchant)?.Update();
+				if (game.History)
+					PowerHistoryCthunRitual.Publish(source, controller, proxyCthun);
 			}
 
 			return TaskState.COMPLETE;

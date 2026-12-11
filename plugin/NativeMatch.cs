@@ -808,6 +808,9 @@ public sealed class NativeMatch
     internal string CosmeticCoinCardId => cosmeticCoinCardId;
     // NativeMatch stays client-free (proof/transport builds compile it): ClientBridge installs the DBF lookup.
     internal static Func<int, string> NativeCoinCard = _ => null;
+#if ENGINE_SOURCE
+    internal static Func<string> CthunRitualPrefab;
+#endif
 
     private void IdentifyStartingCoin() => cosmeticCoinEntityId = StartingCoinId(Game);
 
@@ -6443,6 +6446,7 @@ public sealed class NativeMatch
 #if ENGINE_SOURCE
         if (entry is SabberStoneCore.Kettle.PowerHistorySubSpellStart subSpell)
         {
+            string prefab = subSpell is PowerHistoryCthunRitual ? CthunRitualPrefab?.Invoke() : subSpell.SpellPrefabGuid;
             bool Known(int id) => revealedEntities.Contains(id) && !IsHiddenFromHuman(id, null);
             bool publicOrigin = visualBlockSources.Count > 0 && Known(visualBlockSources.Peek());
             bool visible = (subSpell.Source == 0 ? publicOrigin : Known(subSpell.Source)) && subSpell.Targets.All(Known);
@@ -6463,10 +6467,12 @@ public sealed class NativeMatch
             if (presentingStartOfGame != 0 && subSpell.Source == presentingStartOfGame && subSpell.Targets.Count == 0) visible = true;
             // SpawnToDeckSpell accepts anonymous DECK FULLs: INVALID definitions select Card_Hidden.
             // Keep the scope for both viewers; snapshot projection still owns identity privacy.
+            if (subSpell is PowerHistoryCthunRitual)
+                visible &= !string.IsNullOrEmpty(prefab);
             visibleSubSpells.Push(visible);
             if (!visible) return null;
             var row = new PowerHistoryData { SubSpellStart = new PegasusGame.PowerHistorySubSpellStart {
-                SpellPrefabGuid = subSpell.SpellPrefabGuid, SourceEntityId = subSpell.Source,
+                SpellPrefabGuid = prefab, SourceEntityId = subSpell.Source,
                 TargetEntityIds = new List<int>(subSpell.Targets)
             } };
             if (returnOwner != 0 && returnOwner != HumanPlayerId) privateReturnOwners[row] = returnOwner;

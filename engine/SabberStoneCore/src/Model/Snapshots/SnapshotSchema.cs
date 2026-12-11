@@ -57,7 +57,10 @@ namespace SabberStoneCore.Model.Snapshots
             .Concat(new[] { typeof(Kettle.PowerHistoryRetainedOverdraw) })
             // The match pool policy enum rides in GameConfig; appended so published definition type IDs stay put.
             .Concat(new[] { typeof(Config.GenerationFormat), typeof(Auras.ExtraHeroPowerUseAura) })
-            .Concat(new[] { typeof(Tasks.SimpleTasks.ImpLosionDamageTask), typeof(Kettle.PowerHistoryCardUpgrade) }).ToArray();
+            .Concat(new[] { typeof(Tasks.SimpleTasks.ImpLosionDamageTask), typeof(Kettle.PowerHistoryCardUpgrade) })
+            // The C'Thun ritual display entry is a history extension too: append it rather than let the
+            // namespace-discovered table renumber every published definition type ID after it.
+            .Concat(new[] { typeof(Kettle.PowerHistoryCthunRitual) }).ToArray();
         private static readonly string[] Namespaces = {
             "SabberStoneCore.Model", "SabberStoneCore.Model.Entities", "SabberStoneCore.Model.Zones",
             "SabberStoneCore.Config", "SabberStoneCore.Enums", "SabberStoneCore.Enchants",

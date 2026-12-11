@@ -323,9 +323,11 @@ F	Assembly-CSharp	Card	m_suppressKeywordDeaths	*
 F	Assembly-CSharp	CardBackInfoManager	m_currentCardBackIdx	*
 F	Assembly-CSharp	CardBackInfoManager	m_description	*
 F	Assembly-CSharp	CardBackInfoManager	m_isStoreTransactionActive	*
+F	Assembly-CSharp	CardDef	m_SubSpellEffectDefs	System.Collections.Generic.List`1<CardEffectDef>
 F	Assembly-CSharp	CardEffect	m_owner	*
 F	Assembly-CSharp	CardEffect	m_spell	*
 F	Assembly-CSharp	CardEffect	m_spellPath	*
+F	Assembly-CSharp	CardEffectDef	m_SpellPath	System.String
 F	Assembly-CSharp	CardListPopup	m_info	*
 F	Assembly-CSharp	CardListPopup	m_okayButton	UIBButton
 F	Assembly-CSharp	CardListPopup+Info	m_callbackOnHide	DialogBase+HideCallback
@@ -3627,6 +3629,7 @@ T	Assembly-CSharp	CardChangeDbfRecord
 T	Assembly-CSharp	CardDbfRecord		
 T	Assembly-CSharp	CardDef		
 T	Assembly-CSharp	CardEffect		
+T	Assembly-CSharp	CardEffectDef		
 T	Assembly-CSharp	CardHeroDbfRecord		
 T	Assembly-CSharp	CardInfoPane		
 T	Assembly-CSharp	CardListPanel		
