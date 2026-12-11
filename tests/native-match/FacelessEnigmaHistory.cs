@@ -38,7 +38,7 @@ internal static partial class Program
                 "Enigma resolves both owners and completes choice");
             Check(enemySecret.Card.Class != game.Player2.HeroClass, "fixture gives Hunter an off-class Secret");
             var answer = History(capture, answerStart);
-            int play = AssertHiddenSecretPlay(capture, answerStart, enemySecret.Id);
+            int play = AssertHiddenSecretPlay(capture, answerStart, enemySecret.Id, (int)enemySecret.Card.Class);
             int create = answer.FindIndex(e => e.HasFullEntity && SnapshotEntity(e) == enemySecret.Id);
             int setaside = answer.FindIndex(e => IsZone(e, enemySecret.Id, EngineZone.SETASIDE));
             int install = answer.FindIndex(e => IsZone(e, enemySecret.Id, EngineZone.SECRET));
@@ -79,12 +79,12 @@ internal static partial class Program
         InvokeProcess(match, SabberStoneCore.Tasks.PlayerTasks.PlayCardTask.Any(game.Player1, saboteur));
         FlushFieldHistory(match);
         Check(opponent.SecretZone.Single().Id == secret.Id, "Unseen Saboteur casts opponent's hand Secret");
-        AssertHiddenSecretPlay(capture, cursor, secret.Id);
+        AssertHiddenSecretPlay(capture, cursor, secret.Id, (int)secret.Card.Class);
         capture.SerializeAll();
         Console.WriteLine("PASS DAL_538: opponent hand Secret big-card admission stays private");
     }
 
-    private static int AssertHiddenSecretPlay(Capture capture, int cursor, int id)
+    private static int AssertHiddenSecretPlay(Capture capture, int cursor, int id, int secretClass)
     {
         var answer = History(capture, cursor);
         int play = answer.FindIndex(e => e.HasPowerStart && e.PowerStart.Source == id
@@ -92,7 +92,9 @@ internal static partial class Program
         Check(play >= 0, "hidden Secret has PLAY block");
         // PowerProcessor.ShouldShowPlayedBigCard always returns true for the opposing seat, regardless of ForceShowBigCard.
         // HistoryInfo.CanDuplicateEntity accepts a still-hidden actor only with SECRET (or another special presentation tag).
-        foreach (var expected in new[] { (GameTag.SECRET, 1), (GameTag.CARDTYPE, (int)CardType.SPELL) })
+        // The face-down back (ActorNames.GetHistorySecretActor) draws its prefab from the entity's CLASS tag, and a
+        // Secret's client GetClass has no card-definition fallback: CLASS must travel or every class renders mage (#455).
+        foreach (var expected in new[] { (GameTag.SECRET, 1), (GameTag.CARDTYPE, (int)CardType.SPELL), (GameTag.CLASS, secretClass) })
             Check(answer.Take(play).Any(e => e.HasTagChange && e.TagChange.Entity == id
                 && e.TagChange.Tag == (int)expected.Item1 && e.TagChange.Value == expected.Item2),
                 "hidden Secret publishes " + expected.Item1 + " before PLAY/big-card preparation");

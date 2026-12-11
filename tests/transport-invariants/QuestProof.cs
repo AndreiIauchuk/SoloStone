@@ -440,6 +440,13 @@ internal static class QuestProof
                     .Where(e => e.Entity == secret.Id).All(e => e.Name == ""), "secret never revealed on wire");
                 Check(hidden.Get(GameTag.ZONE) == (int)Zone.SECRET && hidden.Get(GameTag.CONTROLLER) == 2,
                     "secret back remains public");
+                // The face-down back (ActorNames.GetHistorySecretActor) draws its prefab from the entity's CLASS tag;
+                // a Secret's client GetClass has no card-definition fallback, so the class must travel (#455).
+                Check(hidden.Get(GameTag.CLASS) == (int)CardClass.MAGE,
+                    "hidden secret back carries its class");
+                Check(f.Wire.Any(e => e.HasTagChange && e.TagChange.Entity == secret.Id
+                    && e.TagChange.Tag == (int)GameTag.CLASS && e.TagChange.Value == (int)CardClass.MAGE),
+                    "hidden secret publishes its class tag on the wire");
             }
         }
         foreach (string id in new[] { "TLC_426t", "TLC_987", "UNG_942" })

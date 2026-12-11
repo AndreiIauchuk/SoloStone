@@ -841,7 +841,7 @@ internal static class RewindTransportProof
             Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_231"), 30).ToList(),
             Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_231"), 30).ToList() });
         game.StartGame(); game.Player2.BaseMana = 10;
-        var secret = Generic.DrawCard(game.Player2, Cards.FromId("EX1_287"));
+        var secret = Generic.DrawCard(game.Player2, Cards.FromId(trigger ? "EX1_287" : "LOOT_214"));
         var quest = Generic.DrawCard(game.Player2, Cards.FromId("TLC_426"));
         var hand = Generic.DrawCard(game.Player2, Cards.FromId("CS2_182"));
         var source = Generic.DrawCard(game.Player1, Cards.FromId(trigger ? "TIME_001" : "TIME_038"));
@@ -856,7 +856,7 @@ internal static class RewindTransportProof
         // Privacy links must resolve their terminal Secret from restored metadata, too.
         Field<Dictionary<int, HashSet<int>>>(match, "privacyTargets")[hand.Id] = new() { secret.Id };
         session.Process(PlayCardTask.Any(game.Player1, source));
-        Check((secret.Zone == game.Player2.GraveyardZone) == trigger, "Counterspell activation fixture");
+        Check((secret.Zone == game.Player2.GraveyardZone) == trigger, "Secret activation fixture");
         if (trigger) Check(session.Client.Entities[secret.Id].CardId == "EX1_287", "activation explicitly reveals Secret");
         // A public play reveal during the discarded attempt must not survive restoration to hand.
         game.PowerHistory.Last.Clear();
@@ -869,7 +869,16 @@ internal static class RewindTransportProof
         var before = session.Client.Copy();
         session.PublishDecision(game.Player1);
         int first = session.Packets.Count;
-        session.Client.ResetApplied = model => { var errors = Invariants.CompareReset(expected, model).ToArray(); Check(errors.Length == 0, "Secret reset oracle: " + string.Join("; ", errors)); };
+        session.Client.ResetApplied = model =>
+        {
+            var errors = Invariants.CompareReset(expected, model).ToArray();
+            Check(errors.Length == 0, "Secret reset oracle: " + string.Join("; ", errors));
+            var restored = model.Entities[secret.Id];
+            Check(restored.CardId == "" && restored.Get(GameTag.CLASS) == (int)secret.Card.Class
+                && restored.Get(GameTag.SECRET) == 1 && restored.Get(GameTag.CARDTYPE) == (int)CardType.SPELL,
+                "reset restores the Secret's face-down presentation and keeps its identity hidden");
+            Check(model.Entities[hand.Id].Get(GameTag.CLASS) == 0, "reset hides the restored opposing hand card's class");
+        };
         match.SendChoices(match.HumanChoiceId, new List<int> { game.Rewind.RewindEntityId });
         var history = session.Packets.Skip(first).Where(p => p.Id == 19).SelectMany(p => History(p).List).ToList();
         int reset = history.FindIndex(e => e.HasResetGame), end = history.FindIndex(reset, e => e.HasPowerEnd);
@@ -887,7 +896,7 @@ internal static class RewindTransportProof
         mutant.Apply(new NativeHistory { List = block.Where(e => !(e.HasChangeEntity && e.ChangeEntity.Entity == hand.Id)).ToList() });
         Check(Invariants.CompareReset(expected, mutant).Any(e => e.Entity == hand.Id && e.Tag == "RESET_PRIVACY"),
             "mutation dropping hidden identity correction must fail oracle");
-        Console.WriteLine("PASS Rewind SecretReset: " + (trigger ? "triggered/revealed" : "untriggered") + "; Secret/hand redaction, public Quest, hidden-identity mutation detected");
+        Console.WriteLine("PASS Rewind SecretReset: " + (trigger ? "triggered/revealed" : "untriggered") + "; Secret presentation, Secret/hand redaction, public Quest, hidden-identity mutation detected");
     }
     private static void ControllerCredit(int owner)
     {

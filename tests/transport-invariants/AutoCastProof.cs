@@ -293,6 +293,8 @@ public static class AutoCastProof
         Generic.SummonBlock(game, scientist, -1, null);
         session.Flush(); game.PowerHistory.Last.Clear();
         Check(session.Client.Entities[secret.Id].CardId == "", "fixture: deck Secret nameless on the client");
+        // The class pass-through (#455) is gated to SECRET-zone snapshots: a deck Secret stays classless.
+        Check(session.Client.Entities[secret.Id].Get(GameTag.CLASS) == 0, "fixture: deck Secret carries no class before it is played");
         scientist.ToBeDestroyed = true; game.DeathProcessingAndAuraUpdate();
         session.Flush(); game.PowerHistory.Last.Clear();
         string name = $"Mad Scientist p{owner}";

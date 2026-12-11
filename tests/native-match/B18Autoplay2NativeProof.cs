@@ -9,6 +9,7 @@ using SabberStoneCore.Model.Decisions;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using EngineEntity = SabberStoneCore.Model.Entities.Entity;
+using EngineZone = SabberStoneCore.Enums.Zone;
 internal static partial class Program
 {
     [GroupProof("native-b18-t-autoplay2", ProofKind.Native)]
@@ -83,7 +84,8 @@ internal static partial class Program
             Check(p.SecretZone.Any(e => e.Card.Id == "EX1_287"), "unchosen Secret is installed");
             var installedSecrets = p.SecretZone.Where(e => e.Card.IsSecret).Select(e => e.Id).ToHashSet();
             if (opponent)
-                foreach (int secret in installedSecrets) AssertHiddenSecretPlay(capture, 0, secret);
+                foreach (int secret in installedSecrets)
+                    AssertHiddenSecretPlay(capture, 0, secret, (int)game.IdEntityDic[secret].Card.Class);
             offers = offers.Concat(secretOffers.Select(e => e.Id)).ToArray();
             var hidden = game.IdEntityDic.Values.Where(e => e.Zone == e.Controller.DeckZone || PayloadRules.IsStored(e)
                 || opponent && (e.Zone == p.HandZone || e.Zone == p.SecretZone || offers.Contains(e.Id) && e.Zone == p.SetasideZone)).Select(e => e.Id).ToHashSet();
@@ -92,15 +94,24 @@ internal static partial class Program
                 foreach (var entity in new[] { row.FullEntity, row.ShowEntity, row.ChangeEntity }.Where(e => e != null))
                 {
                     Check(entity.Tags.All(t => !AutoPlayRules.IsInternalTag((GameTag)t.Name)), "internal autoplay tags filtered");
-                    if (hidden.Contains(entity.Entity)) Check(string.IsNullOrEmpty(entity.Name) && HasOnlyHiddenTags(entity.Tags), "negative privacy: hidden originals/copies/offers");
+                    if (hidden.Contains(entity.Entity)) Check(string.IsNullOrEmpty(entity.Name)
+                        // Only an installed Secret may carry the face-down presentation in its snapshot.
+                        && (HasOnlyHiddenTags(entity.Tags) || TagValue(entity.Tags, GameTag.ZONE) == (int)EngineZone.SECRET
+                            && TagValue(entity.Tags, GameTag.SECRET) == 1
+                            && TagValue(entity.Tags, GameTag.CARDTYPE) == (int)CardType.SPELL
+                            && entity.Tags.All(t => IsPublicHiddenTag(t.Name)
+                                || (GameTag)t.Name is GameTag.CLASS or GameTag.SECRET or GameTag.CARDTYPE)),
+                        "negative privacy: hidden originals/copies/offers");
                 }
                 if (row.HasTagChange)
                 {
                     Check(!AutoPlayRules.IsInternalTag((GameTag)row.TagChange.Tag), "internal incremental tags filtered");
-                    // The played Secret's type is public; stored payloads and unchosen offer originals stay private.
+                    // The played Secret's type and class are public (the face-down back draws from CLASS, #455);
+                    // stored payloads and unchosen offer originals stay private.
                     bool secretPresentation = installedSecrets.Contains(row.TagChange.Entity)
                         && (row.TagChange.Tag == (int)GameTag.SECRET && row.TagChange.Value == 1
-                            || row.TagChange.Tag == (int)GameTag.CARDTYPE && row.TagChange.Value == (int)CardType.SPELL);
+                            || row.TagChange.Tag == (int)GameTag.CARDTYPE && row.TagChange.Value == (int)CardType.SPELL
+                            || row.TagChange.Tag == (int)GameTag.CLASS);
                     if (hidden.Contains(row.TagChange.Entity)) Check(IsPublicHiddenTag(row.TagChange.Tag) || secretPresentation,
                         $"negative privacy: no hidden payload delta entity={row.TagChange.Entity} tag={(GameTag)row.TagChange.Tag}");
                 }

@@ -48,7 +48,7 @@ internal static partial class Program
         Generic.CastSpell(opponent, game, secret, null, 0);
         FlushAutomaticHistory(match);
         var history = History(capture, cursor);
-        AssertHiddenSecretPlay(capture, cursor, secret.Id);
+        AssertHiddenSecretPlay(capture, cursor, secret.Id, (int)secret.Card.Class);
         Check(secret.Zone == opponent.SecretZone && !EmittedIds(history).Contains("CORE_EX1_287"),
             "automatic opponent Secret stays hidden on install");
         Check(history.Any(e => e.HasTagChange && e.TagChange.Entity == secret.Id
@@ -70,7 +70,7 @@ internal static partial class Program
         cursor = capture.Packets.Count;
         Generic.CastSpell(opponent, game, hiddenDeckSecret, null, 0);
         FlushAutomaticHistory(match);
-        AssertHiddenSecretPlay(capture, cursor, hiddenDeckSecret.Id);
+        AssertHiddenSecretPlay(capture, cursor, hiddenDeckSecret.Id, (int)hiddenDeckSecret.Card.Class);
         Check(hiddenDeckSecret.Zone == opponent.SecretZone && !EmittedIds(History(capture, cursor)).Contains("CORE_EX1_289"),
             "successful opponent deck Secret reveal remains redacted");
         capture.SerializeAll();
