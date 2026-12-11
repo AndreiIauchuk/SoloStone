@@ -59,9 +59,8 @@ namespace SabberStoneCore.Loader
                     card.Power = new Power { PowerTask = new TempManaTask(2) };
                     break;
                 case "VAN_EX1_320":
-                    card.Text = card.Text?.Replace("$3", "$2");
                     card.Entourage = new[] { "VAN_CS2_059", "VAN_CS2_065", "VAN_EX1_319", "VAN_CS2_064", "VAN_EX1_306", "VAN_EX1_301" };
-                    card.Power = new Power { PowerTask = ComplexTask.Create(new DamageTask(2, EntityType.TARGET),
+                    card.Power = new Power { PowerTask = ComplexTask.Create(new DamageTask(3, EntityType.TARGET),
                         new ConditionTask(EntityType.TARGET, SelfCondition.IsDead), new FlagTask(true,
                             ComplexTask.Create(new RandomEntourageTask(), new SummonTask()))) };
                     break;

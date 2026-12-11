@@ -80,3 +80,6 @@ The current file has no `reqs` or `entourage` rows because neither XML has any. 
 - Sources: base cards, the localized text of the same card definitions as the card file (build 38377); overlay cards, HearthSim's `hsdata` card definitions for the 37.0.0.254477 client build (`overlayLocaleSha256` is the SHA-256 of that `CardDefs.xml`). A base card whose text exists only in English there takes its other languages from the same `hsdata` file. A translation is kept only when the source's English text equals the card file's, apart from whitespace at either end.
 
 The generator is private tooling: it takes the `hsdata` file as an input path and refuses any other file. Like the English text, the translations are frozen: a newer client may word a card differently.
+
+Classic printings instead use the installed client's localized text. The client corrections in
+[`ClassicLocaleText.cs`](../plugin/ClassicLocaleText.cs) fix known localization mismatches while retaining the native language and formatting.

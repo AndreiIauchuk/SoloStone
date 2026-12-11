@@ -41,6 +41,21 @@ static partial class Program
             foreach(string none in new[]{null,"","enUS","enGB","xxYY","../x","ruru","de-DE"}) Check(LocalizedCardText.Normalize(none)==null,"English and junk follow no locale file: "+none);
             foreach(string locale in locales) Check(LocalizedCardText.Normalize(locale)==locale,"a client locale is kept: "+locale);
 
+            Check(ClassicLocaleText.Correct("VAN_EX1_536","ruRU","[x]?\nваш <b>секрет</b> +1")=="[x]?\n<b>секрет</b> +1" &&
+                ClassicLocaleText.Correct("VAN_EX1_536","zhTW","友方的<b>秘密</b> +1")=="<b>秘密</b> +1",
+                "Classic Eaglehorn Bow refers to either player's Secret");
+            Check(ClassicLocaleText.Correct("VAN_EX1_549","ruRU","Ваш зверь")=="Зверь" &&
+                ClassicLocaleText.Correct("VAN_EX1_549","jaJP","味方の獣")=="獣" &&
+                ClassicLocaleText.Correct("VAN_EX1_549","zhTW","友方野獸")=="野獸",
+                "Classic Bestial Wrath can target either player's Beast");
+            Check(ClassicLocaleText.Correct("VAN_CS2_233","jaJP","敵のミニオン\n全て")=="敵\n全て",
+                "Classic Blade Flurry also damages the enemy hero");
+            Check(ClassicLocaleText.Correct("VAN_EX1_536","enUS","<b>Secret</b>")=="<b>Secret</b>" &&
+                ClassicLocaleText.Correct("EX1_536","ruRU","ваш <b>")=="ваш <b>" &&
+                ClassicLocaleText.Correct("VAN_EX1_536","ruRU",null)==null &&
+                ClassicLocaleText.Correct("VAN_EX1_320","ruRU","$3")=="$3",
+                "Classic corrections preserve other cards, locales and null text");
+
             // Resolve: the client's answer, unless it says English while Options started another language (not settled yet).
             Check(LocalizedCardText.Resolve("ruRU",null,out bool settled)=="ruRU" && settled,"the client's language wins and is settled");
             Check(LocalizedCardText.Resolve("ruRU","deDE",out settled)=="ruRU" && settled,"the client's language beats the Options choice");

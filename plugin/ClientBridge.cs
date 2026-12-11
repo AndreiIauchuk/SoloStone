@@ -1160,8 +1160,8 @@ internal static partial class ClientBridge
 
     private static void ClassicRawCardText(string __0, ref string __result)
     {
-        if (__0 == "VAN_EX1_320" && (staged || NativeUIProbe.Active) && __result != null)
-            __result = __result.Replace("$3", "$2");
+        if (staged || NativeUIProbe.Active)
+            __result = ClassicLocaleText.Correct(__0, LocalNativeText.ClientLocale(), __result);
     }
 
     private static bool LocalRawCardText(string __0, ref string __result)

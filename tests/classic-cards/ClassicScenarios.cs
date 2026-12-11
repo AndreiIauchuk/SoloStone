@@ -209,9 +209,9 @@ internal static partial class ClassicScenarios
         Case("bane", () => {
             var definition = Cards.FromId("VAN_EX1_320");
             var roster = new HashSet<string>("VAN_CS2_059 VAN_CS2_065 VAN_EX1_319 VAN_CS2_064 VAN_EX1_306 VAN_EX1_301".Split(' '));
-            Check(roster.SetEquals(definition.Entourage) && definition.Text.Contains("$2"), "historical damage and six-demon pool");
-            var p=Match().Player1; var enemy=Summon(p.Opponent,"CS2_120"); Play(p,"EX1_320",enemy);
-            Check(p.BoardZone.Count==0 && enemy.Damage==2,"survivor");
+            Check(roster.SetEquals(definition.Entourage) && definition.Text.Contains("$3"), "current Classic damage and six-demon pool");
+            var p=Match().Player1; var enemy=Summon(p.Opponent,"CS2_182"); Play(p,"EX1_320",enemy);
+            Check(p.BoardZone.Count==0 && enemy.Damage==3,"survivor");
             Play(p,"EX1_320",enemy); Check(roster.Contains(p.BoardZone.Single().Card.Id),"classic demon");
         });
         foreach (var (id,atk,hp) in new[] { ("EX1_507",2,1), ("EX1_508",1,0) })

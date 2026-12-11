@@ -73,6 +73,7 @@
     <Compile Include="../../plugin/TouchUiMode.cs" Link="TouchUiMode.cs" />
     <Compile Include="../../plugin/NativeFpsCounterRules.cs" Link="NativeFpsCounterRules.cs" />
     <Compile Include="../../plugin/LocalizedCardText.cs" Link="LocalizedCardText.cs" />
+    <Compile Include="../../plugin/ClassicLocaleText.cs" Link="ClassicLocaleText.cs" />
     <Content Include="../../facts/violet-hold-2026-09*.json" Link="facts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../plugin/OptionsPanelLayout.cs" Link="OptionsPanelLayout.cs" />
     <Compile Include="../../plugin/NativeStrings.cs" Link="NativeStrings.cs" />
