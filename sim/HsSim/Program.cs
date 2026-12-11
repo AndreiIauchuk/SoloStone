@@ -95,8 +95,27 @@ public static class Program
                         throw new ArgumentException($"{args[2]}: {string.Join(", ", damaged)}; run `goldens rerecord {args[2]}` to repair it");
                     var watch = Stopwatch.StartNew();
                     int matched = 0;
+                    var perGameTotals = new HistoryShape.Totals[data.Games.Count];
+                    void CheckOne(int i)
+                    {
+                        var local = new HistoryShape.Totals();
+                        if (Check(data.Games[i], false, out _, local)) Interlocked.Increment(ref matched);
+                        perGameTotals[i] = local;
+                    }
+                    if (data.Games.Count > 0) CheckOne(0); // Warm lazy engine/pool caches before parallel fan-out.
+                    if (data.Games.Count > 1) Parallel.For(1, data.Games.Count, CheckOne);
                     var history = new HistoryShape.Totals();
-                    foreach (GameRecord record in data.Games) if (Check(record, false, out _, history)) matched++;
+                    foreach (var local in perGameTotals)
+                    {
+                        history.Games += local.Games;
+                        history.Entries += local.Entries;
+                        history.Blocks += local.Blocks;
+                        history.SubSpells += local.SubSpells;
+                        history.Metadata += local.Metadata;
+                        history.FullEntities += local.FullEntities;
+                        history.Resets += local.Resets;
+                        history.CreatedMinionsInPlay += local.CreatedMinionsInPlay;
+                    }
                     Console.Error.WriteLine($"goldens: {matched}/{data.Games.Count} match; mismatches={data.Games.Count - matched}; history checked: {history}; wall={watch.Elapsed.TotalSeconds:F3}s");
                     return matched == data.Games.Count ? 0 : 1;
                 }
@@ -207,44 +226,61 @@ public static class Program
         var replaced = new Dictionary<int, GameRecord>();
         var converted = new Dictionary<int, string>();
         var scope = new List<int>();
-        var behavioural = new List<string>();
-        var stateOnly = new List<string>();
-        int failed = 0;
         for (int i = 0; i < data.Games.Count; i++)
         {
-            GameRecord old = data.Games[i];
-            if (only.Count > 0 && !only.Contains(old.Id)) continue;
+            if (only.Count > 0 && !only.Contains(data.Games[i].Id)) continue;
             scope.Add(i);
             if (renewPools && data.Schema == 2) throw new UsageException("--renew-random-pools: schema 2 files stay on the frozen pools");
+        }
+        var results = new (string ConvertedSha, GameRecord Fresh, string ChangeLine, bool Behaviour, bool StateMoved, string ErrorLine)[scope.Count];
+        void ProcessSlot(int slot)
+        {
+            int i = scope[slot];
+            GameRecord old = data.Games[i];
             // A record that predates the policy is replayed again under the new one, whether or not its old replay matches.
             GameRecord current = null;
             bool renewThis = renewPools && old.RandomPoolPolicyVersion == null;
             if (!renewThis && Check(old, false, out current))
             {
-                if (old.DecisionsSha == null || old.HistorySha != null) converted[i] = current.DecisionsSha;
-                continue;
+                if (old.DecisionsSha == null || old.HistorySha != null) results[slot] = (current.DecisionsSha, null, null, false, false, null);
+                return;
             }
             if (current != null && old.Failure == null && SameResult(old, current))
             {
                 // The game replays the same; only its history broke a structure rule (printed above). That is an engine bug,
                 // and the golden stores nothing a re-record could change.
-                failed++;
-                Console.Error.WriteLine($"cannot re-record {old.Id}: its history breaks a structure rule; fix the engine, re-recording cannot");
-                continue;
+                results[slot] = (null, null, null, false, false, $"cannot re-record {old.Id}: its history breaks a structure rule; fix the engine, re-recording cannot");
+                return;
             }
             try
             {
                 GameRecord fresh = Recreate(old, data.Schema, renewPools);
-                replaced[i] = fresh;
                 string line = Classify(old, fresh, out bool behaviour, out bool stateMoved);
-                if (behaviour) behavioural.Add(old.Id);
-                else if (stateMoved) stateOnly.Add(old.Id);
-                Console.WriteLine($"changed {old.Id}: {line}");
+                results[slot] = (null, fresh, $"changed {old.Id}: {line}", behaviour, stateMoved, null);
             }
             catch (Exception error)
             {
-                failed++;
-                Console.Error.WriteLine($"cannot re-record {old.Id}: {error.Message}");
+                results[slot] = (null, null, null, false, false, $"cannot re-record {old.Id}: {error.Message}");
+            }
+        }
+        if (scope.Count > 0) ProcessSlot(0); // Warm lazy engine/pool caches before parallel fan-out.
+        if (scope.Count > 1) Parallel.For(1, scope.Count, ProcessSlot);
+        var behavioural = new List<string>();
+        var stateOnly = new List<string>();
+        int failed = 0;
+        for (int slot = 0; slot < scope.Count; slot++)
+        {
+            int i = scope[slot];
+            GameRecord old = data.Games[i];
+            var r = results[slot];
+            if (r.ConvertedSha != null) converted[i] = r.ConvertedSha;
+            else if (r.ErrorLine != null) { failed++; Console.Error.WriteLine(r.ErrorLine); }
+            else if (r.Fresh != null)
+            {
+                replaced[i] = r.Fresh;
+                if (r.Behaviour) behavioural.Add(old.Id);
+                else if (r.StateMoved) stateOnly.Add(old.Id);
+                Console.WriteLine(r.ChangeLine);
             }
         }
         if (failed > 0)
@@ -504,24 +540,28 @@ public static class Program
             if (legacy) System.Threading.Interlocked.Increment(ref legacyPoolCalls);
         };
 #endif
+        var fuzzGames = new (string First, string Second, int GameSeed)[count];
         for (int i = 0; i < count; i++)
+            fuzzGames[i] = (ids[random.Index(ids.Length)], ids[random.Index(ids.Length)], unchecked((int)random.Next()));
+        object fuzzLock = new();
+        int doneCount = 0;
+        void RunFuzz(int i)
         {
-            string first = ids[random.Index(ids.Length)], second = ids[random.Index(ids.Length)];
-            int gameSeed = unchecked((int)random.Next());
+            var (first, second, gameSeed) = fuzzGames[i];
             var record = new GameRecord { Id = $"fuzz-{seed}-{i:D4}", Suite = "mixed", Player = first,
                 Opponent = second, Seed = gameSeed, Policy = "random" };
             try
             {
                 Game initial = Simulation.Run(record, processed: task => {
                     if (task.PlayerTaskType == PlayerTaskType.PLAY_CARD && Simulation.IsCoreReprint(task.Source?.Card))
-                        reprintsPlayed.Add(task.Source.Card.Id);
+                        lock (fuzzLock) reprintsPlayed.Add(task.Source.Card.Id);
 #if SOURCE_ENGINE
                     if (task.PlayerTaskType == PlayerTaskType.TRADE_CARD && Simulation.IsCoreReprint(task.Source?.Card))
-                        reprintsTraded.Add(task.Source.Card.Id);
+                        lock (fuzzLock) reprintsTraded.Add(task.Source.Card.Id);
 #endif
                 });
                 Simulation.Finish(record, initial);
-                completed++;
+                Interlocked.Increment(ref completed);
                 Game repeat = Simulation.Run(record, replay: true);
 #if SOURCE_ENGINE
                 // A normal game must keep its achievement evidence; fail-open recording must not hide recorder regressions.
@@ -532,7 +572,7 @@ public static class Program
                     throw new InvariantException("determinism.history", "repeat history differs");
                 if (Canonical.Sha(Canonical.State(repeat)) != Canonical.Sha(Canonical.State(initial)))
                     throw new InvariantException("determinism.state", "repeat state differs");
-                deterministic++;
+                Interlocked.Increment(ref deterministic);
                 if (cloneProbes)
                 {
                     // Sample three distinct points from the actual game, including short games; separate probe PRNG.
@@ -544,21 +584,27 @@ public static class Program
                     while (selected.Count < Math.Min(3, eligible)) selected.Add(points.Index(eligible));
                     record.ClonePoints = selected.OrderBy(point => point).ToList();
                     Simulation.Run(record, replay: true);
-                    probes += selected.Count;
+                    Interlocked.Add(ref probes, selected.Count);
                 }
             }
             catch (Exception error)
             {
                 string invariant = error is InvariantException check ? check.Invariant : "engine.exception";
-                failures[invariant] = failures.GetValueOrDefault(invariant) + 1;
                 record.Failure = error.ToString();
                 string path = Path.Combine("sim", "failures", record.Id + ".json");
-                Save(path, record);
-                Diagnostics(record.Id, error);
-                Console.Error.WriteLine($"FAIL {record.Id} {first}/{second} seed={gameSeed} invariant={invariant}: {error.Message}; replay={path}");
+                lock (fuzzLock)
+                {
+                    failures[invariant] = failures.GetValueOrDefault(invariant) + 1;
+                    Save(path, record);
+                    Diagnostics(record.Id, error);
+                    Console.Error.WriteLine($"FAIL {record.Id} {first}/{second} seed={gameSeed} invariant={invariant}: {error.Message}; replay={path}");
+                }
             }
-            if ((i + 1) % 25 == 0) Console.Error.WriteLine($"fuzz progress {i + 1}/{count}; failed={failures.Values.Sum()}");
+            int finished = Interlocked.Increment(ref doneCount);
+            if (finished % 25 == 0) lock (fuzzLock) Console.Error.WriteLine($"fuzz progress {finished}/{count}; failed={failures.Values.Sum()}");
         }
+        if (count > 0) RunFuzz(0); // Warm lazy engine/pool caches before parallel fan-out.
+        if (count > 1) Parallel.For(1, count, RunFuzz);
 #if SOURCE_ENGINE
         SabberStoneCore.Model.RandomPools.MatchRandomPool.Census = null;
         Console.Error.WriteLine($"fuzz pool census: legacyBranchCalls={legacyPoolCalls}; callers={poolCallers.Count} [{string.Join(",", poolCallers.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "x" + p.Value))}]");

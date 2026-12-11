@@ -28,33 +28,44 @@ internal static class RoundTwoDistribution
                 var losses = new List<double>(); var priced = new List<double>(); var milliseconds = new List<double>();
                 var counts = Enum.GetValues(typeof(MistakeKind)).Cast<MistakeKind>().ToDictionary(k => k, k => 0);
                 int passes = 0, failures = 0, noise = 0, completed = 0, excess = 0;
-                for (int seed = 0; seed < 200; seed++)
+                object tierLock = new object();
+                System.Threading.Tasks.Parallel.For(0, 200, seed =>
                 {
                     // Keep search budget and replies identical across tiers; measure the decorator, not elite's larger budget.
                     var pilot = new SkilledPilot(new GoldenPilot(profile, plan), null, skill, seed);
                     var state = view; int decisionIndex = 0; bool deviated = false; double price = 0, bound = 0;
+                    var localMs = new List<double>(); int localPasses = 0;
                     while (state.CanExpand && decisionIndex < 20)
                     {
                         var watch = Stopwatch.StartNew();
                         var decision = pilot.Decide(state, RoundTwoSuite.Context(state, profile, ++decisionIndex));
-                        milliseconds.Add(watch.Elapsed.TotalMilliseconds);
+                        localMs.Add(watch.Elapsed.TotalMilliseconds);
                         if (decisionIndex == 1)
                         {
                             deviated = !decision.Action.Equals(best.Line[0]);
-                            if (decision.Action.Type == PlayerTaskType.END_TURN && best.Line[0].Type != PlayerTaskType.END_TURN) passes++;
+                            if (decision.Action.Type == PlayerTaskType.END_TURN && best.Line[0].Type != PlayerTaskType.END_TURN) localPasses++;
                         }
                         if (pilot.LastMistakeLine != null) { price += pilot.LastMistakeLoss; bound += pilot.LastMistakeBound; }
                         // Re-enter the actual wrapper for every action, including subsequent sticky-hold decisions.
                         state = state.Apply(decision.Action);
                     }
-                    if (!state.CanExpand) completed++;
-                    failures += pilot.PerturbFailures; noise += pilot.SoftmaxDeviations;
-                    foreach (var pair in pilot.MistakeCounts) counts[pair.Key] += pair.Value;
-                    if (!deviated && pilot.MistakeCounts.Values.Sum() == 0 && pilot.SoftmaxDeviations == 0) continue;
-                    double loss = Math.Max(0, best.Value - state.Evaluate(new DeckPlanEvaluator(plan)));
-                    losses.Add(loss); priced.Add(price);
-                    if (loss > bound + 1e-8) excess++;
-                }
+                    bool trialCompleted = !state.CanExpand;
+                    bool hasLoss = deviated || pilot.MistakeCounts.Values.Sum() != 0 || pilot.SoftmaxDeviations != 0;
+                    double loss = hasLoss ? Math.Max(0, best.Value - state.Evaluate(new DeckPlanEvaluator(plan))) : 0;
+                    lock (tierLock)
+                    {
+                        milliseconds.AddRange(localMs);
+                        passes += localPasses;
+                        if (trialCompleted) completed++;
+                        failures += pilot.PerturbFailures; noise += pilot.SoftmaxDeviations;
+                        foreach (var pair in pilot.MistakeCounts) counts[pair.Key] += pair.Value;
+                        if (hasLoss)
+                        {
+                            losses.Add(loss); priced.Add(price);
+                            if (loss > bound + 1e-8) excess++;
+                        }
+                    }
+                });
                 Console.WriteLine(PlaytestRecord.Serialize(new Dictionary<string, object> {
                     { "fixture", fixture }, { "tier", skill.Id }, { "trials", 200 }, { "completed", completed }, { "deviations", losses.Count },
                     { "passes", passes }, { "kinds", counts.ToDictionary(p => p.Key.ToString(), p => p.Value) }, { "softmax", noise },
