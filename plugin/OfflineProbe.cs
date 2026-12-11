@@ -287,6 +287,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
         NativeHelpUI.Lane = launch.LaneId;
         StartupTiming.Mark("lane-mute");
         HubTheme.Initialize(harmony, Logger, Config);
+        HubMusic.Initialize(Logger);
         StartupTiming.Mark("hub-theme");
         DeckExperience.Initialize(harmony, Logger, Config, launch);
         StartupTiming.Mark("deck-experience");
@@ -459,6 +460,8 @@ public sealed class OfflineProbe : BaseUnityPlugin
         stage = DeckExperience.TraceStage("lane-mute", stage);
         HubTheme.Tick(Time.realtimeSinceStartup);
         stage = DeckExperience.TraceStage("hub-theme", stage);
+        HubMusic.Tick(Time.realtimeSinceStartup);
+        stage = DeckExperience.TraceStage("hub-music", stage);
         DeckExperience.Tick();
         NativeFpsCounter.Tick();
         NativeDeckInferenceOption.Tick();

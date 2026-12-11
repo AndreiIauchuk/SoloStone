@@ -1006,6 +1006,7 @@ M	Assembly-CSharp	Box	OnStoreHidden	*
 M	Assembly-CSharp	Box	OnStoreShown	*
 M	Assembly-CSharp	Box	OnTavernBrawlButtonPressed	*
 M	Assembly-CSharp	Box	PlayBattlegroundsMode	*
+M	Assembly-CSharp	Box	PlayBoxMusic	System.Void()
 M	Assembly-CSharp	Box	RemoveButtonPressListener	System.Boolean(Box+ButtonPressCallback)
 M	Assembly-CSharp	Box	SetBoxButtonInteractions	System.Void(System.Boolean,BoxMenuButton,System.Boolean)
 M	Assembly-CSharp	Box	SetButtonEnabled	System.Void(System.Boolean,BoxMenuButton,System.Boolean,System.Boolean)
@@ -2130,6 +2131,9 @@ M	Assembly-CSharp	MulliganManager	WaitForHeroesAndStartAnimations	*
 M	Assembly-CSharp	MultiSliceElement	AddSlice	System.Void(UnityEngine.GameObject,UnityEngine.Vector3,UnityEngine.Vector3,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean)
 M	Assembly-CSharp	MultiSliceElement	ClearSlices	System.Void()
 M	Assembly-CSharp	MultiSliceElement	UpdateSlices	System.Void()
+M	Assembly-CSharp	MusicManager	Get	MusicManager()
+M	Assembly-CSharp	MusicManager	GetCurrentPlaylist	MusicPlaylistType()
+M	Assembly-CSharp	MusicManager	get_Config	MusicConfig()
 M	Assembly-CSharp	NarrativeManager	Get	NarrativeManager()
 M	Assembly-CSharp	NarrativeManager	OnArenaRewardsShown	*
 M	Assembly-CSharp	Navigation	GoBack	System.Boolean()
@@ -3880,6 +3884,9 @@ T	Assembly-CSharp	MulliganButton
 T	Assembly-CSharp	MulliganManager		
 T	Assembly-CSharp	MultiSliceElement		
 T	Assembly-CSharp	MultiSliceElement+Slice		
+T	Assembly-CSharp	MusicConfig		
+T	Assembly-CSharp	MusicManager		
+T	Assembly-CSharp	MusicPlaylistType		
 T	Assembly-CSharp	NarrativeManager		
 T	Assembly-CSharp	Navigation		
 T	Assembly-CSharp	Navigation+NavigateBackHandler		
