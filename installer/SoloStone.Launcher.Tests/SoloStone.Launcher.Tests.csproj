@@ -4,7 +4,11 @@
   <Import Project="../BuildInputs.targets" />
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.6.2]" />
-    <ProjectReference Include="../../engine/SabberStoneCore/SabberStoneCore.csproj" />
+    <ProjectReference Include="../../engine/SabberStoneCore/SabberStoneCore.csproj" Condition="'$(SabberStoneCorePath)' == ''" />
+    <Reference Include="SabberStoneCore" Condition="'$(SabberStoneCorePath)' != ''">
+      <HintPath>$(SabberStoneCorePath)</HintPath>
+      <Private>true</Private>
+    </Reference>
     <Content Include="../SoloStone.Launcher/*.cs" Link="launcher-source/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../SoloStone.Launcher/Gui/*.cs" Link="launcher-source/Gui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../SoloStone.Launcher/SoloStone.Launcher.csproj" Link="launcher-source/SoloStone.Launcher.csproj" CopyToOutputDirectory="PreserveNewest" />

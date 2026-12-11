@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using SoloStone;
 
 sealed class FakeHost : IUpdateHost
@@ -54,14 +56,39 @@ static partial class Program
         return payload;
     }
     static int fixtures;
+    static readonly ConcurrentDictionary<string,(string Dir,TestedClient Tested)> FakeClientCache=new ConcurrentDictionary<string,(string,TestedClient)>(StringComparer.Ordinal);
+    static readonly object FakeClientLock=new object();
+    // Building a fake Assembly-CSharp with PersistedAssemblyBuilder + reading it back with ClientFacts is identical per
+    // (temp, version). Generate each version once and copy its 6 small files into each fixture's isolated source folder.
+    static TestedClient CachedFakeClient(string temp,string folder,string version) {
+        string key=temp+"|"+version;
+        if(!FakeClientCache.TryGetValue(key,out var cached)) {
+            lock(FakeClientLock) {
+                if(!FakeClientCache.TryGetValue(key,out cached)) {
+                    string dir=Path.Combine(temp,"fake-client-"+version);
+                    var tested=FakeClient(dir,version);
+                    cached=(dir,tested);
+                    FakeClientCache[key]=cached;
+                }
+            }
+        }
+        Directory.CreateDirectory(folder);
+        foreach(string file in Safety.Tree(cached.Dir)) {
+            string rel=file.Substring(cached.Dir.Length+1);
+            string dst=Path.Combine(folder,rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dst));
+            File.Copy(file,dst);
+        }
+        return new TestedClient { Schema=cached.Tested.Schema, Version=cached.Tested.Version, Build=cached.Tested.Build, Files=new Dictionary<string,string>(cached.Tested.Files) };
+    }
     static Fixture NewFixture(string temp,bool separateClient=true,string profile=null,int saveSchema=15,string clientVersion="37.2.0") {
-        string b=Path.Combine(temp,"e"+(++fixtures)); Directory.CreateDirectory(b);
+        string b=Path.Combine(temp,"e"+Interlocked.Increment(ref fixtures)); Directory.CreateDirectory(b);
         var f=new Fixture { Base=b, Root=Path.Combine(b,"root"), Saves=Path.Combine(b,"saves") };
         f.App=Path.Combine(f.Root,"app"); f.Client=separateClient?Path.Combine(b,"elsewhere","copy"):Path.Combine(f.Root,"client");
         f.Host=new FakeHost { SaveRoot=f.Saves, Root=f.Root };
         var payload=WriteAppTree(f.App,"1.0.0",saveSchema,"plugin 1.0.0",new[]{"OldOnly.dll","sub/old.txt"},new[]{"BepInEx/plugins/oldextra.dll"});
         WriteRel(f.App,"unins000.exe","inno uninstaller"); WriteRel(f.App,".solostone-app","owner");
-        string source=Path.Combine(b,"game"); var tested=FakeClient(source,clientVersion);
+        string source=Path.Combine(b,"game"); var tested=CachedFakeClient(temp,source,clientVersion);
         var files=new Dictionary<string,string>(tested.Files);
         foreach(string file in Safety.Tree(source)) { string rel=file.Substring(source.Length+1).Replace(Path.DirectorySeparatorChar,'/'); string t=Path.Combine(f.Client,rel.Replace('/',Path.DirectorySeparatorChar)); Directory.CreateDirectory(Path.GetDirectoryName(t)); File.Copy(file,t); }
         foreach(var row in payload.Files) { string t=Safety.Child(f.Client,row.Key); Directory.CreateDirectory(Path.GetDirectoryName(t)); File.Copy(Safety.Child(Path.Combine(f.App,"payload"),row.Key),t); }
@@ -85,13 +112,25 @@ static partial class Program
     }
     static LatestRelease Latest(string zip,string version,int saveSchema=15) => new LatestRelease { Version=version, SaveSchema=saveSchema, Asset=new ReleaseAsset { Name="SoloStone-"+version+".zip", Size=new FileInfo(zip).Length, Sha256=Hashes.FileHash(zip) } };
     static string ZipOf(Fixture f,string version) => Path.Combine(f.Base,"release-"+version+".zip");
-    static UpdateResult Update(Fixture f,string version,int saveSchema=15,UpdateEngine engine=null,bool accept=false) {
-        var latest=BuildRelease(f,version,saveSchema);
+    static (string Zip,LatestRelease Release) BuildSharedRelease(string temp,string tag,string version,int saveSchema=15,Action<string> tamper=null) {
+        string dir=Path.Combine(temp,"shared-"+tag+"-"+Interlocked.Increment(ref fixtures)); Directory.CreateDirectory(dir);
+        string work=Path.Combine(dir,"work");
+        WriteAppTree(work,version,saveSchema,"plugin "+version,new[]{"NewOnly.dll"},new[]{"BepInEx/plugins/newextra.dll"});
+        tamper?.Invoke(work);
+        string zip=Path.Combine(dir,"release-"+version+".zip");
+        ZipFile.CreateFromDirectory(work,zip);
+        return (zip,Latest(zip,version,saveSchema));
+    }
+    static UpdateResult Update(Fixture f,string zip,LatestRelease latest,UpdateEngine engine=null,bool accept=false) {
         engine=engine??f.Engine();
-        engine.Stage(ZipOf(f,version),latest);
+        engine.Stage(zip,latest);
         f.Host.HelperResult=null;
         var result=engine.Apply(latest,accept);
         return f.Host.HelperResult??result;
+    }
+    static UpdateResult Update(Fixture f,string version,int saveSchema=15,UpdateEngine engine=null,bool accept=false) {
+        var latest=BuildRelease(f,version,saveSchema);
+        return Update(f,ZipOf(f,version),latest,engine,accept);
     }
     // The shortcut's target exists and is one whole launcher at this very moment. Asked at every step of swap, undo and restore.
     static void ExeInPlace(Fixture f) {
@@ -109,26 +148,29 @@ static partial class Program
     enum AfterCrash { ShortcutResume, SetupRerun, Uninstall }
     // Crash at every fault point, then recover the way a player would: the shortcut, setup again, or uninstall.
     static void CrashMatrix(string temp,bool sameVolume,AfterCrash after) {
-        int crashes=0;
-        var clean=NewFixture(temp); // Same shape, used to learn the exact new app tree once.
-        var built=BuildRelease(clean,"2.0.0"); var e=clean.Engine(); e.Stage(ZipOf(clean,"2.0.0"),built); e.Apply(built,false);
+        var shared=BuildSharedRelease(temp,"crash","2.0.0");
+        int totalPoints=0;
+        var clean=NewFixture(temp); // Same shape, used to learn the exact new app tree and fault-point count once.
+        if(!sameVolume) clean.Host.SameVolume=(a,b)=>false;
+        var e=clean.Engine(label=>{ ExeInPlace(clean); totalPoints++; });
+        e.Stage(shared.Zip,shared.Release);
+        var cleanResult=e.Apply(shared.Release,false);
+        if(cleanResult.Outcome!=UpdateOutcome.Swapped || clean.Host.HelperResult?.Outcome!=UpdateOutcome.Swapped) throw new Exception("unexpected: "+cleanResult.Message);
         string newApp=AppHash(clean);
         FsOps.DeleteTree(clean.Base);
-        for(int point=0;;point++) {
+        Parallel.For(0,totalPoints,point=>{
             var f=NewFixture(temp);
             string oldCode=f.Code, savesBefore=TreeHash(f.Saves);
             int seen=0; bool crashed=false;
             Action<string> fault=label=>{ ExeInPlace(f); if(seen++==point) { crashed=true; throw new SimulatedCrash(); } };
             if(!sameVolume) f.Host.SameVolume=(a,b)=>false;
-            var release=BuildRelease(f,"2.0.0");
             var engine=f.Engine(fault);
-            engine.Stage(ZipOf(f,"2.0.0"),release);
+            engine.Stage(shared.Zip,shared.Release);
             try {
-                var result=engine.Apply(release,false);
+                var result=engine.Apply(shared.Release,false);
                 if(result.Outcome!=UpdateOutcome.Swapped || f.Host.HelperResult?.Outcome!=UpdateOutcome.Swapped) throw new Exception("unexpected: "+result.Message);
             } catch(SimulatedCrash) { }
-            if(!crashed) { Check(AppHash(f)==newApp,"finished run yields the new tree"); break; }
-            crashes++;
+            Check(crashed,"crash matrix hit point "+point);
             ExeInPlace(f);
             Check(File.Exists(Path.Combine(f.App,"unins000.exe")) && File.Exists(Path.Combine(f.App,".solostone-app")),"uninstaller and app marker never move, point "+point);
             if(after==AfterCrash.Uninstall) {
@@ -137,7 +179,7 @@ static partial class Program
                 Check(!File.Exists(Path.Combine(f.Root,"install.json")) && !Directory.Exists(f.Client) && !Directory.Exists(Path.Combine(f.Root,"updates")) && !Directory.Exists(Path.Combine(f.Root,"releases")),"uninstall works mid-swap, point "+point);
                 Check(TreeHash(f.Saves)==savesBefore,"uninstall mid-swap keeps saves, point "+point);
                 FsOps.DeleteTree(f.Base);
-                continue;
+                return;
             }
             if(after==AfterCrash.SetupRerun) {
                 // Setup's temporary launcher runs outside the app folder.
@@ -169,26 +211,34 @@ static partial class Program
             Check(TreeHash(f.Saves)==savesBefore,"saves untouched by a crash at point "+point);
             Check(File.ReadAllText(Path.Combine(f.Client,"BepInEx","config","player.cfg"))=="player settings","player config never moves, point "+point);
             FsOps.DeleteTree(f.Base);
-        }
-        Check(crashes>40,"crash matrix covered every move and phase: "+crashes);
+        });
+        Check(totalPoints>40,"crash matrix covered every move and phase: "+totalPoints);
     }
     // A release whose launcher bytes did not change has no replace, so the phase alone is the commit point.
     static void IdenticalLauncher(string temp) {
-        for(int point=0;;point++) {
-            var f=NewFixture(temp); string oldCode=f.Code;
+        var shared=BuildSharedRelease(temp,"identical","2.0.0",15,work=>File.WriteAllText(Path.Combine(work,"SoloStone.exe"),"launcher same"));
+        int totalPoints=0;
+        var clean=NewFixture(temp);
+        File.WriteAllText(Path.Combine(clean.App,"SoloStone.exe"),"launcher same");
+        var cleanEngine=clean.Engine(label=>{ ExeInPlace(clean); totalPoints++; });
+        cleanEngine.Stage(shared.Zip,shared.Release);
+        cleanEngine.Apply(shared.Release,false);
+        FsOps.DeleteTree(clean.Base);
+        Check(totalPoints>20,"identical-launcher matrix covered: "+totalPoints);
+        Parallel.For(0,totalPoints,point=>{
+            var f=NewFixture(temp);
             File.WriteAllText(Path.Combine(f.App,"SoloStone.exe"),"launcher same");
-            oldCode=f.Code;
-            var release=BuildRelease(f,"2.0.0",15,work=>File.WriteAllText(Path.Combine(work,"SoloStone.exe"),"launcher same"));
+            string oldCode=f.Code;
             int seen=0; bool crashed=false;
             var engine=f.Engine(label=>{ ExeInPlace(f); if(seen++==point) { crashed=true; throw new SimulatedCrash(); } });
-            engine.Stage(ZipOf(f,"2.0.0"),release);
-            try { engine.Apply(release,false); } catch(SimulatedCrash) { }
-            if(!crashed) { FsOps.DeleteTree(f.Base); Check(point>20,"identical-launcher matrix covered: "+point); break; }
+            engine.Stage(shared.Zip,shared.Release);
+            try { engine.Apply(shared.Release,false); } catch(SimulatedCrash) { }
+            Check(crashed,"identical launcher hit point "+point);
             f.Engine().Resume();
             bool isNew=InstallRecord.Load(f.Root).ReleaseVersion=="2.0.0";
             Check(isNew?f.Engine().Journal?.Phase==SwapJournal.Swapped && File.Exists(Path.Combine(f.App,"NewOnly.dll")):f.Code==oldCode,"identical launcher converges, point "+point);
             FsOps.DeleteTree(f.Base);
-        }
+        });
     }
     // #186 follow-up (review round): a player following the old advice sets client.config read-only. That must not
     // break a later cross-volume update: the swap clears the read-only attribute on every file it deletes or
@@ -469,9 +519,22 @@ static partial class Program
         Check(Directory.GetDirectories(Path.Combine(f.Root,"releases")).Select(Path.GetFileName).SequenceEqual(new[]{"2.0.0"}),"keeps only the previous release");
         f.Engine().ReportHealth(HealthOutcome.Confirmed,null);
         // Failed health restores, holds, reports. Each crash point during the restore still converges.
-        for(int point=0;;point++) {
+        var sharedRestore=BuildSharedRelease(temp,"health","2.0.0");
+        int restorePoints=0;
+        {
             var g=NewFixture(temp); string before=g.Code, savesBefore=TreeHash(g.Saves);
-            Check(Update(g,"2.0.0").Outcome==UpdateOutcome.Swapped,"swap for health failure");
+            Check(Update(g,sharedRestore.Zip,sharedRestore.Release).Outcome==UpdateOutcome.Swapped,"swap for health failure");
+            var health=g.Engine(label=>{ ExeInPlace(g); restorePoints++; }).ReportHealth(HealthOutcome.Failed,"The game exited 42.");
+            Check(health.Restored && health.Message.Contains("1.0.0") && !health.Message.Contains("42"),"failed health reports the restore; the exit code stays in the hold reason");
+            Check(g.Code==before && !g.Engine().JournalActive && TreeHash(g.Saves)==savesBefore,"failed health restores exactly the old tree");
+            var held=g.Engine().Held();
+            Check(held!=null && held.Version=="2.0.0" && held.Reason.Contains("42"),"failed version is held");
+            FsOps.DeleteTree(g.Base);
+        }
+        Check(restorePoints>10,"restore crash matrix covered: "+restorePoints);
+        Parallel.For(0,restorePoints,point=>{
+            var g=NewFixture(temp); string before=g.Code, savesBefore=TreeHash(g.Saves);
+            Check(Update(g,sharedRestore.Zip,sharedRestore.Release).Outcome==UpdateOutcome.Swapped,"swap for health failure");
             int seen=0; bool crashed=false;
             var failing=g.Engine(label=>{ ExeInPlace(g); if(seen++==point) { crashed=true; throw new SimulatedCrash(); } });
             try {
@@ -482,12 +545,12 @@ static partial class Program
                 // Killed before the restore began: the release is still the one in place, and the next failed start restores it.
                 if(g.Engine().Journal?.Phase==SwapJournal.Swapped) { ExeInPlace(g); g.Engine().ReportHealth(HealthOutcome.Failed,"The game exited 42."); }
             }
+            Check(crashed,"restore crash matrix hit point "+point);
             Check(g.Code==before && !g.Engine().JournalActive && TreeHash(g.Saves)==savesBefore,"failed health restores exactly the old tree, point "+point);
             var held=g.Engine().Held();
             Check(held!=null && held.Version=="2.0.0" && held.Reason.Contains("42"),"failed version is held, point "+point);
-            bool done=!crashed; FsOps.DeleteTree(g.Base);
-            if(done) { Check(point>10,"restore crash matrix covered: "+point); break; }
-        }
+            FsOps.DeleteTree(g.Base);
+        });
     }
     static void RunningExeTests(string temp) {
         // Windows will rename the running launcher but not delete it. The restore must still finish and report.
@@ -519,9 +582,21 @@ static partial class Program
         Check(f.Engine().PreviousVersion()==null,"nothing older remains");
         f.Host.Busy=null;
         // Rollback after confirmation, with every crash point.
-        for(int point=0;;point++) {
+        var sharedRollback=BuildSharedRelease(temp,"rollback","2.0.0");
+        int rollbackPoints=0;
+        {
             var g=NewFixture(temp); string before=g.Code, savesBefore=TreeHash(g.Saves);
-            Check(Update(g,"2.0.0").Outcome==UpdateOutcome.Swapped,"swap for rollback");
+            Check(Update(g,sharedRollback.Zip,sharedRollback.Release).Outcome==UpdateOutcome.Swapped,"swap for rollback");
+            g.Engine().ReportHealth(HealthOutcome.Confirmed,null);
+            var result=g.Engine(label=>{ ExeInPlace(g); rollbackPoints++; }).Rollback();
+            Check(result.Outcome==RollbackOutcome.Done && result.Version=="1.0.0" && result.Message.Contains("1.0.0"),"manual rollback");
+            Check(g.Code==before && TreeHash(g.Saves)==savesBefore,"rollback yields exactly the old tree");
+            FsOps.DeleteTree(g.Base);
+        }
+        Check(rollbackPoints>10,"rollback crash matrix covered: "+rollbackPoints);
+        Parallel.For(0,rollbackPoints,point=>{
+            var g=NewFixture(temp); string before=g.Code, savesBefore=TreeHash(g.Saves);
+            Check(Update(g,sharedRollback.Zip,sharedRollback.Release).Outcome==UpdateOutcome.Swapped,"swap for rollback");
             g.Engine().ReportHealth(HealthOutcome.Confirmed,null);
             string after=g.Code;
             int seen=0; bool crashed=false;
@@ -534,10 +609,10 @@ static partial class Program
                 // Killed before the restore began: nothing moved, so the player simply rolls back again.
                 if(InstallRecord.Load(g.Root).ReleaseVersion=="2.0.0") { ExeInPlace(g); Check(g.Code==after,"a rollback killed before it began changed nothing, point "+point); g.Engine().Rollback(); }
             }
+            Check(crashed,"rollback crash matrix hit point "+point);
             Check(g.Code==before && TreeHash(g.Saves)==savesBefore,"rollback yields exactly the old tree, point "+point);
-            bool done=!crashed; FsOps.DeleteTree(g.Base);
-            if(done) { Check(point>10,"rollback crash matrix covered: "+point); break; }
-        }
+            FsOps.DeleteTree(g.Base);
+        });
         // Refused while busy or holding a save lock; a stored pending match alone no longer refuses (#149).
         var h=NewFixture(temp);
         Check(Update(h,"2.0.0").Outcome==UpdateOutcome.Swapped,"swap"); h.Engine().ReportHealth(HealthOutcome.Confirmed,null);

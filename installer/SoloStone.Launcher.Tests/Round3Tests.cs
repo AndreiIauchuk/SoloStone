@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using SoloStone;
 
 // The third review's findings.
@@ -14,18 +15,20 @@ static partial class Program
     static string Parts(Fixture f) { var lines=Directory.GetFiles(f.Client,"*",SearchOption.AllDirectories).Where(p=>!p.Contains("Hearthstone_Data") && !p.EndsWith(InstallRecord.Marker,StringComparison.Ordinal)).OrderBy(p=>p,StringComparer.Ordinal).Select(p=>p.Substring(f.Client.Length)+"="+Hashes.FileHash(p)); return AppHash(f)+"|"+string.Join(",",lines); }
     // A kill anywhere in "newer release over a pending one": exactly one whole version, and the right rollback target.
     static void PendingOverNewer(string temp) {
-        var clean=NewFixture(temp); Update(clean,"2.0.0"); var built=BuildRelease(clean,"3.0.0"); clean.Engine().Stage(ZipOf(clean,"3.0.0"),built); clean.Engine().Apply(built,false);
+        var rel2=BuildSharedRelease(temp,"pending2","2.0.0");
+        var rel3=BuildSharedRelease(temp,"pending3","3.0.0");
+        int totalPoints=0;
+        var clean=NewFixture(temp); Update(clean,rel2.Zip,rel2.Release); clean.Engine().Stage(rel3.Zip,rel3.Release); clean.Engine(label=>{ ExeInPlace(clean); totalPoints++; }).Apply(rel3.Release,false);
         string third=Parts(clean); FsOps.DeleteTree(clean.Base);
-        int crashes=0;
-        for(int point=0;;point++) {
+        Check(totalPoints>60,"every step of restore-then-swap was faulted: "+totalPoints);
+        Parallel.For(0,totalPoints,point=>{
             var e=NewFixture(temp); string first=e.Code, saves=TreeHash(e.Saves);
-            Check(Update(e,"2.0.0").Outcome==UpdateOutcome.Swapped,"swap"); string second=e.Code;
-            var newer=BuildRelease(e,"3.0.0"); e.Engine().Stage(ZipOf(e,"3.0.0"),newer);
+            Check(Update(e,rel2.Zip,rel2.Release).Outcome==UpdateOutcome.Swapped,"swap"); string second=e.Code;
+            e.Engine().Stage(rel3.Zip,rel3.Release);
             int seen=0; bool crashed=false;
             var engine=e.Engine(label=>{ ExeInPlace(e); if(seen++==point) { crashed=true; throw new SimulatedCrash(); } });
-            try { engine.Apply(newer,false); } catch(SimulatedCrash) { }
-            if(!crashed) { Check(Parts(e)==third,"no kill: the newer release is fully in place"); FsOps.DeleteTree(e.Base); break; }
-            crashes++;
+            try { engine.Apply(rel3.Release,false); } catch(SimulatedCrash) { }
+            Check(crashed,"restore-then-swap hit point "+point);
             e.Engine().Resume();
             string version=InstallRecord.Load(e.Root).ReleaseVersion; var journal=e.Engine().Journal;
             if(version=="1.0.0") Check(e.Code==first && journal==null,"a kill left exactly the last good tree, point "+point);
@@ -36,10 +39,9 @@ static partial class Program
             }
             Check(TreeHash(e.Saves)==saves,"saves untouched, point "+point);
             FsOps.DeleteTree(e.Base);
-        }
-        Check(crashes>60,"every step of restore-then-swap was faulted: "+crashes);
+        });
         // And when it fails too, the last good version returns.
-        var g=NewFixture(temp); string good=g.Code; Update(g,"2.0.0"); Update(g,"3.0.0");
+        var g=NewFixture(temp); string good=g.Code; Update(g,rel2.Zip,rel2.Release); Update(g,rel3.Zip,rel3.Release);
         Check(g.Engine().ReportHealth(HealthOutcome.Failed,"exit 42").Restored && g.Code==good && g.Engine().Held().Version=="3.0.0","if it fails too, the last good version returns and only it is held");
     }
     // Item 1: setup's launcher against a live helper.
@@ -102,31 +104,40 @@ static partial class Program
     }
     // Item 4: the exe gone, at every step, and only setup's launcher left to recover with.
     static void ExeMissingMatrix(string temp) {
+        var shared=BuildSharedRelease(temp,"exemissing","2.0.0");
+        int totalPoints=0;
+        {
+            var clean=NewFixture(temp);
+            var cleanEngine=clean.Engine(label=>{ totalPoints++; });
+            cleanEngine.Stage(shared.Zip,shared.Release);
+            cleanEngine.Apply(shared.Release,false);
+            FsOps.DeleteTree(clean.Base);
+        }
         int recovered=0, refused=0;
-        for(int point=0;;point++) {
-            var f=NewFixture(temp); string old=f.Code; var release=BuildRelease(f,"2.0.0");
+        Parallel.For(0,totalPoints,point=>{
+            var f=NewFixture(temp); string old=f.Code;
             int seen=0; bool crashed=false; var engine=f.Engine(label=>{ if(seen++==point) { crashed=true; throw new SimulatedCrash(); } });
-            engine.Stage(ZipOf(f,"2.0.0"),release);
-            try { engine.Apply(release,false); } catch(SimulatedCrash) { }
-            if(!crashed) { FsOps.DeleteTree(f.Base); break; }
+            engine.Stage(shared.Zip,shared.Release);
+            try { engine.Apply(shared.Release,false); } catch(SimulatedCrash) { }
+            Check(crashed,"exe-missing matrix hit point "+point);
             File.Delete(Path.Combine(f.App,"SoloStone.exe"));
             f.Host.InApp=false; f.Host.Fault=null;
             bool started=f.Engine().JournalActive;
             try {
                 Installer.ResumeInterrupted(f.Root,()=>new UpdateEngine(f.Root,f.Host));
-                if(!started) { refused++; FsOps.DeleteTree(f.Base); continue; } // Before any journal, nothing of ours moved; only a reinstall brings the exe back.
+                if(!started) { Interlocked.Increment(ref refused); FsOps.DeleteTree(f.Base); return; } // Before any journal, nothing of ours moved; only a reinstall brings the exe back.
                 ExeInPlace(f);
                 string version=InstallRecord.Load(f.Root).ReleaseVersion;
                 Check(version=="1.0.0"?f.Code==old:File.ReadAllText(Path.Combine(f.App,"SoloStone.exe"))=="launcher 2.0.0","with the exe gone, setup's launcher restores one whole version, point "+point);
-                recovered++;
+                Interlocked.Increment(ref recovered);
             }
             catch(InvalidOperationException e) {
                 // Only the instant before the previous launcher was copied.
                 Check(e.Message.Contains(InstallRecord.StartOver) && !File.Exists(Path.Combine(f.Root,"releases","1.0.0","app","SoloStone.exe")),"only with no copy of the old launcher does it refuse, in words, point "+point+": "+e.Message);
-                refused++;
+                Interlocked.Increment(ref refused);
             }
             FsOps.DeleteTree(f.Base);
-        }
+        });
         Check(recovered>100 && refused<12,"nearly every step recovers: "+recovered+" recovered, "+refused+" refused");
         // Same with a pending first start and after a restore began.
         var p=NewFixture(temp); Check(Update(p,"2.0.0").Outcome==UpdateOutcome.Swapped,"swap"); File.Delete(Path.Combine(p.App,"SoloStone.exe"));

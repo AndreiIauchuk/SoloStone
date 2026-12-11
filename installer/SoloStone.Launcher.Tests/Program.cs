@@ -10,9 +10,9 @@ static partial class Program
     static readonly List<string> skipped=new List<string>();
     // Visible in the summary, and fatal with SOLOSTONE_REQUIRE_ALL=1 (installer/test-all.sh sets it).
     static void Skip(string what) { skipped.Add(what); Console.WriteLine("SKIP "+what); }
-    static void Check(bool value, string name) { if (!value) throw new Exception(name); count++; }
+    static void Check(bool value, string name) { if (!value) throw new Exception(name); System.Threading.Interlocked.Increment(ref count); }
     static void Refuses(Action action, string name) {
-        try { action(); } catch (InvalidOperationException) { count++; return; }
+        try { action(); } catch (InvalidOperationException) { System.Threading.Interlocked.Increment(ref count); return; }
         throw new Exception("Did not refuse: " + name);
     }
     static void LinkDirectory(string link,string target) {

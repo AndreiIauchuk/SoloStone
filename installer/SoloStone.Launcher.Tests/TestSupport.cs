@@ -60,7 +60,7 @@ static partial class Program
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n",lines))));
     }
     static void Throws<T>(Action action,string name) where T:Exception {
-        try { action(); } catch(T) { count++; return; }
+        try { action(); } catch(T) { System.Threading.Interlocked.Increment(ref count); return; }
         throw new Exception("Did not throw "+typeof(T).Name+": "+name);
     }
     sealed class TestKey
