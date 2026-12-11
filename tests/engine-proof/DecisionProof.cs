@@ -154,45 +154,50 @@ internal static class DecisionProof
 
     private static void SeededGames(bool full)
     {
-        int games = 0, boundaries = 0, checkpoints = 0;
+        var cases = new List<(string Player, string Opponent, int Seed)>();
         foreach (string suite in new[] { "classic", "modern" })
         {
             var decks = Simulation.DeckIds(suite);
             for (int deck = 0; deck < (full ? decks.Length : 1); deck++)
             foreach (int seed in full ? new[] { 1, 17 } : new[] { 17 })
-            {
-                var record = new GameRecord { Player = decks[deck], Opponent = decks[(deck + 1) % decks.Length], Seed = seed };
-                var game = Simulation.Create(record);
-                var legacy = Simulation.Create(record);
-                var policy = new PolicyRandom((ulong)seed);
-                int step = 0;
-                while (game.State != State.COMPLETE && (full || step < 24))
-                {
-                    Check(step++ < 4000, "seeded game terminates");
-                    var open = Views(game);
-                    var legal = Simulation.Legal(legacy);
-                    var task = legal[policy.Index(legal.Count)];
-                    var view = open.Single(v => v.ControllerId == task.Controller.Id);
-                    var restoredView = PendingDecision.FromJson(view.ToJson());
-                    var answer = Answer(restoredView, task);
-                    var clone = IsQuiescent(game) ? game.CloneExact(history: true) : null;
-                    Check(clone == null || clone.GetPendingDecisions().Select(v => v.ToJson()).SequenceEqual(open.Select(v => v.ToJson())), "clone preserves serialized decisions");
-                    Reject(game, new DecisionAnswer(view.Id, view.ControllerId, new[] { int.MaxValue }), "invalid seeded answer");
-                    if (clone != null) Accept(clone, answer);
-                    Accept(game, answer);
-                    Check(legacy.Process(task), "legacy seeded task accepted");
-                    BeginAfterMulligans(game);
-                    BeginAfterMulligans(legacy);
-                    if (clone != null) BeginAfterMulligans(clone);
-                    Same(game, legacy);
-                    if (clone != null) { Same(game, clone, fullHistory: false); checkpoints++; }
-                    Reject(game, answer, "stale seeded answer");
-                    boundaries++;
-                }
-                if (full) Check(Views(game).Count == 0, "terminal game has no offers");
-                games++;
-            }
+                cases.Add((decks[deck], decks[(deck + 1) % decks.Length], seed));
         }
+        int games = 0, boundaries = 0, checkpoints = 0;
+        System.Threading.Tasks.Parallel.ForEach(cases, c =>
+        {
+            var record = new GameRecord { Player = c.Player, Opponent = c.Opponent, Seed = c.Seed };
+            var game = Simulation.Create(record);
+            var legacy = Simulation.Create(record);
+            var policy = new PolicyRandom((ulong)c.Seed);
+            int step = 0, localBoundaries = 0, localCheckpoints = 0;
+            while (game.State != State.COMPLETE && (full || step < 24))
+            {
+                Check(step++ < 4000, "seeded game terminates");
+                var open = Views(game);
+                var legal = Simulation.Legal(legacy);
+                var task = legal[policy.Index(legal.Count)];
+                var view = open.Single(v => v.ControllerId == task.Controller.Id);
+                var restoredView = PendingDecision.FromJson(view.ToJson());
+                var answer = Answer(restoredView, task);
+                var clone = IsQuiescent(game) ? game.CloneExact(history: true) : null;
+                Check(clone == null || clone.GetPendingDecisions().Select(v => v.ToJson()).SequenceEqual(open.Select(v => v.ToJson())), "clone preserves serialized decisions");
+                Reject(game, new DecisionAnswer(view.Id, view.ControllerId, new[] { int.MaxValue }), "invalid seeded answer");
+                if (clone != null) Accept(clone, answer);
+                Accept(game, answer);
+                Check(legacy.Process(task), "legacy seeded task accepted");
+                BeginAfterMulligans(game);
+                BeginAfterMulligans(legacy);
+                if (clone != null) BeginAfterMulligans(clone);
+                Same(game, legacy);
+                if (clone != null) { Same(game, clone, fullHistory: false); localCheckpoints++; }
+                Reject(game, answer, "stale seeded answer");
+                localBoundaries++;
+            }
+            if (full) Check(Views(game).Count == 0, "terminal game has no offers");
+            System.Threading.Interlocked.Increment(ref games);
+            System.Threading.Interlocked.Add(ref boundaries, localBoundaries);
+            System.Threading.Interlocked.Add(ref checkpoints, localCheckpoints);
+        });
         Console.WriteLine($"PASS serializable decisions: {games} Classic/modern games, {boundaries} boundaries, {checkpoints} quiescent clone resumes; JSON, legacy history, invalid-answer hashes");
     }
 

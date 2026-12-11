@@ -50,7 +50,7 @@ internal static class SnapshotProof
         EventOrdinalProof.Same(game.TriggerManager.Events, copy.TriggerManager.Events, EventOrdinalProof.Channels);
         foreach (var character in game.IdEntityDic.Values.OfType<Character>())
             EventOrdinalProof.Same(character.Events, ((Character)copy.IdEntityDic[character.Id]).Events, EventOrdinalProof.LocalChannels);
-        _roundTrips++;
+        System.Threading.Interlocked.Increment(ref _roundTrips);
         return copy;
     }
     private static void Step(Game game, PlayerTask task)
@@ -80,44 +80,49 @@ internal static class SnapshotProof
             Same(game, clone, false);
             Check(Canonical.Value(game.PowerHistory.Last) == Canonical.Value(copy.PowerHistory.Last) &&
                 Canonical.Value(game.PowerHistory.Last) == Canonical.Value(clone.PowerHistory.Last), "future history suffix diverged");
-            _futures++;
+            System.Threading.Interlocked.Increment(ref _futures);
         }
     }
     private static void Seeded(bool full)
     {
-        int games = 0, checkpoints = 0, busy = 0;
+        var cases = new List<(string Player, string Opponent, int Seed)>();
         foreach (string suite in new[] { "classic", "modern" })
         {
             string[] decks = Simulation.DeckIds(suite);
             for (int deck = 0; deck < (full ? decks.Length : 1); deck++)
             foreach (int seed in full ? new[] { 1, 17 } : new[] { 17 })
-            {
-                var game = Simulation.Create(new GameRecord { Player = decks[deck], Opponent = decks[(deck + 1) % decks.Length], Seed = seed });
-                var policy = new PolicyRandom((ulong)seed);
-                int step = 0;
-                while (game.State != SabberStoneCore.Enums.State.COMPLETE && (full || step < 32))
-                {
-                    Check(step < 4000, "seeded termination");
-                    if (full || step % 8 == 0)
-                    {
-                        if (Quiescent(game))
-                        {
-                            // Continue the actual source, the restored game and CloneExact with identical actions.
-                            Future(game, full ? 1 : 8, policy);
-                            checkpoints++;
-                            step += full ? 1 : 8;
-                            continue;
-                        }
-                        Reject(() => game.SaveSnapshot(), "nonquiescent sampled boundary");
-                        busy++;
-                    }
-                    var legal = Simulation.Legal(game);
-                    Step(game, legal[policy.Index(legal.Count)]);
-                    step++;
-                }
-                games++;
-            }
+                cases.Add((decks[deck], decks[(deck + 1) % decks.Length], seed));
         }
+        int games = 0, checkpoints = 0, busy = 0;
+        System.Threading.Tasks.Parallel.ForEach(cases, c =>
+        {
+            var game = Simulation.Create(new GameRecord { Player = c.Player, Opponent = c.Opponent, Seed = c.Seed });
+            var policy = new PolicyRandom((ulong)c.Seed);
+            int step = 0, localCheckpoints = 0, localBusy = 0;
+            while (game.State != SabberStoneCore.Enums.State.COMPLETE && (full || step < 32))
+            {
+                Check(step < 4000, "seeded termination");
+                if (full || step % 8 == 0)
+                {
+                    if (Quiescent(game))
+                    {
+                        // Continue the actual source, the restored game and CloneExact with identical actions.
+                        Future(game, full ? 1 : 8, policy);
+                        localCheckpoints++;
+                        step += full ? 1 : 8;
+                        continue;
+                    }
+                    Reject(() => game.SaveSnapshot(), "nonquiescent sampled boundary");
+                    localBusy++;
+                }
+                var legal = Simulation.Legal(game);
+                Step(game, legal[policy.Index(legal.Count)]);
+                step++;
+            }
+            System.Threading.Interlocked.Increment(ref games);
+            System.Threading.Interlocked.Add(ref checkpoints, localCheckpoints);
+            System.Threading.Interlocked.Add(ref busy, localBusy);
+        });
         Console.WriteLine($"PASS snapshot seeded: {games} Classic/modern games, {checkpoints} checkpoints, {busy} explicit busy rejections");
     }
     private static Game Fixture(string card)
@@ -318,7 +323,7 @@ internal static class SnapshotProof
         catch (NotSupportedException) { rejected = true; }
         catch (SerializationException) { rejected = true; }
         Check(rejected, label + " must fail explicitly");
-        _rejections++;
+        System.Threading.Interlocked.Increment(ref _rejections);
     }
     private static void Rejections()
     {
