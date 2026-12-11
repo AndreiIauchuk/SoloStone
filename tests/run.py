@@ -31,6 +31,7 @@ Exit code: 0 every suite passed (or was a skip that is allowed), 1 at least one 
 skipped, 2 the tool could not start (no SDK, unknown suite, bad --client folder, ...).
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 from pathlib import Path
 import re
@@ -39,7 +40,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from xml.sax.saxutils import escape as xml_escape
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
@@ -236,8 +239,12 @@ SUITES += [
 BY_NAME = {suite.name: suite for suite in SUITES}
 
 
+_SAY_LOCK = threading.Lock()
+
+
 def say(text=''):
-    print(text, flush=True)
+    with _SAY_LOCK:
+        print(text, flush=True)
 
 
 def find_dotnet(given):
@@ -305,6 +312,8 @@ class Runner:
         self.logs = self.artifacts / 'logs'
         self.logs.mkdir(parents=True, exist_ok=True)
         self.engine_built = None  # None not tried, else True or False
+        self._build_lock = threading.Lock()
+        self._built = {}
         self.env = dict(os.environ, SOLOSTONE_ROOT=str(ROOT), DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1', DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',
                         PYTHONDONTWRITEBYTECODE='1', SOLOSTONE_PYTHON=sys.executable)
 
@@ -334,16 +343,90 @@ class Runner:
             handle.write(f'[{label} exit {result.returncode}]\n'.encode())
         return result.returncode == 0
 
-    def build_project(self, log, project, artifacts, props=()):
+    def _build_key(self, project, artifacts, props=()):
+        return (project, str(Path(artifacts)), tuple(props))
+
+    def _build_project_locked(self, log, project, artifacts, props=()):
+        key = self._build_key(project, artifacts, props)
+        if key in self._built:
+            return self._built[key]
         command = [self.dotnet, 'build', project, '-c', 'Release', '--artifacts-path', artifacts, '-p:EngineSource=true',
                    '-p:NuGetAudit=false', f'-p:SoloStonePython={sys.executable}', '--nologo', '-v', 'quiet', '-m:1', *props]
-        return self.step(log, command, 'build')
+        ok = self.step(log, command, 'build')
+        self._built[key] = ok
+        return ok
+
+    def build_project(self, log, project, artifacts, props=()):
+        with self._build_lock:
+            return self._build_project_locked(log, project, artifacts, props)
+
+    def batch_projects(self, suites):
+        """Unique shared-artifact projects that can be compiled together in one parallel MSBuild pass."""
+        projects = []
+        seen = set()
+
+        def add(project):
+            if project and project not in seen:
+                seen.add(project)
+                projects.append(project)
+
+        for suite in suites:
+            if suite.kind == 'hssim' or suite.needs_hssim or suite.needs_engine:
+                add('sim/HsSim/HsSim.csproj')
+            if suite.kind != 'dotnet':
+                continue
+            if suite.name == 'transport-invariants' and self.strict_transport is not None:
+                continue
+            if suite.artifacts or suite.props or suite.needs_engine or suite.release_launcher:
+                continue
+            for project in suite.prebuild:
+                add(project)
+            add(suite.project)
+        return projects
+
+    def batch_build(self, suites):
+        """Build all eligible shared-artifact projects in one multi-proc MSBuild graph. Falls back per-suite on error."""
+        if not self.build or not self.dotnet:
+            return False, 0, 0.0
+        projects = self.batch_projects(suites)
+        if len(projects) < 2:
+            return False, 0, 0.0
+        shared = self.shared()
+        traversal = self.artifacts / 'batch-build.proj'
+        items = '\n'.join(f'    <ProjectReference Include="{xml_escape(str(ROOT / project))}" />' for project in projects)
+        traversal.write_text(
+            '<Project DefaultTargets="Build">\n'
+            '  <ItemGroup>\n'
+            f'{items}\n'
+            '  </ItemGroup>\n'
+            '  <Target Name="Restore">\n'
+            '    <MSBuild Projects="@(ProjectReference)" Targets="Restore" BuildInParallel="true" />\n'
+            '  </Target>\n'
+            '  <Target Name="Build">\n'
+            '    <MSBuild Projects="@(ProjectReference)" Targets="Build" BuildInParallel="true" />\n'
+            '  </Target>\n'
+            '</Project>\n',
+            encoding='utf-8',
+        )
+        log = self.logs / 'batch-build.log'
+        log.write_bytes(b'')
+        started = time.monotonic()
+        command = [self.dotnet, 'build', str(traversal), '-c', 'Release', '--artifacts-path', shared,
+                   '-p:EngineSource=true', '-p:NuGetAudit=false', f'-p:SoloStonePython={sys.executable}',
+                   '--nologo', '-v', 'quiet', '-m']
+        with self._build_lock:
+            ok = self.step(log, command, 'batch-build')
+            if ok:
+                for project in projects:
+                    self._built[self._build_key(project, shared)] = True
+        return ok, len(projects), time.monotonic() - started
 
     def ensure_hssim(self, log):
         """HsSim builds the engine too; the engine DLL it leaves is the one the Dormant, Kindred and Reborn suites test."""
-        if self.engine_built is None:
-            self.engine_built = (not self.build) or self.build_project(log, 'sim/HsSim/HsSim.csproj', self.shared())
-        return self.engine_built and self.hssim_dll().is_file() and self.engine_dll().is_file()
+        with self._build_lock:
+            if self.engine_built is None:
+                self.engine_built = (not self.build) or self._build_project_locked(log, 'sim/HsSim/HsSim.csproj', self.shared())
+            return self.engine_built and self.hssim_dll().is_file() and self.engine_dll().is_file()
 
     def run(self, suite):
         log = self.logs / (suite.name + '.log')
@@ -500,6 +583,7 @@ def parse(argv):
     parser.add_argument('--client', metavar='DIR', help='your Hearthstone folder (or its Managed folder): copy its libraries into '
                         'references/game so the client-tier suites can run')
     parser.add_argument('--ci', action='store_true', help='what GitHub runs: only the suites that need no client; any skip is a failure')
+    parser.add_argument('-j', '--jobs', type=int, default=1, metavar='N', help='run up to N suites in parallel (default: 1)')
     parser.add_argument('-v', '--verbose', action='store_true', help='show each suite output while it runs')
     return parser.parse_args(argv)
 
@@ -514,6 +598,8 @@ def main(argv=None, *, strict_transport=None):
             raise Usage('--ci runs only the suites that need no client, so it cannot be combined with --client')
         if args.shard is not None and args.suite:
             raise Usage('--shard cannot be combined with --suite')
+        if args.jobs < 1:
+            raise Usage(f'invalid --jobs {args.jobs}: must be at least 1')
         chosen = [BY_NAME[name] for name in args.suite] if args.suite else SUITES
         if args.ci:
             if any(suite.tier == 'client' for suite in chosen) and args.suite:
@@ -550,22 +636,49 @@ def main(argv=None, *, strict_transport=None):
     else:
         temporary = tempfile.mkdtemp(prefix='solostone-tests-')
         artifacts = Path(temporary)
-    results = []
+    results = [None] * len(chosen)
     try:
         runner = Runner(dotnet, artifacts, not args.no_build, args.verbose, strict_transport=strict_transport)
         say(f'run.py: {len(chosen)} suites, artifacts in {artifacts}')
-        for suite in chosen:
-            say(f'--- {suite.name}')
-            reason = suite.skip_reason()
-            if reason:
-                results.append((suite.name, None, 0.0, None))
-                say(f'SKIP {suite.name}: {reason}')
-                continue
-            ok, seconds, log = runner.run(suite)
-            results.append((suite.name, ok, seconds, log))
-            say(f'{"PASS" if ok else "FAIL"} {suite.name} ({seconds:.0f}s)')
-            if not ok and not args.verbose:
-                say(tail(log))
+        skip_reasons = [suite.skip_reason() for suite in chosen]
+        runnable = [suite for suite, reason in zip(chosen, skip_reasons) if reason is None]
+        batched_ok, batched_count, batched_seconds = runner.batch_build(runnable)
+        if batched_count:
+            if batched_ok:
+                say(f'run.py: prebuilt {batched_count} projects ({batched_seconds:.0f}s)')
+            else:
+                say(f'run.py: parallel prebuild failed ({batched_seconds:.0f}s); falling back to per-suite builds')
+        if args.jobs == 1:
+            for index, (suite, reason) in enumerate(zip(chosen, skip_reasons)):
+                say(f'--- {suite.name}')
+                if reason:
+                    results[index] = (suite.name, None, 0.0, None)
+                    say(f'SKIP {suite.name}: {reason}')
+                    continue
+                ok, seconds, log = runner.run(suite)
+                results[index] = (suite.name, ok, seconds, log)
+                say(f'{"PASS" if ok else "FAIL"} {suite.name} ({seconds:.0f}s)')
+                if not ok and not args.verbose:
+                    say(tail(log))
+        else:
+            pending = []
+            for index, (suite, reason) in enumerate(zip(chosen, skip_reasons)):
+                if reason:
+                    results[index] = (suite.name, None, 0.0, None)
+                    say(f'SKIP {suite.name}: {reason}')
+                else:
+                    pending.append((index, suite))
+            # Start heavier suites first so long ones do not trail at the end of a parallel run.
+            pending.sort(key=lambda item: (-SHARD_WEIGHTS.get(item[1].name, 10), item[0]))
+            with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                futures = {pool.submit(runner.run, suite): (index, suite) for index, suite in pending}
+                for future in as_completed(futures):
+                    index, suite = futures[future]
+                    ok, seconds, log = future.result()
+                    results[index] = (suite.name, ok, seconds, log)
+                    say(f'{"PASS" if ok else "FAIL"} {suite.name} ({seconds:.0f}s)')
+                    if not ok and not args.verbose:
+                        say(tail(log))
         say()
         width = max(len(name) for name, *_ in results)
         for name, ok, seconds, log in results:
