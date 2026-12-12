@@ -24,6 +24,12 @@ namespace SabberStoneCore.Model
             Conditions.Add(card.Id, condition);
         }
 
+        internal static void CopyFrom(Card original, Card copy)
+        {
+            if (Conditions.TryGetValue(original.Id, out var condition))
+                Register(copy, condition);
+        }
+
         public static bool HasCondition(Card card) => Conditions.ContainsKey(card.Id)
             || card[GameTag.OUTCAST] == 1 || card[KindredTag] == 1
             || card.Id == "CATA_470t1" && GeneratedDefinitionRules.Parts(card).Any(HasCondition);

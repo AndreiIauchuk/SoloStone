@@ -19,7 +19,7 @@ dotnet run -c Release --project tests/native-match/NativeMatchTests.csproj -- --
 python tests/run.py --suite classic-profile-client
 ```
 
-The cache contains all 503 installed Classic definitions and stays under the ignored `private/` directory. The `classic-cards-client` suite plays each of the 382 collectibles and runs targeted scenarios for the historical rules. The `classic-legacy-client` suite also runs the shared card proofs against the installed Classic printings. The `classic-cards` CI suite uses synthetic definitions.
+The cache contains all 503 installed Classic definitions and stays under the ignored `private/` directory. The `classic-cards-client` suite plays each of the 382 collectibles and runs targeted scenarios for the historical rules. The `classic-legacy-client` suite also runs the shared card proofs against the installed Classic printings. The `classic-cards` CI suite uses synthetic definitions to check Classic identity, pool isolation and inherited powered-up conditions.
 The proof starts two disposable profiles, plays the same seed twice, compares the action traces, and checks settlement and reload.
 Remove the process environment variable when finished to return to the ordinary test catalog.
 

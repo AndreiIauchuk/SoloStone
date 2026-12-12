@@ -217,6 +217,7 @@ namespace SabberStoneCore.Loader
                 if (cards.TryGetValue(BaseId(id), out var original) && original.Implemented)
                 {
                     card.UseBehaviourFrom(original);
+                    PoweredUp.CopyFrom(original, card);
                     // The client exposes Overload as a keyword flag. The engine's scripted
                     // definition carries the number of crystals its resource action locks.
                     if (card.HasOverload && original.HasOverload)

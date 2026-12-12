@@ -40,12 +40,6 @@ namespace SabberStoneCore.Model
             // #366: the Beast-conditional classic cards share the Headhunter's Hatchet glow predicate, so the hand cue
             // tracks a friendly Beast entering and leaving the board while their powers answer the same condition.
             cards["EX1_539"].PoweredUpWhen(ControlsBeast);   // Kill Command: 5 damage instead of 3
-            if (cards.TryGetValue("VAN_EX1_539", out var classicKillCommand))
-                classicKillCommand.PoweredUpWhen(ControlsBeast); // Classic Kill Command: 5 damage instead of 3
-            if (cards.TryGetValue("VAN_EX1_085", out var classicMindControlTech))
-                classicMindControlTech.PoweredUpWhen(FourEnemyMinions); // Classic Mind Control Tech: takes a minion if the opponent has four
-            if (cards.TryGetValue("VAN_DS1_070", out var classicHoundmaster))
-                classicHoundmaster.PoweredUpWhen(HasBattlecryTarget); // Classic Houndmaster: buffs a friendly Beast
             cards["GVG_080"].PoweredUpWhen(ControlsBeast);   // Druid of the Fang: transforms with a Beast
             cards["AT_010"].PoweredUpWhen(ControlsBeast);    // Ram Wrangler: summons a random Beast with a Beast
             cards["LOE_073"].PoweredUpWhen(ControlsBeast);   // Fossilized Devilsaur: gains Taunt with a Beast
