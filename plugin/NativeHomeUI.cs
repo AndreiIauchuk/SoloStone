@@ -392,39 +392,79 @@ internal static class NativeHomeUI
     internal static bool DrawerFeatsPresent(Box box) =>
         box != null && box.m_StoreButton != null && box.m_StoreButton.gameObject.activeInHierarchy;
 
-    internal static bool DrawerFeatsVisible(Box box) =>
-        DrawerFeatsPresent(box) && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.HUB && box.GetState() == Box.State.HUB_WITH_DRAWER;
+    internal static bool DrawerFeatsVisible(Box box)
+    {
+        var scene = SceneMgr.Get();
+        return DrawerFeatsPresent(box) && scene != null && scene.GetMode() == SceneMgr.Mode.HUB
+            && !scene.IsTransitionNowOrPending() && box.GetState() == Box.State.HUB_WITH_DRAWER;
+    }
 
-    // True while the drawer sits on the HUB screen with its button hierarchy up: the settled HUB_WITH_DRAWER
-    // state and the opening/closing transitions around it, where the drawer buttons stay visible. The Feats
-    // icon follows the drawer through those transitions (#489); off the HUB the retail hide stands (#425: the
-    // standalone widget must not float over other screens).
-    internal static bool DrawerOnHub(Box box) =>
-        DrawerFeatsPresent(box) && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.HUB;
+    // The drawer can remain on screen after SceneMgr has changed mode. Keep the standalone Journal widget only
+    // while the Store hierarchy is up and this is the HUB or its own scene transition, not a later transition
+    // between other screens (where GetPrevMode can still name HUB).
+    internal static bool DrawerShowsFeats(Box box)
+    {
+        if (!DrawerFeatsPresent(box)) return false;
+        var scene = SceneMgr.Get();
+        if (scene == null) return false;
+        var mode = scene.GetMode();
+        if (mode == SceneMgr.Mode.HUB) return true;
+        if (!scene.IsTransitioning()) return false;
+        var next = scene.GetNextMode();
+        return next == SceneMgr.Mode.HUB || scene.GetPrevMode() == SceneMgr.Mode.HUB
+            && (next == SceneMgr.Mode.INVALID || next == mode);
+    }
+
+    internal static readonly JournalInteractionResume DrawerInteraction = new JournalInteractionResume();
 
     // Offline the retail drawer logic keeps hiding the Journal widget (no journal data). Counter it whenever the
-    // drawer is on the HUB — also mid-transition, or a mode click hides the icon instantly while the drawer is
+    // drawer is on the HUB or its scene transition — otherwise a mode click hides the icon while the drawer is
     // still on screen — and re-place it at its slot, so it never reappears at the parked transform. Input is
     // re-enabled only on the settled drawer state.
-    internal static void ShowJournalWidget(Box box, Action<string> report)
+    internal static bool ShowJournalWidget(Box box, Action<string> report)
     {
         var widget = box?.m_journalButtonWidget;
         var template = (widget as WidgetInstance)?.Widget as WidgetTemplate;
-        if (widget == null || template == null || !template.IsDesiredHidden || !DrawerOnHub(box)) return;
+        if (widget == null || template == null || !template.IsDesiredHidden || !DrawerShowsFeats(box)) return false;
         widget.Show();
-        SyncJournalPosition(box);
-        if (DrawerFeatsVisible(box)) widget.TriggerEvent("ENABLE_INTERACTION");
+        SyncJournalPosition(box, false);
+        if (DrawerFeatsVisible(box))
+        {
+            widget.TriggerEvent("ENABLE_INTERACTION");
+            DrawerInteraction.Update(box, true);
+        }
         report?.Invoke("NATIVE_MENU journal widget shown as Feats");
+        return true;
     }
 
-    internal static void SyncJournalPosition(Box box)
+    // A widget shown while the drawer was transitioning did not receive ENABLE_INTERACTION. Remember that
+    // obligation until the same widget is settled and its template is ready, independently of its movement.
+    internal sealed class JournalInteractionResume
+    {
+        private Widget lastWidget;
+        private bool pending = true;
+
+        internal void Update(Box box, bool justEnabled)
+        {
+            var widget = box?.m_journalButtonWidget;
+            if (widget != lastWidget) { lastWidget = widget; pending = true; }
+            if (!DrawerFeatsVisible(box)) { pending = true; return; }
+            if (justEnabled) { pending = false; return; } // A re-show or placement already enabled it.
+            if (!pending || widget == null || !((widget as WidgetInstance)?.Widget is WidgetTemplate template)
+                || template.IsDesiredHidden) return;
+            widget.TriggerEvent("ENABLE_INTERACTION");
+            pending = false;
+        }
+    }
+
+    internal static void SyncJournalPosition(Box box, bool enableInteraction = true)
     {
         var store = box.m_StoreButton.transform.parent;
-        PlaceJournalWidget(box, store?.parent?.Find(JournalSlotName), store);
+        PlaceJournalWidget(box, store?.parent?.Find(JournalSlotName), store, enableInteraction);
     }
 
     // Put the Journal widget in its drawer slot at the Store icon's offset within its own slot.
-    private static void PlaceJournalWidget(Box box, Transform journal, Transform store)
+    private static void PlaceJournalWidget(Box box, Transform journal, Transform store, bool enableInteraction = true)
     {
         var widget = box.m_journalButtonWidget?.transform;
         var storeIcon = box.m_StoreButton?.transform;
@@ -435,7 +475,11 @@ internal static class NativeHomeUI
         if (widget.position != target) widget.position = target;
         if (widget.localScale != scale) widget.localScale = scale;
         // Retail drawer refreshes send DISABLE_INTERACTION while journal data is missing; re-enable after each (re)placement.
-        if (moved && DrawerFeatsVisible(box)) box.m_journalButtonWidget.TriggerEvent("ENABLE_INTERACTION");
+        if (enableInteraction && moved && DrawerFeatsVisible(box))
+        {
+            box.m_journalButtonWidget.TriggerEvent("ENABLE_INTERACTION");
+            DrawerInteraction.Update(box, true);
+        }
     }
 
     private static IEnumerable<string> Children(Transform parent)

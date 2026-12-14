@@ -195,7 +195,7 @@ internal static class PluginSourcePins
         string achievements = File.ReadAllText(Path.Combine(root, "plugin/NativeAchievements.cs"));
         string sync = achievements.Substring(achievements.IndexOf("private static void SyncDrawerButton()", StringComparison.Ordinal));
         sync = sync.Substring(0, sync.IndexOf("private static string PathOf(", StringComparison.Ordinal));
-        if (!sync.Contains("if (NativeHomeUI.DrawerFeatsPresent(box))", StringComparison.Ordinal)
+        if (!sync.Contains("if (NativeHomeUI.DrawerShowsFeats(box))", StringComparison.Ordinal)
             || !sync.Contains("NativeHomeUI.SyncJournalPosition(box);", StringComparison.Ordinal)
             || !sync.Contains("NativeHomeUI.ShowJournalWidget(box, null);", StringComparison.Ordinal)
             || !sync.Contains("else if ((widget as WidgetInstance)?.Widget is WidgetTemplate template && !template.IsDesiredHidden)", StringComparison.Ordinal)
@@ -205,6 +205,9 @@ internal static class PluginSourcePins
         int throttle = sync.IndexOf("if (Time.realtimeSinceStartup < nextDrawerCheck) return;", StringComparison.Ordinal);
         if (settled < 0 || throttle < 0 || sync.IndexOf("NativeHomeUI.ShowJournalWidget(box, null);", settled, StringComparison.Ordinal) > throttle)
             failures.Add("the settled-drawer re-show must run before the 0.5 s throttle, so the icon never waits a scan to come back");
+        int resume = sync.IndexOf("NativeHomeUI.DrawerInteraction.Update(box, shown);", settled, StringComparison.Ordinal);
+        if (!sync.Contains("NativeHomeUI.DrawerInteraction.Update(box, false);", StringComparison.Ordinal) || resume < 0 || resume > throttle)
+            failures.Add("the drawer must remember transition-disabled interaction and restore it before the settled throttle");
     }
 
     // #184 / #272: the collection-side fixes live in client glue the suites here only compile partially, so pin their wiring.

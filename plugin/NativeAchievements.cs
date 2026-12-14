@@ -809,19 +809,20 @@ internal static class NativeAchievements
         {
             Box box = Box.Get();
             var widget = box?.m_journalButtonWidget;
-            if (widget == null) { lastDrawerWidget = null; return; }
+            if (widget == null) { lastDrawerWidget = null; NativeHomeUI.DrawerInteraction.Update(box, false); return; }
             bool visible = NativeHomeUI.DrawerFeatsVisible(box);
             bool changed = widget != lastDrawerWidget || visible != lastDrawerVisible;
             lastDrawerWidget = widget;
             lastDrawerVisible = visible;
             if (!visible)
             {
+                NativeHomeUI.DrawerInteraction.Update(box, false);
                 if (changed) HideDrawerTooltip(widget);
-                if (NativeHomeUI.DrawerFeatsPresent(box))
+                if (NativeHomeUI.DrawerShowsFeats(box))
                 {
                     NativeHomeUI.SyncJournalPosition(box);
-                    // A retail refresh mid-transition hides the template between the label scans; the drawer is
-                    // still on screen, so counter it this frame instead of letting the icon pop out (#489).
+                    // A retail refresh can hide the template even after the scene mode changes while the drawer
+                    // remains on screen. Counter it this frame, including on the way back to HUB.
                     NativeHomeUI.ShowJournalWidget(box, null);
                 }
                 else if ((widget as WidgetInstance)?.Widget is WidgetTemplate template && !template.IsDesiredHidden)
@@ -829,7 +830,8 @@ internal static class NativeAchievements
                 return;
             }
             // Settled drawer: a retail hide between label scans is countered this frame, not at the next scan.
-            NativeHomeUI.ShowJournalWidget(box, null);
+            bool shown = NativeHomeUI.ShowJournalWidget(box, null);
+            NativeHomeUI.DrawerInteraction.Update(box, shown);
             if (Time.realtimeSinceStartup < nextDrawerCheck) return;
             nextDrawerCheck = Time.realtimeSinceStartup + 0.5f;
             foreach (Clickable clickable in widget.GetComponentsInChildren<Clickable>(false))

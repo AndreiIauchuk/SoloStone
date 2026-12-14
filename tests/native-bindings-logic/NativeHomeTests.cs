@@ -360,10 +360,55 @@ internal static class NativeHomeTests
         feats.CurrentState = Box.State.LOADING;
         drawerParent.gameObject.SetActive(true);
         NativeHomeUI.HideJournalLabels(feats, null);
-        Check(NativeHomeUI.DrawerOnHub(feats) && !NativeHomeUI.DrawerFeatsVisible(feats) && !featsWidget.Hidden
+        Check(NativeHomeUI.DrawerShowsFeats(feats) && !NativeHomeUI.DrawerFeatsVisible(feats) && !featsWidget.Hidden
             && featsWidget.transform.position == fJournal.position + iconOffset,
             "the returning drawer shows Feats immediately at its slot, before the drawer state settles");
         Check(featsWidget.Events.Count == eventsBeforeClose, "interaction still waits for the settled drawer");
+        // The scene can already report its destination while the HUB's drawer is still on screen.
+        var scene = SceneMgr.Get();
+        try
+        {
+            feats.CurrentState = Box.State.HUB_WITH_DRAWER;
+            scene.TransitionPending = true;
+            Check(!NativeHomeUI.DrawerFeatsVisible(feats), "pending scene transition must not enable Feats");
+            scene.TransitionPending = false;
+            scene.FirePreLoad(SceneMgr.Mode.TOURNAMENT);
+            scene.PreviousMode = SceneMgr.Mode.HUB;
+            scene.Transitioning = true;
+            featsWidget.Hide();
+            NativeHomeUI.ShowJournalWidget(feats, null);
+            Check(NativeHomeUI.DrawerShowsFeats(feats) && !NativeHomeUI.DrawerFeatsVisible(feats)
+                && !featsWidget.Hidden && featsWidget.transform.position == fJournal.position + iconOffset,
+                "outgoing HUB transition keeps Feats with the visible drawer after the mode changes");
+            Check(featsWidget.Events.Count == eventsBeforeClose, "scene transition must not enable Feats interaction");
+            scene.NextMode = SceneMgr.Mode.TOURNAMENT;
+            Check(NativeHomeUI.DrawerShowsFeats(feats), "outgoing destination can still be the next scene");
+            scene.NextMode = SceneMgr.Mode.DRAFT;
+            featsWidget.Hide();
+            NativeHomeUI.ShowJournalWidget(feats, null);
+            Check(featsWidget.Hidden, "a later transition between non-HUB modes must not revive Feats");
+            scene.PreviousMode = SceneMgr.Mode.DRAFT;
+            scene.NextMode = SceneMgr.Mode.HUB;
+            NativeHomeUI.ShowJournalWidget(feats, null);
+            Check(!featsWidget.Hidden && !NativeHomeUI.DrawerFeatsVisible(feats),
+                "incoming HUB transition restores Feats with the drawer but not its input");
+            drawerParent.gameObject.SetActive(false);
+            featsWidget.Hide();
+            NativeHomeUI.ShowJournalWidget(feats, null);
+            Check(featsWidget.Hidden && !NativeHomeUI.DrawerShowsFeats(feats),
+                "even on a HUB transition an absent drawer must not revive Feats");
+            drawerParent.gameObject.SetActive(true);
+            scene.Transitioning = false;
+            featsWidget.Hide();
+            NativeHomeUI.ShowJournalWidget(feats, null);
+            Check(featsWidget.Hidden, "off HUB after the transition, retail hide remains in force");
+        }
+        finally
+        {
+            scene.PreviousMode = scene.NextMode = SceneMgr.Mode.INVALID;
+            scene.Transitioning = scene.TransitionPending = false;
+            scene.FirePreLoad(SceneMgr.Mode.HUB);
+        }
         try
         {
             SceneMgr.Get().FirePreLoad(SceneMgr.Mode.TOURNAMENT);
@@ -374,9 +419,70 @@ internal static class NativeHomeTests
         finally { SceneMgr.Get().FirePreLoad(SceneMgr.Mode.HUB); }
         drawerParent.gameObject.SetActive(false);
         Check(!NativeHomeUI.DrawerFeatsPresent(feats), "Feats disappears with the drawer hierarchy");
+        JournalInteractionTests();
         NativeAchievements.HomeJournalReady = false;
         Console.WriteLine("PASS native home disabled modes, tooltip, decorative plate, drawer labels, spacing and pack badge adapter");
     }
+
+    private static void JournalInteractionTests()
+    {
+        var box = new Box { CurrentState = Box.State.LOADING };
+        var parent = new UnityEngine.Transform();
+        var slot = new UnityEngine.Transform { name = NativeHomeUI.JournalSlotName, parent = parent };
+        parent.Children.Add(slot);
+        box.m_StoreButton.transform.parent.parent = parent;
+        var template = new Hearthstone.UI.WidgetTemplate();
+        var widget = new Hearthstone.UI.WidgetInstance { Widget = template };
+        box.m_journalButtonWidget = widget;
+        var resume = NativeHomeUI.DrawerInteraction;
+
+        widget.TriggerEvent("DISABLE_INTERACTION"); // retail disables input while the drawer closes
+        widget.Hide();
+        resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
+        Check(!widget.Hidden && widget.Events.Count == 1, "transition re-shows Feats without enabling input");
+        var position = widget.transform.position;
+        var scale = widget.transform.localScale;
+        box.CurrentState = Box.State.HUB_WITH_DRAWER;
+        resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
+        Check(widget.transform.position == position && widget.transform.localScale == scale
+            && widget.Events.SequenceEqual(new[] { "DISABLE_INTERACTION", "ENABLE_INTERACTION" }),
+            "settling without motion restores interaction exactly once");
+        for (int i = 0; i < 3; i++) resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
+        Check(widget.Events.Count == 2, "settled frames do not repeatedly enable interaction");
+
+        // A hook can re-show the widget before the per-frame updater; placement and the updater must not enable twice.
+        box.CurrentState = Box.State.LOADING;
+        resume.Update(box, false);
+        widget.Hide();
+        widget.transform.position += new UnityEngine.Vector3(1, 0, 0);
+        box.CurrentState = Box.State.HUB_WITH_DRAWER;
+        NativeHomeUI.ShowJournalWidget(box, null);
+        resume.Update(box, false);
+        Check(widget.Events.Count == 3 && widget.Events.Last() == "ENABLE_INTERACTION",
+            "a hooked settled re-show, placement and update enable interaction only once");
+        resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
+        Check(widget.Events.Count == 3, "re-show does not cause a second enable on the next frame");
+
+        box.CurrentState = Box.State.LOADING;
+        resume.Update(box, false);
+        widget.transform.position += new UnityEngine.Vector3(1, 0, 0);
+        box.CurrentState = Box.State.HUB_WITH_DRAWER;
+        NativeHomeUI.SyncJournalPosition(box);
+        resume.Update(box, false);
+        Check(widget.Events.Count == 4, "a placement before the frame update restores input only once");
+
+        // If a new widget has not spawned its template yet, retry after it arrives, not on every frame thereafter.
+        var replacement = new Hearthstone.UI.WidgetInstance();
+        box.m_journalButtonWidget = replacement;
+        resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
+        Check(replacement.Events.Count == 0, "wait for the asynchronously spawned template");
+        replacement.Widget = new Hearthstone.UI.WidgetTemplate();
+        resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
+        resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
+        Check(replacement.Events.SequenceEqual(new[] { "ENABLE_INTERACTION" }),
+            "the ready replacement is enabled once");
+    }
+
     private static void Check(bool passed, string message) { if (!passed) throw new Exception(message); }
 }
 

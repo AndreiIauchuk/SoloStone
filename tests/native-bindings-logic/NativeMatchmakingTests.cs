@@ -242,15 +242,21 @@ internal sealed class GameMgr
 }
 internal sealed class SceneMgr
 {
-    internal enum Mode { HUB, TOURNAMENT, GAMEPLAY, DRAFT }
+    internal enum Mode { INVALID, HUB, TOURNAMENT, GAMEPLAY, DRAFT }
     internal delegate void ScenePreLoadCallback(Mode prevMode, Mode mode, object userData);
     private static readonly SceneMgr instance = new();
     private readonly List<ScenePreLoadCallback> listeners = new();
     private Mode mode = Mode.HUB;
+    internal Mode PreviousMode = Mode.INVALID, NextMode = Mode.INVALID;
+    internal bool Transitioning, TransitionPending;
     internal int PreLoadListeners => listeners.Count;
     public static bool IsInitialized() => true;
     public static SceneMgr Get() => instance;
     public Mode GetMode() => mode;
+    public Mode GetPrevMode() => PreviousMode;
+    public Mode GetNextMode() => NextMode;
+    public bool IsTransitioning() => Transitioning;
+    public bool IsTransitionNowOrPending() => Transitioning || TransitionPending;
     public void RegisterScenePreLoadEvent(ScenePreLoadCallback callback) => listeners.Add(callback);
     internal void SetMode(Mode next) => mode = next;
     internal void ClearPreLoadListeners() => listeners.Clear();
