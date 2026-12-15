@@ -208,6 +208,29 @@ internal static class PluginSourcePins
         int resume = sync.IndexOf("NativeHomeUI.DrawerInteraction.Update(box, shown);", settled, StringComparison.Ordinal);
         if (!sync.Contains("NativeHomeUI.DrawerInteraction.Update(box, false);", StringComparison.Ordinal) || resume < 0 || resume > throttle)
             failures.Add("the drawer must remember transition-disabled interaction and restore it before the settled throttle");
+        string home = File.ReadAllText(Path.Combine(root, "plugin/NativeHomeUI.cs"));
+        int place = home.IndexOf("private static void PlaceJournalWidget(", StringComparison.Ordinal);
+        string body = place < 0 ? "" : home.Substring(place, Math.Min(4500, home.Length - place));
+        if (!body.Contains("widget.SetParent(journal, false)", StringComparison.Ordinal)
+            || !body.Contains("if (widget.parent != journal)", StringComparison.Ordinal)
+            || body.Contains("widget.position", StringComparison.Ordinal))
+            failures.Add("the Feats widget must be parented once under the native Journal slot and placed by local offset, never by per-frame world position (drawer animation)");
+        int worldRot = body.IndexOf("Quaternion world = widget.rotation;", StringComparison.Ordinal);
+        int setParent = body.IndexOf("widget.SetParent(journal, false)", StringComparison.Ordinal);
+        int localRot = body.IndexOf("Quaternion.Inverse(journal.rotation) * world", StringComparison.Ordinal);
+        int reparentEnd = body.IndexOf("Vector3 parentScale", StringComparison.Ordinal);
+        if (worldRot < 0 || setParent < worldRot || localRot < setParent || reparentEnd < localRot
+            || !body.Contains("if (widget.localRotation != local) widget.localRotation = local;", StringComparison.Ordinal))
+            failures.Add("the Feats icon's world rotation must be recorded before re-parenting and re-applied as a local rotation once per re-parent only (slot rotation inverted the icon)");
+        // The pre-slot code scaled the icon relative to its original parent, so the old parent's world scale must be
+        // captured before the re-parent and multiplied in; a bare FeatsScaleFor / slot scale renders the icon tiny.
+        int capture = body.IndexOf("Vector3 old = widget.parent", StringComparison.Ordinal);
+        if (!body.Contains("UsableScale(old) ? widget : null", StringComparison.Ordinal) || !home.Contains("private static bool UsableScale(", StringComparison.Ordinal))
+            failures.Add("the original parent scale must be recorded only when usable (a parent parked at scale 0 must not bake in a ~1e-4 factor)");
+        int reparent = body.IndexOf("widget.SetParent(journal, false)", StringComparison.Ordinal);
+        if (capture < 0 || reparent < 0 || capture > reparent || !body.Contains("originalParentScale", StringComparison.Ordinal)
+            || !body.Contains("parentScale.x", StringComparison.Ordinal))
+            failures.Add("the Feats icon size must include the original parent's world scale, captured before re-parenting (icon looked tiny when divided by the slot scale alone)");
     }
 
     // #184 / #272: the collection-side fixes live in client glue the suites here only compile partially, so pin their wiring.

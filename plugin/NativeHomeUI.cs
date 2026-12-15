@@ -354,7 +354,8 @@ internal static class NativeHomeUI
         var collection = box?.m_CollectionButton?.transform.parent;
         if (store == null || packs == null || collection == null || store == packs || store == collection || packs == collection) return;
         // Live: the Journal slot is BoxButtonParent/Box_Button_Journal (it carries the label), while the widget itself
-        // lives at RootObject/JournalButton, parked off screen at scale 0 until retail journal data arrives (never offline).
+        // lives at RootObject/JournalButton, parked off screen at scale 0 until retail journal data arrives (never offline);
+        // PlaceJournalWidget re-parents it under that slot so it animates with the drawer.
         Transform journal = NativeAchievements.HomeJournalReady ? store.parent?.Find(JournalSlotName) : null;
         if (journal == store || journal == packs || journal == collection) journal = null;
         if (NativeAchievements.HomeJournalReady && journal == null && !journalSlotReported)
@@ -372,7 +373,7 @@ internal static class NativeHomeUI
         if (journal != null) { MoveX(journal, packs.position.x - step); MoveX(store, packs.position.x - 2 * step); }
         else MoveX(store, packs.position.x - step);
         var mesh = box.m_Drawer?.GetDrawerMesh();
-        if (mesh == null || mesh.bounds.size.x <= 0) { PlaceJournalWidget(box, journal, store); return; }
+        if (mesh == null || mesh.bounds.size.x <= 0) { PlaceJournalWidget(box, journal); return; }
         float middle = journal != null ? packs.position.x - step / 2 : packs.position.x;
         float centre = mesh.bounds.center.x, shift = centre - middle;
         if (Math.Abs(shift) > Math.Abs(step) * 0.001f)
@@ -381,7 +382,7 @@ internal static class NativeHomeUI
                 if (slot != null) MoveX(slot, slot.position.x + shift);
             report?.Invoke("NATIVE_MENU drawer centred x=" + centre + " shift=" + shift + " spacing=" + step + " feats=" + (journal != null));
         }
-        PlaceJournalWidget(box, journal, store);
+        PlaceJournalWidget(box, journal);
     }
 
     internal const string JournalSlotName = "Box_Button_Journal";
@@ -460,19 +461,59 @@ internal static class NativeHomeUI
     internal static void SyncJournalPosition(Box box, bool enableInteraction = true)
     {
         var store = box.m_StoreButton.transform.parent;
-        PlaceJournalWidget(box, store?.parent?.Find(JournalSlotName), store, enableInteraction);
+        PlaceJournalWidget(box, store?.parent?.Find(JournalSlotName), enableInteraction);
     }
 
-    // Put the Journal widget in its drawer slot at the Store icon's offset within its own slot.
-    private static void PlaceJournalWidget(Box box, Transform journal, Transform store, bool enableInteraction = true)
-    {
+    // The widget whose pre-slot parent scale was recorded, and that world scale (see PlaceJournalWidget).
+    private static Transform originalParentWidget;
+    private static Vector3 originalParentScale = Vector3.one;
+
+    private static bool UsableScale(Vector3 s) => s.x > 1e-3f && s.y > 1e-3f && s.z > 1e-3f;
+
+    // Put the Journal widget in its drawer slot at the Store icon's offset within its own slot. The widget is
+    // parented under the slot (once; retail's own parking at RootObject/JournalButton is left behind), so the
+    // drawer's native animation carries it exactly as it carries Store, Packs and Collection. Only the local
+    // offset and scale are kept (the rotation is compensated once per re-parent); the world position is never
+    // written, so nothing fights the animation.
+    private static void PlaceJournalWidget(Box box, Transform journal, bool enableInteraction = true)    {
         var widget = box.m_journalButtonWidget?.transform;
         var storeIcon = box.m_StoreButton?.transform;
         if (journal == null || widget == null || storeIcon == null) return;
-        Vector3 target = journal.position + (storeIcon.position - store.position);
-        Vector3 scale = Vector3.one * FeatsScaleFor(UniversalInputManager.UsePhoneUI);
-        bool moved = widget.position != target || widget.localScale != scale;
-        if (widget.position != target) widget.position = target;
+        bool moved = false;
+        // Idempotent; also takes the widget back if retail re-parents it (a destroyed widget or slot is replaced
+        // together on scene reload, and the new widget is adopted here). Before leaving a foreign parent, record
+        // its world scale: the pre-slot code wrote FeatsScaleFor as a local scale under it, so the icon's size has
+        // always been FeatsScaleFor x that parent's lossyScale (not FeatsScaleFor alone). Retail's parking parent
+        // is re-read on every re-parent, so a different one is honoured.
+        if (widget.parent != journal)
+        {
+            // Only a usable (all components positive) scale is recorded; a parent parked at scale 0 would bake a
+            // ~1e-4 factor in and leave the icon invisible. Otherwise nothing is cached (neutral factor 1) and the
+            // next re-parent by retail records afresh.
+            Vector3 old = widget.parent != null ? widget.parent.lossyScale : Vector3.one;
+            originalParentWidget = UsableScale(old) ? widget : null;
+            originalParentScale = old;
+            // SetParent(.., false) keeps the LOCAL rotation, which would now compose with the slot's own rotation
+            // (the icon rendered upside down). Record the world rotation it had under its old parent and re-derive
+            // the local one once, right after the re-parent; later frames leave the rotation to the slot's animation.
+            Quaternion world = widget.rotation;
+            widget.SetParent(journal, false);
+            Quaternion local = Quaternion.Inverse(journal.rotation) * world;
+            if (widget.localRotation != local) widget.localRotation = local;
+            moved = true;
+        }
+        // A widget first seen already under the slot (no recorded parent) keeps a neutral factor.
+        Vector3 parentScale = originalParentWidget == widget ? originalParentScale : Vector3.one;
+        Vector3 target = storeIcon.localPosition; // the icon is a direct child of its slot
+        // World size = FeatsScaleFor x the original parent's world scale (the previously rendered size); the slot's
+        // own world scale is divided out so the local value reproduces it. Degenerate scales are clamped.
+        Vector3 slotScale = journal.lossyScale;
+        float k = FeatsScaleFor(UniversalInputManager.UsePhoneUI);
+        Vector3 scale = new Vector3(k * Mathf.Max(parentScale.x, 1e-4f) / Mathf.Max(slotScale.x, 1e-4f),
+            k * Mathf.Max(parentScale.y, 1e-4f) / Mathf.Max(slotScale.y, 1e-4f),
+            k * Mathf.Max(parentScale.z, 1e-4f) / Mathf.Max(slotScale.z, 1e-4f));
+        moved |= widget.localPosition != target || widget.localScale != scale;
+        if (widget.localPosition != target) widget.localPosition = target;
         if (widget.localScale != scale) widget.localScale = scale;
         // Retail drawer refreshes send DISABLE_INTERACTION while journal data is missing; re-enable after each (re)placement.
         if (enableInteraction && moved && DrawerFeatsVisible(box))

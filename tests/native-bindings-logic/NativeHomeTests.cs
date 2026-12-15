@@ -286,6 +286,10 @@ internal static class NativeHomeTests
         var featsTemplate = new Hearthstone.UI.WidgetTemplate { IsDesiredHidden = true };
         var featsWidget = new Hearthstone.UI.WidgetInstance { Widget = featsTemplate };
         feats.m_journalButtonWidget = featsWidget;
+        // Retail parks the widget under a parent with its own world scale (not 1); the old placement rendered the icon
+        // at FeatsScaleFor x that scale, so the slot-parented icon must reproduce it.
+        var parkedScale = new UnityEngine.Vector3(3, 3, 3);
+        featsWidget.transform.parent.lossyScale = parkedScale;
         // Live hierarchy: BoxButtonParent/{Box_Button_Store, Box_Button_Journal/<widget nest>, ...}.
         var drawerParent = new UnityEngine.Transform();
         var journalSlot = new UnityEngine.Transform { name = "Box_Button_Journal", parent = drawerParent };
@@ -319,23 +323,100 @@ internal static class NativeHomeTests
         fPacks.position = new UnityEngine.Vector3(4, 2, 3); fCollection.position = new UnityEngine.Vector3(8, 2, 3);
         feats.m_Drawer = new BoxDrawer { Mesh = new UnityEngine.Renderer {
             bounds = new UnityEngine.Bounds { center = new UnityEngine.Vector3(-6, 0, 0), size = new UnityEngine.Vector3(30, 1, 1) } } };
+        var iconOffset = new UnityEngine.Vector3(0.5f, 0.25f, 0);
+        feats.m_StoreButton.transform.localPosition = iconOffset;
         NativeHomeUI.RefreshDrawer(feats, 0);
         Check(fStore.position.x == -12 && fJournal.position.x == -8 && fPacks.position.x == -4 && fCollection.position.x == 0
             && fJournal.position.y == 2, "four drawer slots (Store, Feats, Packs, Collection) centre at native spacing");
-        var iconOffset = feats.m_StoreButton.transform.position - fStore.position;
-        Check(featsWidget.transform.position == fJournal.position + iconOffset
-            && featsWidget.transform.localScale == UnityEngine.Vector3.one * 1.25f,
-            "PC/Tablet places the Journal widget at the Store icon offset with scale 1.25");
+        // The widget rides the native Journal slot: parented once, placed by local offset only.
+        bool Placed() => featsWidget.transform.parent == fJournal && featsWidget.transform.localPosition == iconOffset;
+        Check(Placed() && featsWidget.transform.localScale == UnityEngine.Vector3.one * 3.75f,
+            "PC/Tablet parents the Journal widget under its slot at the Store icon's local offset, sized 1.25 x the original parent's scale (3)");
+        Check(featsWidget.transform.SetParentCalls == 1 && fJournal.Children.Count(c => c == featsWidget.transform) == 1,
+            "the Journal widget is re-parented once");
+        var sentinel = new UnityEngine.Vector3(99, 98, 97);
+        featsWidget.transform.position = sentinel;
+        fJournal.position += new UnityEngine.Vector3(0, -0.5f, 0); // native animation moves the slot
+        NativeHomeUI.RefreshDrawer(feats, 0);
+        NativeHomeUI.SyncJournalPosition(feats);
+        Check(featsWidget.transform.position == sentinel && featsWidget.transform.SetParentCalls == 1 && Placed(),
+            "placement never writes the world position and does not re-parent again");
+        // Drift in the local scale is corrected back to the size derived from the recorded parent scale.
+        featsWidget.transform.localScale = UnityEngine.Vector3.one;
+        NativeHomeUI.SyncJournalPosition(feats);
+        Check(featsWidget.transform.localScale == UnityEngine.Vector3.one * 3.75f, "a drifted local scale is restored to the recorded size");
+        fJournal.position -= new UnityEngine.Vector3(0, -0.5f, 0);
+        // Retail re-parents the widget (its parking spot): the next placement takes it back, re-reading that parent's scale.
+        var parking = new UnityEngine.Transform { lossyScale = parkedScale };
+        featsWidget.transform.SetParent(parking, true);
+        featsWidget.transform.localPosition = UnityEngine.Vector3.zero;
+        NativeHomeUI.SyncJournalPosition(feats);
+        Check(Placed() && parking.Children.Count == 0, "a widget re-parented by retail is taken back to the slot");
+        // A parent parked at scale 0 is not recorded: the icon keeps a neutral factor (not ~1e-4, not zero) ...
+        var zeroParking = new UnityEngine.Transform { lossyScale = UnityEngine.Vector3.zero };
+        featsWidget.transform.SetParent(zeroParking, true);
+        NativeHomeUI.SyncJournalPosition(feats);
+        var zeroScale = featsWidget.transform.localScale;
+        Check(Placed() && zeroScale == UnityEngine.Vector3.one * 1.25f && zeroScale.x > 1e-3f,
+            "an unusable (zero) original parent scale is not recorded; the icon keeps a visible neutral size");
+        // ... and a later retail re-parent with a valid scale is recorded and used.
+        featsWidget.transform.SetParent(parking, true);
+        NativeHomeUI.SyncJournalPosition(feats);
+        Check(Placed() && featsWidget.transform.localScale == UnityEngine.Vector3.one * 3.75f,
+            "a valid parent scale seen on a later re-parent is recorded and used");
+        // A slot with its own scale keeps the icon's world size (1.25 x 3 over the slot's 2).
+        fJournal.lossyScale = new UnityEngine.Vector3(2, 2, 2);
+        NativeHomeUI.SyncJournalPosition(feats);
+        Check(featsWidget.transform.localScale == UnityEngine.Vector3.one * 1.875f,
+            "slot scale is divided out of the icon's world size (original parent scale x icon scale)");
+        // A zero or negative slot scale is clamped instead of dividing by zero or flipping the icon.
+        fJournal.lossyScale = new UnityEngine.Vector3(0, -1, 0);
+        NativeHomeUI.SyncJournalPosition(feats);
+        var clamped = featsWidget.transform.localScale;
+        float clampedExpected = 1.25f * 3f / 1e-4f;
+        Check(clamped.x == clampedExpected && clamped.y == clampedExpected && clamped.z == clampedExpected,
+            "a zero or negative slot scale is clamped when dividing it out");
+        fJournal.lossyScale = UnityEngine.Vector3.one;
+        NativeHomeUI.SyncJournalPosition(feats);
         NativeHomeUI.RefreshDrawer(feats, 0);
         Check(fStore.position.x == -12 && fJournal.position.x == -8, "four-slot centring is idempotent");
         UniversalInputManager.UsePhoneUI = true;
         try
         {
             NativeHomeUI.RefreshDrawer(feats, 0);
-            Check(featsWidget.transform.localScale == UnityEngine.Vector3.one * 0.7f,
-                "Phone drawer refresh applies Feats icon scale 0.7");
+            Check(featsWidget.transform.localScale == UnityEngine.Vector3.one * (0.7f * 3f),
+                "Phone drawer refresh applies Feats icon scale 0.7 x the original parent's scale");
         }
         finally { UniversalInputManager.UsePhoneUI = false; }
+        // Rotation: re-parenting keeps the LOCAL rotation, so it is re-derived once to keep the world rotation the
+        // icon had under its old parent (a slot rotated 180 degrees must not turn the icon upside down).
+        var rotParking = new UnityEngine.Transform { lossyScale = parkedScale };
+        foreach (float slotAngle in new[] { 180f, 37f })
+        {
+            fJournal.localRotation = UnityEngine.Quaternion.AngleAxisZ(slotAngle);
+            featsWidget.transform.SetParent(rotParking, true);
+            featsWidget.transform.rotation = UnityEngine.Quaternion.identity;
+            NativeHomeUI.SyncJournalPosition(feats);
+            Check(Placed() && featsWidget.transform.rotation == UnityEngine.Quaternion.identity,
+                "a slot rotated " + slotAngle + " degrees leaves the icon's world rotation as it was before re-parenting");
+        }
+        // The slot's own rotation later changes (native animation): no per-frame rewrite of the local rotation.
+        int rotWrites = featsWidget.transform.LocalRotationWrites;
+        var keptLocal = featsWidget.transform.localRotation;
+        fJournal.localRotation = UnityEngine.Quaternion.AngleAxisZ(90);
+        NativeHomeUI.SyncJournalPosition(feats);
+        NativeHomeUI.RefreshDrawer(feats, 0);
+        Check(featsWidget.transform.LocalRotationWrites == rotWrites && featsWidget.transform.localRotation == keptLocal
+            && featsWidget.transform.rotation == UnityEngine.Quaternion.AngleAxisZ(90) * keptLocal,
+            "a later slot rotation change is followed, not rewritten");
+        // Retail re-parks the widget under a rotated parent: its rotation is re-recorded and re-applied.
+        rotParking.localRotation = UnityEngine.Quaternion.AngleAxisZ(90);
+        featsWidget.transform.SetParent(rotParking, true);
+        var parkedWorld = featsWidget.transform.rotation;
+        NativeHomeUI.SyncJournalPosition(feats);
+        Check(Placed() && featsWidget.transform.rotation == parkedWorld, "a retail re-park re-records and keeps the world rotation");
+        fJournal.localRotation = UnityEngine.Quaternion.identity;
+        featsWidget.transform.localRotation = UnityEngine.Quaternion.identity;
         int eventsBeforeClose = featsWidget.Events.Count;
         foreach (var state in new[] { Box.State.LOADING, Box.State.OPEN })
         {
@@ -348,7 +429,7 @@ internal static class NativeHomeTests
             featsWidget.Hide();
             NativeHomeUI.HideJournalLabels(feats, null);
             Check(NativeHomeUI.DrawerFeatsPresent(feats) && !NativeHomeUI.DrawerFeatsVisible(feats)
-                && featsWidget.transform.position == fJournal.position + iconOffset && !featsWidget.Hidden
+                && Placed() && !featsWidget.Hidden
                 && !featsTemplate.IsDesiredHidden,
                 "Feats follows the sliding drawer and survives the retail hide during " + state);
         }
@@ -361,7 +442,7 @@ internal static class NativeHomeTests
         drawerParent.gameObject.SetActive(true);
         NativeHomeUI.HideJournalLabels(feats, null);
         Check(NativeHomeUI.DrawerShowsFeats(feats) && !NativeHomeUI.DrawerFeatsVisible(feats) && !featsWidget.Hidden
-            && featsWidget.transform.position == fJournal.position + iconOffset,
+            && Placed(),
             "the returning drawer shows Feats immediately at its slot, before the drawer state settles");
         Check(featsWidget.Events.Count == eventsBeforeClose, "interaction still waits for the settled drawer");
         // The scene can already report its destination while the HUB's drawer is still on screen.
@@ -378,7 +459,7 @@ internal static class NativeHomeTests
             featsWidget.Hide();
             NativeHomeUI.ShowJournalWidget(feats, null);
             Check(NativeHomeUI.DrawerShowsFeats(feats) && !NativeHomeUI.DrawerFeatsVisible(feats)
-                && !featsWidget.Hidden && featsWidget.transform.position == fJournal.position + iconOffset,
+                && !featsWidget.Hidden && Placed(),
                 "outgoing HUB transition keeps Feats with the visible drawer after the mode changes");
             Check(featsWidget.Events.Count == eventsBeforeClose, "scene transition must not enable Feats interaction");
             scene.NextMode = SceneMgr.Mode.TOURNAMENT;
@@ -440,11 +521,11 @@ internal static class NativeHomeTests
         widget.Hide();
         resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
         Check(!widget.Hidden && widget.Events.Count == 1, "transition re-shows Feats without enabling input");
-        var position = widget.transform.position;
+        var position = widget.transform.localPosition;
         var scale = widget.transform.localScale;
         box.CurrentState = Box.State.HUB_WITH_DRAWER;
         resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
-        Check(widget.transform.position == position && widget.transform.localScale == scale
+        Check(widget.transform.localPosition == position && widget.transform.localScale == scale
             && widget.Events.SequenceEqual(new[] { "DISABLE_INTERACTION", "ENABLE_INTERACTION" }),
             "settling without motion restores interaction exactly once");
         for (int i = 0; i < 3; i++) resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
@@ -454,7 +535,7 @@ internal static class NativeHomeTests
         box.CurrentState = Box.State.LOADING;
         resume.Update(box, false);
         widget.Hide();
-        widget.transform.position += new UnityEngine.Vector3(1, 0, 0);
+        widget.transform.localPosition += new UnityEngine.Vector3(1, 0, 0);
         box.CurrentState = Box.State.HUB_WITH_DRAWER;
         NativeHomeUI.ShowJournalWidget(box, null);
         resume.Update(box, false);
@@ -465,7 +546,7 @@ internal static class NativeHomeTests
 
         box.CurrentState = Box.State.LOADING;
         resume.Update(box, false);
-        widget.transform.position += new UnityEngine.Vector3(1, 0, 0);
+        widget.transform.localPosition += new UnityEngine.Vector3(1, 0, 0);
         box.CurrentState = Box.State.HUB_WITH_DRAWER;
         NativeHomeUI.SyncJournalPosition(box);
         resume.Update(box, false);
@@ -591,12 +672,44 @@ namespace UnityEngine
         public virtual Component[] GetComponentsInChildren(Type type, bool includeInactive) =>
             Components.Where(c => type.IsAssignableFrom(c.GetType()) && (includeInactive || c.gameObject.activeInHierarchy)).ToArray();
     }
+    internal struct Quaternion
+    {
+        public float x, y, z, w;
+        public Quaternion(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public static Quaternion identity => new Quaternion(0, 0, 0, 1);
+        // Rotation about Z only (all the stub needs): degrees.
+        public static Quaternion AngleAxisZ(float degrees)
+        {
+            float h = degrees * MathF.PI / 360f;
+            return new Quaternion(0, 0, MathF.Sin(h), MathF.Cos(h));
+        }
+        public static Quaternion Inverse(Quaternion q) => new Quaternion(-q.x, -q.y, -q.z, q.w);
+        public static Quaternion operator *(Quaternion a, Quaternion b) => new Quaternion(
+            a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+            a.w * b.y + a.y * b.w + a.z * b.x - a.x * b.z,
+            a.w * b.z + a.z * b.w + a.x * b.y - a.y * b.x,
+            a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z);
+        // Like Unity: equal when the rotations coincide (q and -q are the same rotation).
+        public static bool operator ==(Quaternion a, Quaternion b) =>
+            MathF.Abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > 0.999999f;
+        public static bool operator !=(Quaternion a, Quaternion b) => !(a == b);
+        public override bool Equals(object o) => o is Quaternion q && q == this;
+        public override int GetHashCode() => 0;
+    }
     internal sealed class Transform
     {
         public string name = "";
         public Transform parent;
         public readonly GameObject gameObject;
         public Vector3 position, localPosition, localScale, localEulerAngles;
+        private Quaternion localRotationValue = Quaternion.identity;
+        public int LocalRotationWrites;
+        public Quaternion localRotation { get => localRotationValue; set { LocalRotationWrites++; localRotationValue = value; } }
+        public Quaternion rotation
+        {
+            get => parent == null ? localRotation : parent.rotation * localRotation;
+            set => localRotation = parent == null ? value : Quaternion.Inverse(parent.rotation) * value;
+        }
         public Vector3 lossyScale = Vector3.one;
         public readonly List<Transform> Children = new();
         public Transform() : this(true) { }
@@ -606,6 +719,16 @@ namespace UnityEngine
             if (makeParent) parent = new Transform(false);
         }
         public Transform Find(string name) => Children.FirstOrDefault(c => c.name == name);
+        public int SetParentCalls;
+        public void SetParent(Transform newParent, bool worldPositionStays)
+        {
+            SetParentCalls++;
+            var world = rotation;
+            parent?.Children.Remove(this);
+            parent = newParent;
+            newParent?.Children.Add(this);
+            if (worldPositionStays) rotation = world;
+        }
         public Vector3 InverseTransformVector(Vector3 value) => new Vector3(
             value.x / lossyScale.x, value.y / lossyScale.y, value.z / lossyScale.z);
         public IEnumerator<Transform> GetEnumerator() => Children.GetEnumerator();
