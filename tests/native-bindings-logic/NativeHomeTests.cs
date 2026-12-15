@@ -562,6 +562,16 @@ internal static class NativeHomeTests
         resume.Update(box, NativeHomeUI.ShowJournalWidget(box, null));
         Check(replacement.Events.SequenceEqual(new[] { "ENABLE_INTERACTION" }),
             "the ready replacement is enabled once");
+
+        // A placement before the template exists must not consume the obligation (PR review).
+        var late = new Hearthstone.UI.WidgetInstance();
+        box.m_journalButtonWidget = late;
+        resume.Update(box, false);
+        NativeHomeUI.SyncJournalPosition(box);
+        late.Widget = new Hearthstone.UI.WidgetTemplate();
+        resume.Update(box, false);
+        Check(late.Events.SequenceEqual(new[] { "ENABLE_INTERACTION" }),
+            "placement before the template arrives still restores input afterwards");
     }
 
     private static void Check(bool passed, string message) { if (!passed) throw new Exception(message); }
@@ -759,7 +769,11 @@ namespace Hearthstone.UI
         public readonly List<string> Events = new();
         public virtual void Hide() => Hidden = true;
         public virtual void Show() => Hidden = false;
-        public void TriggerEvent(string name) => Events.Add(name);
+        public void TriggerEvent(string name)
+        {
+            if (this is WidgetInstance { Widget: null }) return; // retail drops events sent before the template spawns
+            Events.Add(name);
+        }
     }
     internal sealed class WidgetTemplate : Widget
     {

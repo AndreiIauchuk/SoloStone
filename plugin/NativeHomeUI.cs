@@ -450,10 +450,10 @@ internal static class NativeHomeUI
             var widget = box?.m_journalButtonWidget;
             if (widget != lastWidget) { lastWidget = widget; pending = true; }
             if (!DrawerFeatsVisible(box)) { pending = true; return; }
-            if (justEnabled) { pending = false; return; } // A re-show or placement already enabled it.
+            // An event sent before the async template exists is lost, so only a ready template settles the obligation.
             if (!pending || widget == null || !((widget as WidgetInstance)?.Widget is WidgetTemplate template)
                 || template.IsDesiredHidden) return;
-            widget.TriggerEvent("ENABLE_INTERACTION");
+            if (!justEnabled) widget.TriggerEvent("ENABLE_INTERACTION");
             pending = false;
         }
     }
