@@ -8,6 +8,8 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using Hearthstone.UI;
+using Material = UnityEngine.Material;
+using Renderer = UnityEngine.Renderer;
 
 // Main-menu theme: one native expansion/holiday "box dressing" on the hub, chosen in the shop's Themes tab (owner 2026-10-25).
 // Retail picks the dressing as the BOX_DRESSING row whose EVENT_TIMING is active (BoxDressingManager.GetCurrentBoxDressing),
@@ -56,6 +58,11 @@ internal static class HubTheme
             harmony.Patch(AccessTools.Method(typeof(Box), "ShowEventBoxDressing"),
                 prefix: new HarmonyMethod(typeof(HubTheme), nameof(BeforeShow)),
                 postfix: new HarmonyMethod(typeof(HubTheme), nameof(AfterShow)));
+            // Retail's Box.ApplyBoxDressingMaterials also paints the drawer mesh with the dressing's box material, which is
+            // the dark door/button material, not the classic blue panel. Keep the drawer's own materials (all themes).
+            harmony.Patch(AccessTools.Method(typeof(Box), "ApplyBoxDressingMaterials"),
+                prefix: new HarmonyMethod(typeof(HubTheme), nameof(BeforeApplyMaterials)),
+                postfix: new HarmonyMethod(typeof(HubTheme), nameof(AfterApplyMaterials)));
             stamp = File.GetLastWriteTimeUtc(file.ConfigFilePath);
             active = true;
             log.LogInfo("HUB_THEME installed override=" + (overrideApplied.Length == 0 ? "(none)" : overrideApplied));
@@ -135,6 +142,47 @@ internal static class HubTheme
         forcing = false;
         try { received.SetValue(EventTimingManager.Get(), false, null); }
         catch (Exception error) { log.LogWarning("HUB_THEME restore failed " + error); }
+    }
+
+    // Drawer renderer and its materials as the classic box built them, captured before the first dressing is applied.
+    private static Renderer drawerMesh;
+    private static Material[] drawerOriginal;
+    private static bool drawerLogged;
+
+    private static Renderer DrawerMesh(Box box)
+    {
+        try { return box?.m_Drawer == null || UniversalInputManager.UsePhoneUI ? null : box.m_Drawer.GetDrawerMesh(); }
+        catch (Exception) { return null; }
+    }
+
+    private static void BeforeApplyMaterials(Box __instance)
+    {
+        try
+        {
+            var mesh = DrawerMesh(__instance);
+            if (mesh == null || drawerOriginal != null && drawerMesh == mesh) return;
+            var materials = mesh.sharedMaterials;
+            if (materials == null || materials.Length == 0 || materials.Any(material => material == null)) return;
+            drawerMesh = mesh;
+            drawerOriginal = (Material[])materials.Clone();
+        }
+        catch (Exception error) { log?.LogWarning("HUB_THEME drawer capture failed " + error); }
+    }
+
+    // Runs after every native application (it is called again when the dressing finishes loading); fails closed to
+    // the dressed drawer if nothing was captured or the captured materials are gone.
+    private static void AfterApplyMaterials(Box __instance)
+    {
+        try
+        {
+            var mesh = DrawerMesh(__instance);
+            if (mesh == null || drawerOriginal == null || drawerMesh != mesh || drawerOriginal.Any(material => material == null)) return;
+            mesh.sharedMaterials = drawerOriginal;
+            if (drawerLogged) return;
+            drawerLogged = true;
+            log.LogInfo("HUB_THEME drawer keeps classic materials count=" + drawerOriginal.Length);
+        }
+        catch (Exception error) { log?.LogWarning("HUB_THEME drawer restore failed " + error); }
     }
 
     private static bool Dressed(Box box) => dressingActive != null && box != null && (bool)dressingActive.GetValue(box);
