@@ -543,7 +543,9 @@ static partial class Program
         policy=HealthyPolicy(installed); policy.Rules.Add(policy.Rules[0]);
         RejectsBecause(admit,"missing or duplicated","duplicate firewall rules rejected");
         policy=HealthyPolicy(installed); policy.ExcludedInterfaces[4]=new[]{"Ethernet"};
-        RejectsBecause(admit,"switched off for the network adapter \"Ethernet\" in the Public profile","excluded firewall interface rejected");
+        // SampleAdapters, not the host's: a real adapter named "Ethernet" would add its description to the message.
+        RejectsBecause(()=>FirewallProtection.VerifyPolicy(installed,FirewallProtection.Executables(installed),policy,SampleAdapters()),
+            "switched off for the network adapter \"Ethernet\" in the Public profile","excluded firewall interface rejected");
         // As the registry check: an exclusion on a profile not in use refuses too. COM gives a disabled adapter's GUID.
         policy=HealthyPolicy(installed); policy.ExcludedInterfaces[2]=new object[]{HamachiGuid}; policy.ExcludedInterfaces[4]=new object[]{HamachiGuid};
         RejectsBecause(()=>FirewallProtection.VerifyPolicy(installed,FirewallProtection.Executables(installed),policy,SampleAdapters()),
