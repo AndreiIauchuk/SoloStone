@@ -236,7 +236,12 @@ All match overlays are **off by default**. Turn them all on at once with **Enabl
 - **Deck Tracker** lists the cards still in your deck down the right edge of the screen, under the deck's name. It
   counts only cards you have seen leave or enter your deck, so a card shuffled in face down shows as "Unknown card".
   Each row shows the card's art, cropped like the game's own deck list, unless **Card Art** is off. The last line says
-  how many cards are in your hand and in your deck, as in "4 cards in hand · 25 in deck".
+  how many cards are in your hand and in your deck, as in "4 cards in hand · 25 in deck". Its full size is its largest:
+  drag the handle in its top-left corner to make it narrower (down to half the width) or shorter (down to three
+  quarters of the height); the card list then scrolls with the mouse wheel or its scrollbar. The button in its
+  top-right corner collapses it to the title bar and restores it. The size and the collapsed state are kept
+  between matches (`DeckTrackerWidthPercent`, `DeckTrackerHeightPercent` and `DeckTrackerMinimized` under `[Display]`
+  in `BepInEx\config\solostone.plugin.cfg`).
 - **Opponent Tracker** lists the opponent's cards you have seen down the left edge: cards from their deck that they
   played, summoned or discarded, or that were revealed some other way, with how many copies. Cards they created during
   the match and played come in a separate "Created" list. The line under their name gives their class, and the last
