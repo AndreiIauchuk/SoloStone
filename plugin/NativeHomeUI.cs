@@ -395,12 +395,11 @@ internal static class NativeHomeUI
     internal static bool DrawerFeatsVisible(Box box) =>
         DrawerFeatsPresent(box) && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.HUB && box.GetState() == Box.State.HUB_WITH_DRAWER;
 
-    // True while the drawer sits on the HUB screen with its button hierarchy up: the settled HUB_WITH_DRAWER
-    // state and the opening/closing transitions around it, where the drawer buttons stay visible. The Feats
-    // icon follows the drawer through those transitions (#489); off the HUB the retail hide stands (#425: the
-    // standalone widget must not float over other screens).
-    internal static bool DrawerOnHub(Box box) =>
-        DrawerFeatsPresent(box) && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.HUB;
+    // True while the drawer's button hierarchy is up: the settled HUB_WITH_DRAWER state and the opening/closing
+    // transitions around it, including the drawer sliding away after a mode click, when the scene mode has already
+    // left the HUB. The Feats icon follows the drawer through those transitions (#489); being parented to its
+    // slot, it cannot float over other screens once the drawer hierarchy goes down (#425).
+    internal static bool DrawerOnHub(Box box) => DrawerFeatsPresent(box);
 
     // Offline the retail drawer logic keeps hiding the Journal widget (no journal data). Counter it whenever the
     // drawer is on the HUB — also mid-transition, or a mode click hides the icon instantly while the drawer is

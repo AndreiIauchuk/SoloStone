@@ -292,14 +292,7 @@ internal static class NativeHomeTests
         drawerParent.Children.Add(journalSlot);
         foreach (var slot in new[] { feats.m_StoreButton.transform.parent, feats.m_OpenPacksButton.transform.parent, feats.m_CollectionButton.transform.parent })
             slot.parent = drawerParent;
-        SceneMgr.Get().FirePreLoad(SceneMgr.Mode.TOURNAMENT);
-        try
-        {
-            NativeHomeUI.HideJournalLabels(feats, null);
-            Check(featsTemplate.IsDesiredHidden && !featsWidget.Events.Contains("ENABLE_INTERACTION"),
-                "refreshing the Journal label off Hub leaves its widget hidden");
-        }
-        finally { SceneMgr.Get().FirePreLoad(SceneMgr.Mode.HUB); }
+        SceneMgr.Get().FirePreLoad(SceneMgr.Mode.HUB);
         NativeHomeUI.HideJournalLabels(feats, null);
         Check(featsLabel.gameObject.activeSelf && featsLabel.Text == "Feats" && featsStore.Text == "Store" && !featsWidget.Hidden,
             "healthy Feats keeps the Journal slot visible and labels it Feats");
@@ -376,7 +369,8 @@ internal static class NativeHomeTests
             SceneMgr.Get().FirePreLoad(SceneMgr.Mode.TOURNAMENT);
             featsWidget.Hide();
             NativeHomeUI.HideJournalLabels(feats, null);
-            Check(featsWidget.Hidden, "off Hub the retail hide stands and Feats stays hidden");
+            Check(!featsWidget.Hidden && !NativeHomeUI.DrawerFeatsVisible(feats),
+                "after a mode click the icon stays up while the drawer slides away");
         }
         finally { SceneMgr.Get().FirePreLoad(SceneMgr.Mode.HUB); }
         drawerParent.gameObject.SetActive(false);
