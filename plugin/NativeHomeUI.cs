@@ -372,7 +372,7 @@ internal static class NativeHomeUI
         if (journal != null) { MoveX(journal, packs.position.x - step); MoveX(store, packs.position.x - 2 * step); }
         else MoveX(store, packs.position.x - step);
         var mesh = box.m_Drawer?.GetDrawerMesh();
-        if (mesh == null || mesh.bounds.size.x <= 0) { PlaceJournalWidget(box, journal, store); return; }
+        if (mesh == null || mesh.bounds.size.x <= 0) { PlaceJournalWidget(box, journal); return; }
         float middle = journal != null ? packs.position.x - step / 2 : packs.position.x;
         float centre = mesh.bounds.center.x, shift = centre - middle;
         if (Math.Abs(shift) > Math.Abs(step) * 0.001f)
@@ -381,7 +381,7 @@ internal static class NativeHomeUI
                 if (slot != null) MoveX(slot, slot.position.x + shift);
             report?.Invoke("NATIVE_MENU drawer centred x=" + centre + " shift=" + shift + " spacing=" + step + " feats=" + (journal != null));
         }
-        PlaceJournalWidget(box, journal, store);
+        PlaceJournalWidget(box, journal);
     }
 
     internal const string JournalSlotName = "Box_Button_Journal";
@@ -419,23 +419,26 @@ internal static class NativeHomeUI
 
     internal static void SyncJournalPosition(Box box)
     {
-        var store = box.m_StoreButton.transform.parent;
-        PlaceJournalWidget(box, store?.parent?.Find(JournalSlotName), store);
+        PlaceJournalWidget(box, box.m_StoreButton.transform.parent?.parent?.Find(JournalSlotName));
     }
 
-    // Put the Journal widget in its drawer slot at the Store icon's offset within its own slot.
-    private static void PlaceJournalWidget(Box box, Transform journal, Transform store)
+    // Make the Journal widget a child of its drawer slot, at the Store icon's offset within its own slot, so it
+    // inherits the drawer animation like the other icons. SetParent(.., false) keeps the local values, so the old
+    // world rotation and parent scale are recorded first and the local values re-derived once.
+    private static void PlaceJournalWidget(Box box, Transform journal)
     {
         var widget = box.m_journalButtonWidget?.transform;
         var storeIcon = box.m_StoreButton?.transform;
-        if (journal == null || widget == null || storeIcon == null) return;
-        Vector3 target = journal.position + (storeIcon.position - store.position);
-        Vector3 scale = Vector3.one * FeatsScaleFor(UniversalInputManager.UsePhoneUI);
-        bool moved = widget.position != target || widget.localScale != scale;
-        if (widget.position != target) widget.position = target;
-        if (widget.localScale != scale) widget.localScale = scale;
-        // Retail drawer refreshes send DISABLE_INTERACTION while journal data is missing; re-enable after each (re)placement.
-        if (moved && DrawerFeatsVisible(box)) box.m_journalButtonWidget.TriggerEvent("ENABLE_INTERACTION");
+        if (journal == null || widget == null || storeIcon == null || widget.parent == journal) return;
+        Quaternion rotation = widget.rotation;
+        Vector3 size = (widget.parent?.lossyScale ?? Vector3.one) * FeatsScaleFor(UniversalInputManager.UsePhoneUI);
+        widget.SetParent(journal, false);
+        widget.rotation = rotation;
+        widget.localPosition = storeIcon.localPosition;
+        Vector3 slot = journal.lossyScale;
+        widget.localScale = new Vector3(size.x / slot.x, size.y / slot.y, size.z / slot.z);
+        // Retail drawer refreshes send DISABLE_INTERACTION while journal data is missing; re-enable after placement.
+        if (DrawerFeatsVisible(box)) box.m_journalButtonWidget.TriggerEvent("ENABLE_INTERACTION");
     }
 
     private static IEnumerable<string> Children(Transform parent)
