@@ -261,10 +261,12 @@ internal static class PopulationSuite
             var skill = skills.Find(notable.SkillId);
             var built = NpcEncounterProfiles.Build(notable, deck, personalities.Find(notable.PersonalityId), skill);
             // Elite+ (2026-10-25): elite notables (golden.1) think with the elite+ budget in the world; the off-world
-            // NpcCatalog profile keeps the golden budget. Every other tier (golden.3 is master) round-trips exactly, budget included.
+            // NpcCatalog profile keeps the golden budget. Master (golden.3) runs 3x the golden plan/turn nodes in the world.
+            // Every other tier round-trips exactly, budget included.
             Program.Require(ProfileText(built, false) == ProfileText(golden, false), "golden round-trip " + golden.Id + "\n" + ProfileText(built) + "\nvs\n" + ProfileText(golden));
             Program.Require(BudgetText(built.Budget) == BudgetText(skill.Budget), "notable budget is its skill tier's: " + golden.Id);
-            if (skill.Id != "elite") Program.Require(BudgetText(built.Budget) == BudgetText(golden.Budget), "non-elite notable keeps the golden budget: " + golden.Id);
+            if (skill.Id == "master") Program.Require(built.Budget.PlanNodes == 3 * golden.Budget.PlanNodes && built.Budget.TurnNodes == 3 * golden.Budget.TurnNodes, "master+ notable runs 3x the golden search: " + golden.Id);
+            else if (skill.Id != "elite") Program.Require(built.Budget.PlanNodes == 3 * golden.Budget.PlanNodes && built.Budget.TurnNodes == 3 * golden.Budget.TurnNodes, "elite+ notable runs 3x the golden search: " + golden.Id);
             else Program.Require(built.Budget.TurnSearchSeconds > 0 && built.Budget.TurnWallSeconds > 0, "elite notable runs elite+: " + golden.Id);
         }
     }
