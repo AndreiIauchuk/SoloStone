@@ -206,9 +206,8 @@ internal static class PluginSourcePins
         if (!sync.Contains("if (NativeHomeUI.DrawerFeatsPresent(box))", StringComparison.Ordinal)
             || !sync.Contains("NativeHomeUI.SyncJournalPosition(box);", StringComparison.Ordinal)
             || !sync.Contains("NativeHomeUI.ShowJournalWidget(box, null);", StringComparison.Ordinal)
-            || !sync.Contains("else if ((widget as WidgetInstance)?.Widget is WidgetTemplate template && !template.IsDesiredHidden)", StringComparison.Ordinal)
-            || !sync.Contains("widget.Hide();", StringComparison.Ordinal))
-            failures.Add("SyncDrawerButton must follow the drawer, counter retail's hide through NativeHomeUI.ShowJournalWidget, and hide the widget once the drawer hierarchy is gone (#489)");
+            || sync.Contains("widget.Hide();", StringComparison.Ordinal))
+            failures.Add("SyncDrawerButton must counter retail's hide through NativeHomeUI.ShowJournalWidget and never hide the slot-parented widget itself, which vanished during hub transitions (#489)");
         int settled = sync.IndexOf("// Settled drawer:", StringComparison.Ordinal);
         int throttle = sync.IndexOf("if (Time.realtimeSinceStartup < nextDrawerCheck) return;", StringComparison.Ordinal);
         if (settled < 0 || throttle < 0 || sync.IndexOf("NativeHomeUI.ShowJournalWidget(box, null);", settled, StringComparison.Ordinal) > throttle)

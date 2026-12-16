@@ -801,7 +801,7 @@ internal static class NativeAchievements
         foreach (TooltipZone zone in widget.GetComponentsInChildren<TooltipZone>(true)) zone.HideTooltip();
     }
 
-    // The standalone widget follows the drawer through its closing animation, until Store disappears.
+    // The standalone widget is parented to its drawer slot, so it follows the drawer animation and hides with the slot.
     private static void SyncDrawerButton()
     {
         if (disabled) return;
@@ -824,8 +824,6 @@ internal static class NativeAchievements
                     // still on screen, so counter it this frame instead of letting the icon pop out (#489).
                     NativeHomeUI.ShowJournalWidget(box, null);
                 }
-                else if ((widget as WidgetInstance)?.Widget is WidgetTemplate template && !template.IsDesiredHidden)
-                    widget.Hide();
                 return;
             }
             // Settled drawer: a retail hide between label scans is countered this frame, not at the next scan.
