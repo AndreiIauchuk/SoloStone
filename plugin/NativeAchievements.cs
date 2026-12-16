@@ -824,10 +824,6 @@ internal static class NativeAchievements
                     // still on screen, so counter it this frame instead of letting the icon pop out (#489).
                     NativeHomeUI.ShowJournalWidget(box, null);
                 }
-                // Without its slot the widget is unparented and would float over other screens (#425).
-                else if (!NativeHomeUI.JournalWidgetParented(box)
-                    && (widget as WidgetInstance)?.Widget is WidgetTemplate template && !template.IsDesiredHidden)
-                    widget.Hide();
                 return;
             }
             // Settled drawer: a retail hide between label scans is countered this frame, not at the next scan.
