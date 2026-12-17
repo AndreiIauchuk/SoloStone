@@ -142,6 +142,8 @@ internal sealed class TurnLine
 internal static class TurnSearchTrace
 {
     [ThreadStatic] internal static Action<string, IReadOnlyList<BotAction>, double> Observe;
+    // Process-wide sink (set by the client bridge) for one "value-breakdown" line per scored finalist; null = nothing is built.
+    internal static volatile Action<string> Breakdown;
 }
 
 internal sealed class TurnBeam : INodeJob
@@ -804,7 +806,9 @@ public sealed class TurnPlannerJob : INodeJob
             if (!reply.IsDone) reply.StepNode();
             if (reply.IsDone) {
                 var line = leaves[index++]; line.Value = reply.Value; line.Survival = reply.Survival;
+                double? replySurvival = reply.Survival, softVeto = 0;
                 if (line.Survival.HasValue && GoldenAblation.SoftVeto) {
+                    softVeto = (1 - line.Survival.Value) * 400;
                     // Probability-weighted loss instead of a lexicographic veto of every risky line.
                     line.Value = reply.Value - (1 - line.Survival.Value) * 400; line.Survival = null;
                 }
@@ -817,6 +821,9 @@ public sealed class TurnPlannerJob : INodeJob
                     line.Value = -1000000 + line.Survival.Value * 500 + Math.Atan(line.Resistance) * 100
                         + Math.Atan(line.FaceDamage) + Math.Atan(-line.UnusedResources) * .01;
                 }
+                TurnSearchTrace.Breakdown?.Invoke(NpcAiLog.Breakdown(profile.Id, line.Actions.Select(a => a.ToString()), line.Value, line.Survival, line.Resistance,
+                    line.FaceDamage, line.UnusedResources, GoldenAblation.MeanReply ? 0 : profile.Personality.ReplyBlendBeta, reply.Outcomes, reply.Untested,
+                    replySurvival, softVeto.Value));
                 ObserveLeaf?.Invoke(line, "reply");
                 TurnSearchTrace.Observe?.Invoke("reply", line.Actions, line.Value);
                 scored.Add(line); reply = null;

@@ -774,6 +774,7 @@ internal static partial class ClientBridge
         match.TimerTrace = line => log.LogInfo("PLAYER_TURN_TIMER " + line);
         match.NativePresentationInputReady = NpcPresentationInputReady;
         match.BotTrace = line => { log.LogInfo("LOCAL_AI " + line); NpcAiLog.Add(line); };
+        TurnSearchTrace.Breakdown = match.BotTrace;
         match.ChoiceTrace = line => log.LogInfo("LOCAL_CHOICE_OPEN " + line);
         match.EventTrace = line => log.LogInfo("MATCH_EVENT " + line);
 #if !SOLOSTONE_RELEASE

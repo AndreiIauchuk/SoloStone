@@ -18,6 +18,13 @@ internal static class NpcAiLogTests
         NpcAiLog.Add("match=m turn=1 action=x candidates=[a=1]");
         NpcAiLog.Add("npc=elite turn-summary turn=1 actions=1");
         Check(NpcAiLog.Snapshot().Length == 4, "decision, candidate and summary lines are kept, newest last");
+        string doomed = NpcAiLog.Breakdown("elite", new[] { "HERO_POWER", "END_TURN" }, -999672.6, .25, 3, 7, 2, .5, null, null, null, 0);
+        Check(doomed.Contains("path=doomed base=-1000000 survival=0.25(x500=125) resistance=3(atan*100=124.905) faceDamage=7(atan=1.429)"), "doomed breakdown terms");
+        string blend = NpcAiLog.Breakdown("elite", new string[0], 10, null, 0, 0, 0, .5, new[] { new KeyValuePair<double, double>(0, 1), new KeyValuePair<double, double>(40, 1) },
+            new[] { new KeyValuePair<double, double>(0, 1), new KeyValuePair<double, double>(0, 1) }, 1, 12);
+        Check(blend.Contains("path=blend beta=0.5 mean=20 worstQuartile=0 sampleCount=2 scores=0:1,40:1 untested=0 survival=1 softVeto=-12"), "blend breakdown terms");
+        NpcAiLog.Add(blend);
+        Check(NpcAiLog.Snapshot().Length == 5, "value-breakdown lines are kept");
         for (int i = 0; i < NpcAiLog.Capacity + 20; i++) NpcAiLog.Add("npc=elite turn=" + i + " reuse=0");
         var lines = NpcAiLog.Snapshot();
         Check(lines.Length == NpcAiLog.Capacity && lines[^1].Contains("turn=" + (NpcAiLog.Capacity + 19) + " "), "capped to the newest lines");
