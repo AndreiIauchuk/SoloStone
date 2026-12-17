@@ -176,8 +176,9 @@ internal static class NativeMatchTracker
     {
         if (tracked == null) return;
         CardArt.Clear();
+        NpcAiLog.Clear();
         tracked = null; view = null; observedHistory = -1; lastSummary = null; measuredView = null; drawnWidth = 0f; deckName = title = "Deck";
-        panelShown = resizing = scrollDragging = false; listScroll = 0f; fittedWidth = -1f;
+        panelShown = resizing = scrollDragging = aiView = false; listScroll = 0f; fittedWidth = -1f;
         stats = null; recordLine = null;
         opponent = null; opponentName = opponentTitle = "Opponent"; opponentClass = ""; measuredOpponent = null; opponentWidth = 0f;
         NativeCardChips.Forget();
@@ -302,7 +303,7 @@ internal static class NativeMatchTracker
             Styles(Mathf.Max(8, Mathf.RoundToInt(line)));
             float pad = line * .35f;
             // The header's title keeps clear of the resize handle on its left and the minimize button on its right.
-            float handleSize = line * .8f, buttonSize = line * 1.1f, headerRoom = handleSize + pad + buttonSize;
+            float handleSize = line * .8f, buttonSize = line * 1.1f, headerRoom = handleSize + pad + buttonSize * 2 + pad;
             if (!ReferenceEquals(measuredView, view) || measuredRow != styleRow)
             {
                 nameWidth = view.Unknown > 0 ? Measure("Unknown card", name).x : 0f;
@@ -341,6 +342,9 @@ internal static class NativeMatchTracker
             GUI.DrawTexture(buttonArea, countBox);
             Text(buttonArea, minimized ? "+" : "–", number, Align.Center);
             minimizeRect = buttonArea;
+            aiRect = new Rect(buttonArea.x - pad - buttonSize, buttonArea.y, buttonSize, buttonSize);
+            GUI.DrawTexture(aiRect, countBox);
+            Text(aiRect, "AI", small, Align.Center);
             handleRect = minimized ? Rect.zero : new Rect(x, panelTop, handleSize + pad * 2, handleSize + pad * 2);
             if (!minimized) Grip(x + pad, panelTop + pad, handleSize);
             panelShown = true; panelRect = panelArea; shownDefaultWidth = defaultWidth; shownDefaultHeight = defaultHeight;
@@ -361,7 +365,16 @@ internal static class NativeMatchTracker
             }
             // The list scrolls between the header and the footer when the panel is shorter than it.
             float viewHeight = Mathf.Max(0f, panelHeight - headerHeight - footerHeight);
-            listContent = lines * row;
+            string[] ai = aiView ? NpcAiLog.Snapshot() : null;
+            float[] aiHeights = null;
+            if (ai != null)
+            {
+                if (aiStyle == null || aiStyleRow != styleRow) { aiStyle = new GUIStyle(small) { wordWrap = true }; aiStyleRow = styleRow; }
+                aiHeights = new float[ai.Length];
+                for (int i = 0; i < ai.Length; i++) { aiHeights[i] = aiStyle.CalcHeight(new GUIContent(ai[i]), inner - pad); listContent += aiHeights[i]; }
+                if (aiSeen != NpcAiLog.Version) { aiSeen = NpcAiLog.Version; listScroll = float.MaxValue; }
+            }
+            else listContent = lines * row;
             listScroll = TrackerSizing.ClampScroll(listScroll, listContent, viewHeight);
             var list = new Rect(x, y, panelWidth, viewHeight);
             listRect = list; listViewHeight = viewHeight;
@@ -370,17 +383,25 @@ internal static class NativeMatchTracker
             try
             {
                 float ly = -listScroll;
-                foreach (var entry in view.Rows)
+                if (ai != null)
                 {
-                    if (ly + row > 0 && ly < viewHeight)
-                    {
-                        Row(pad, ly, listWidth, row, entry.Id, entry.Cost.ToString(), entry.Name, entry.Count, entry.Legendary);
-                        HoverIn(entry.Id, new Rect(pad, ly, listWidth, row), list);
-                        if (columns) Rates(columnsX, ly, columnWidth, row, stats.For(entry.Id), entry.Count > 0);
-                    }
-                    ly += row;
+                    for (int i = 0; i < ai.Length; ly += aiHeights[i++])
+                        if (ly + aiHeights[i] > 0 && ly < viewHeight) GUI.Label(new Rect(pad, ly, inner - pad, aiHeights[i]), ai[i], aiStyle);
                 }
-                if (view.Unknown > 0 && ly + row > 0 && ly < viewHeight) Row(pad, ly, listWidth, row, null, "?", "Unknown card", view.Unknown, false);
+                else
+                {
+                    foreach (var entry in view.Rows)
+                    {
+                        if (ly + row > 0 && ly < viewHeight)
+                        {
+                            Row(pad, ly, listWidth, row, entry.Id, entry.Cost.ToString(), entry.Name, entry.Count, entry.Legendary);
+                            HoverIn(entry.Id, new Rect(pad, ly, listWidth, row), list);
+                            if (columns) Rates(columnsX, ly, columnWidth, row, stats.For(entry.Id), entry.Count > 0);
+                        }
+                        ly += row;
+                    }
+                    if (view.Unknown > 0 && ly + row > 0 && ly < viewHeight) Row(pad, ly, listWidth, row, null, "?", "Unknown card", view.Unknown, false);
+                }
             }
             finally { GUI.EndGroup(); }
             y += viewHeight;
@@ -404,7 +425,10 @@ internal static class NativeMatchTracker
 
     // The deck tracker's input state and the rectangles its last repaint drew, for HandleInput.
     private static bool panelShown, resizing, scrollDragging;
-    private static Rect panelRect, handleRect, minimizeRect, listRect, dragScrollTrack;
+    private static Rect panelRect, handleRect, minimizeRect, aiRect, listRect, dragScrollTrack;
+    private static bool aiView;
+    private static int aiSeen = -1, aiStyleRow;
+    private static GUIStyle aiStyle;
     private static float shownDefaultWidth, shownDefaultHeight, listContent, listViewHeight, listScroll, scrollStep, thumbMinimum, fittedWidth = -1f;
     private static float dragWidthShare = 1f, dragHeightShare = 1f, dragStartWidthShare, dragStartHeightShare, scrollGrab;
     private static Vector2 dragStart, globalMouse;
@@ -465,6 +489,7 @@ internal static class NativeMatchTracker
                 catch (Exception error) { log?.LogWarning("MATCH_TRACKER can't save the minimized state: " + error.Message); }
                 current.Use();
             }
+            else if (aiRect.Contains(mouse)) { aiView = !aiView; listScroll = float.MaxValue; aiSeen = -1; current.Use(); }
             else if (handleRect.width > 0f && handleRect.Contains(mouse))
             {
                 resizing = true; dragStart = mouse;

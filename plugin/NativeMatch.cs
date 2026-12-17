@@ -2652,6 +2652,7 @@ public sealed class NativeMatch
             npcPresentation?.Queue(NpcReaction.HumanBigTurn, publicEventIndex);
         npcLastPublicValue = value;
         npcTurnStartValue = value; npcBigTurnSeen = false;
+        if (npcRunner == null) { var b = npcProfile.Budget; NpcAiLog.Begin(npcProfile.Id, b.TurnNodes, b.PlanNodes, b.LethalNodes, b.TurnSearchSeconds); }
         npcRunner = npcRunner ?? new NpcTurnRunner(npcProfile, MatchId, NpcClock, NpcCanAct,
             () => new GoldenContext(Game.Turn, ++decisionIndex, unchecked(997 * Game.Turn + decisionIndex * 31), npcProfile),
             BeginNpcDecision, NpcFallback, ActNpc, () => NativeNpcIdle?.Invoke() ?? true,
