@@ -11,6 +11,13 @@ internal sealed class MatchTrackerSettings
     private readonly ConfigEntry<bool> deckTracker, attackCounter, turnCountdown, cardArt, deckStats, mulliganGuide, opponentTracker, cardChips, secretHelper, counterChips, cardHistory;
     private readonly ConfigEntry<bool>[] all;
     private readonly ConfigEntry<KeyCode> toggle, statsKey;
+    // The deck tracker's size as a percentage of its default (TrackerSizing) and whether it is collapsed to its header. They are
+    // saved when a drag ends or the button is clicked, not by Enable All / Disable All.
+    private readonly ConfigEntry<int> panelWidth, panelHeight;
+    private readonly ConfigEntry<bool> panelMinimized;
+    internal float PanelWidthShare => TrackerSizing.WidthShare(TrackerSizing.FromPercent(panelWidth.Value));
+    internal float PanelHeightShare => TrackerSizing.HeightShare(TrackerSizing.FromPercent(panelHeight.Value));
+    internal bool PanelMinimized { get => panelMinimized.Value; set => Save(panelMinimized, value); }
     // The Options checkboxes write through these setters: each saves at once, and a failed save restores the previous value.
     internal bool DeckTracker { get => deckTracker.Value; set => Save(deckTracker, value); }
     internal bool AttackCounter { get => attackCounter.Value; set => Save(attackCounter, value); }
@@ -60,6 +67,12 @@ internal sealed class MatchTrackerSettings
             "In a match, while the opponent has a hidden Secret, list the Secrets their class could have beside their hero and dim the ones your plays have ruled out. Hover a name for its text. Off by default. Also in Options > Tracker Options.");
         statsKey = file.Bind("Display", "DeckStatsKey", KeyCode.S,
             "The key that shows and hides the card win rates in the deck tracker during a match.");
+        panelWidth = file.Bind("Display", "DeckTrackerWidthPercent", 100,
+            "The deck tracker's width as a percentage of its full width (50 to 100). Drag the handle in its top-left corner during a match.");
+        panelHeight = file.Bind("Display", "DeckTrackerHeightPercent", 100,
+            "The deck tracker's height as a percentage of its full height (75 to 100). Drag the handle in its top-left corner during a match; the card list scrolls when it is shorter.");
+        panelMinimized = file.Bind("Display", "DeckTrackerMinimized", false,
+            "Collapse the deck tracker to its title bar. The button in its top-right corner does this and restores it.");
         all = new[] { turnCountdown, deckTracker, attackCounter, cardArt, deckStats, mulliganGuide, opponentTracker, cardChips, secretHelper, counterChips, cardHistory };
     }
 
@@ -81,9 +94,27 @@ internal sealed class MatchTrackerSettings
         finally { file.SaveOnConfigSet = automatic; }
     }
 
-    private void Save(ConfigEntry<bool> entry, bool value)
+    // Saves the deck tracker's size (shares of its default, clamped) in one write; a failed save restores both.
+    internal void SetPanelSize(float widthShare, float heightShare)
     {
-        bool previous = entry.Value, automatic = file.SaveOnConfigSet;
+        int width = TrackerSizing.ToPercent(TrackerSizing.WidthShare(widthShare)), height = TrackerSizing.ToPercent(TrackerSizing.HeightShare(heightShare));
+        int previousWidth = panelWidth.Value, previousHeight = panelHeight.Value;
+        if (width == previousWidth && height == previousHeight) return;
+        bool automatic = file.SaveOnConfigSet;
+        try
+        {
+            file.SaveOnConfigSet = false;
+            panelWidth.Value = width; panelHeight.Value = height;
+            try { file.Save(); }
+            catch { panelWidth.Value = previousWidth; panelHeight.Value = previousHeight; throw; }
+        }
+        finally { file.SaveOnConfigSet = automatic; }
+    }
+
+    private void Save<T>(ConfigEntry<T> entry, T value)
+    {
+        T previous = entry.Value;
+        bool automatic = file.SaveOnConfigSet;
         try
         {
             file.SaveOnConfigSet = false;

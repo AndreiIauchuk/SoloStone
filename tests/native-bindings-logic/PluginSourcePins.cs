@@ -140,6 +140,14 @@ internal static class PluginSourcePins
         CollectionUiPins(root, failures);
         ArenaV02Pins(root, failures);
         FeatsDrawerPins(root, failures);
+        string trackerSource = File.ReadAllText(Path.Combine(root, "plugin/NativeMatchTracker.cs"));
+        if (!trackerSource.Contains("TrackerSizing.Size(defaultWidth, widthShare, TrackerSizing.MinWidthShare)")
+            || !trackerSource.Contains("TrackerSizing.Size(defaultHeight, heightShare, TrackerSizing.MinHeightShare)")
+            || !trackerSource.Contains("settings.SetPanelSize(dragWidthShare, dragHeightShare)")
+            || !trackerSource.Contains("if (!panelShown)"))
+            failures.Add("deck tracker panel must size through TrackerSizing, save its size when a drag ends, and take input only while its panel is shown");
+        if (File.ReadAllText(Path.Combine(root, "plugin/OfflineProbe.cs")).Contains("NativeMatchTracker.Draw") == false)
+            failures.Add("OfflineProbe.OnGUI must still call NativeMatchTracker.Draw (it carries the tracker's mouse and wheel events)");
         if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
         Console.WriteLine("PASS plugin source-text pins (achievement toast, reward UI, format lock, shop open, creation portrait, deck-code import, Dungeon Run, collection reprints, Arena v0.2, Feats drawer)");
     }

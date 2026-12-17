@@ -13,7 +13,10 @@ using static MatchOverlay;
 // The attack counters (off by default): a number beside each hero (AttackCounter), from the public board. The list and the
 // counters refresh only when the native board has settled (ClientBridge.BoardSettled), so a draw never leaves the list, and an
 // attack never changes a counter, before its animation shows it. Before the first refresh the deck tracker shows the chosen
-// decklist. None takes input or changes game state; the toggle key (MatchOverlay) only hides them. Every path fails closed: an
+// decklist. The overlays only read: the toggle key (MatchOverlay) hides them. The deck tracker alone takes input, on its own panel: a handle
+// in its top-left corner resizes it (TrackerSizing: at most its full size, at least half the width and three quarters of the height),
+// a button in its top-right corner collapses it to its title bar, and a list taller than the panel scrolls (wheel or scrollbar). Size and
+// minimized state are saved in the plugin's config (MatchTrackerSettings). Every path fails closed: an
 // error disables them for the session with one warning.
 // The opponent tracker: a panel down the left edge listing the opponent's cards the player has seen (OpponentTrackerRows), from the
 // engine's history as the player's fair view shows it (HistoryFacts.ProjectForFairView, the view the NPC plays from, here for the
@@ -174,6 +177,7 @@ internal static class NativeMatchTracker
         if (tracked == null) return;
         CardArt.Clear();
         tracked = null; view = null; observedHistory = -1; lastSummary = null; measuredView = null; drawnWidth = 0f; deckName = title = "Deck";
+        panelShown = resizing = scrollDragging = false; listScroll = 0f; fittedWidth = -1f;
         stats = null; recordLine = null;
         opponent = null; opponentName = opponentTitle = "Opponent"; opponentClass = ""; measuredOpponent = null; opponentWidth = 0f;
         NativeCardChips.Forget();
@@ -246,7 +250,7 @@ internal static class NativeMatchTracker
     private static DeckTrackerView measuredView;
     private static int measuredRow;
     private static float nameWidth, drawnWidth;
-    internal static float PanelWidth(int height) => drawnWidth > 0 ? drawnWidth : height * RowShare * WidthRows;
+    internal static float PanelWidth(int height) => panelShown && panelRect.width > 0 ? panelRect.width : drawnWidth > 0 ? drawnWidth : height * RowShare * WidthRows;
     // The header names the chosen deck; a name too long for the widest panel ends in an ellipsis.
     private static string deckName = "Deck", title = "Deck";
 
@@ -261,13 +265,22 @@ internal static class NativeMatchTracker
         return "…";
     }
 
-    // Called from OfflineProbe.OnGUI. Repaint only: it takes no input.
+    // Called from OfflineProbe.OnGUI. Everything is drawn on Repaint; the deck tracker also takes input (HandleInput) on the
+    // mouse and wheel events, against the rectangles its last repaint stored.
     internal static void Draw()
     {
         // Unity can repaint while the startup client check is still waiting to initialize gameplay.
-        if (settings == null || failed || MatchOverlay.Hidden || Event.current.type != EventType.Repaint) return;
+        if (settings == null || failed) return;
+        if (MatchOverlay.Hidden) { panelShown = false; resizing = scrollDragging = false; return; }
+        var type = Event.current.type;
+        if (type != EventType.Repaint)
+        {
+            try { HandleInput(); } catch (Exception error) { Fail(error); }
+            return;
+        }
         try
         {
+            panelShown = false;
             if (settings.AttackCounter) { Counter(friendlyHero, friendlyAttack, false); Counter(opposingHero, opposingAttack, true); }
             hoveredId = null;
             if (settings.OpponentTracker && !opponentFailed) DrawOpponent();
@@ -275,7 +288,7 @@ internal static class NativeMatchTracker
             if (settings.CardHistory) NativeCardHistory.Draw();
             if (settings.SecretHelper) NativeSecretHelper.Draw();
             if (settings.MulliganGuide && stats != null) MulliganGuide();
-            if (!settings.DeckTracker || view == null) return;
+            if (!settings.DeckTracker || view == null) { resizing = scrollDragging = false; return; }
             bool statsShown = settings.DeckStats && stats != null, columns = statsShown && MatchOverlay.StatsShown;
             int height = Screen.height, width = Screen.width;
             int lines = view.Rows.Count + (view.Unknown > 0 ? 1 : 0);
@@ -288,45 +301,90 @@ internal static class NativeMatchTracker
             if (row < height * TextShare * .75f) { row = available / (lines + 1.6f + extra); line = row; }
             Styles(Mathf.Max(8, Mathf.RoundToInt(line)));
             float pad = line * .35f;
+            // The header's title keeps clear of the resize handle on its left and the minimize button on its right.
+            float handleSize = line * .8f, buttonSize = line * 1.1f, headerRoom = handleSize + pad + buttonSize;
             if (!ReferenceEquals(measuredView, view) || measuredRow != styleRow)
             {
                 nameWidth = view.Unknown > 0 ? Measure("Unknown card", name).x : 0f;
                 foreach (var entry in view.Rows) nameWidth = Mathf.Max(nameWidth, Measure(entry.Name, name).x);
                 // Row(): cost badge, a gap, the name, then the count column. The header: the deck's name. The last line: the counts.
                 float needed = Mathf.Max(pad * 2 + row * .86f + line * .35f + nameWidth + row * 1.2f,
-                    pad * 2 + Mathf.Max(Measure(deckName, header).x, Measure(Counts(10, 99), name).x));
+                    pad * 2 + headerRoom + Measure(deckName, header).x, pad * 2 + Measure(Counts(10, 99), name).x);
                 drawnWidth = Mathf.Clamp(needed, height * RowShare * WidthRows, height * RowShare * MaxWidthRows);
-                title = Fit(deckName, drawnWidth - pad * 2, header);
                 measuredView = view; measuredRow = styleRow;
+                fittedWidth = -1f;
             }
-            float column = line * ColumnRows, listWidth = drawnWidth - pad * 2;
-            float panelWidth = drawnWidth + (columns ? column * ColumnNames.Length : 0f);
+            // The default size is the panel's full size: also its maximum. The player's size is a share of it.
+            float column = line * ColumnRows;
+            float defaultWidth = drawnWidth + (columns ? column * ColumnNames.Length : 0f);
+            float headerHeight = pad + line * (1.3f + (statsShown ? StatsLine : 0f) + (columns ? StatsLine : 0f));
+            float footerHeight = pad + line * ((view.UnseenRemoved > 0 ? 1f : 0f) + (columns ? StatsLine : 0f) + 1f);
+            float defaultHeight = headerHeight + footerHeight + lines * row;
+            float widthShare = resizing ? dragWidthShare : settings.PanelWidthShare, heightShare = resizing ? dragHeightShare : settings.PanelHeightShare;
+            bool minimized = settings.PanelMinimized;
+            float panelWidth = TrackerSizing.Size(defaultWidth, widthShare, TrackerSizing.MinWidthShare);
+            float restoredHeight = TrackerSizing.Size(defaultHeight, heightShare, TrackerSizing.MinHeightShare);
+            // Anchored at the right edge and at the bottom of the full-size panel, so the top-left handle moves with the drag.
             float x = width - height * MarginShare - panelWidth;
-            float panelHeight = pad * 2 + line * (1.3f + extra) + lines * row;
-            GUI.DrawTexture(new Rect(x, top, panelWidth, panelHeight), panel);
-            float y = top + pad, inner = panelWidth - pad * 2;
-            Text(new Rect(x + pad, y, inner, line * 1.3f), title, header, Align.Left);
+            float panelTop = top + defaultHeight - restoredHeight;
+            float panelHeight = minimized ? pad * 2 + line * 1.3f : restoredHeight;
+            var panelArea = new Rect(x, panelTop, panelWidth, panelHeight);
+            float scale = panelWidth / defaultWidth;
+            float columnWidth = column * scale, listWidth = panelWidth - pad * 2 - (columns ? columnWidth * ColumnNames.Length : 0f);
+            float titleWidth = panelWidth - pad * 2 - headerRoom;
+            if (!Mathf.Approximately(fittedWidth, titleWidth)) { fittedWidth = titleWidth; title = Fit(deckName, titleWidth, header); }
+            GUI.DrawTexture(panelArea, panel);
+            float y = panelTop + pad, inner = panelWidth - pad * 2;
+            Text(new Rect(x + pad + handleSize + pad, y, titleWidth, line * 1.3f), title, header, Align.Left);
+            // The minimize / restore button, top right; the resize handle, top left (hidden while minimized).
+            var buttonArea = new Rect(x + panelWidth - pad - buttonSize, y + (line * 1.3f - buttonSize) / 2f, buttonSize, buttonSize);
+            GUI.DrawTexture(buttonArea, countBox);
+            Text(buttonArea, minimized ? "+" : "–", number, Align.Center);
+            minimizeRect = buttonArea;
+            handleRect = minimized ? Rect.zero : new Rect(x, panelTop, handleSize + pad * 2, handleSize + pad * 2);
+            if (!minimized) Grip(x + pad, panelTop + pad, handleSize);
+            panelShown = true; panelRect = panelArea; shownDefaultWidth = defaultWidth; shownDefaultHeight = defaultHeight;
+            scrollStep = line * .9f; listRect = Rect.zero; listContent = 0f;
+            if (minimized) { dragScrollTrack = Rect.zero; Preview(panelArea, true); return; }
             y += line * 1.3f;
             if (statsShown)
             {
                 Text(new Rect(x + pad, y, inner, line * StatsLine), recordLine ?? "", small, Align.Left);
                 y += line * StatsLine;
             }
-            float columnsX = x + pad + listWidth;
+            float columnsX = pad + listWidth;
             if (columns)
             {
                 for (int i = 0; i < ColumnNames.Length; i++)
-                    Text(new Rect(columnsX + column * i, y, column, line * StatsLine), ColumnNames[i], small, Align.Center);
+                    Text(new Rect(x + columnsX + columnWidth * i, y, columnWidth, line * StatsLine), ColumnNames[i], small, Align.Center);
                 y += line * StatsLine;
             }
-            foreach (var entry in view.Rows)
+            // The list scrolls between the header and the footer when the panel is shorter than it.
+            float viewHeight = Mathf.Max(0f, panelHeight - headerHeight - footerHeight);
+            listContent = lines * row;
+            listScroll = TrackerSizing.ClampScroll(listScroll, listContent, viewHeight);
+            var list = new Rect(x, y, panelWidth, viewHeight);
+            listRect = list; listViewHeight = viewHeight;
+            globalMouse = Event.current.mousePosition;
+            GUI.BeginGroup(list, new GUIContent(), emptyStyle = emptyStyle ?? new GUIStyle());
+            try
             {
-                Row(x + pad, y, listWidth, row, entry.Id, entry.Cost.ToString(), entry.Name, entry.Count, entry.Legendary);
-                Hover(entry.Id, new Rect(x + pad, y, listWidth, row));
-                if (columns) Rates(columnsX, y, column, row, stats.For(entry.Id), entry.Count > 0);
-                y += row;
+                float ly = -listScroll;
+                foreach (var entry in view.Rows)
+                {
+                    if (ly + row > 0 && ly < viewHeight)
+                    {
+                        Row(pad, ly, listWidth, row, entry.Id, entry.Cost.ToString(), entry.Name, entry.Count, entry.Legendary);
+                        HoverIn(entry.Id, new Rect(pad, ly, listWidth, row), list);
+                        if (columns) Rates(columnsX, ly, columnWidth, row, stats.For(entry.Id), entry.Count > 0);
+                    }
+                    ly += row;
+                }
+                if (view.Unknown > 0 && ly + row > 0 && ly < viewHeight) Row(pad, ly, listWidth, row, null, "?", "Unknown card", view.Unknown, false);
             }
-            if (view.Unknown > 0) { Row(x + pad, y, listWidth, row, null, "?", "Unknown card", view.Unknown, false); y += row; }
+            finally { GUI.EndGroup(); }
+            y += viewHeight;
+            DrawScrollbar(list, line, pad);
             if (view.UnseenRemoved > 0)
             {
                 Text(new Rect(x + pad, y, inner, line), view.UnseenRemoved + (view.UnseenRemoved == 1 ? " card" : " cards") + " left unseen", note, Align.Left);
@@ -339,9 +397,123 @@ internal static class NativeMatchTracker
                 y += line * StatsLine;
             }
             Text(new Rect(x + pad, y, inner, line), Counts(friendlyHand, view.Remaining), name, Align.Left);
-            Preview(new Rect(x, top, panelWidth, panelHeight), true);
+            Preview(panelArea, true);
         }
         catch (Exception error) { Fail(error); }
+    }
+
+    // The deck tracker's input state and the rectangles its last repaint drew, for HandleInput.
+    private static bool panelShown, resizing, scrollDragging;
+    private static Rect panelRect, handleRect, minimizeRect, listRect, dragScrollTrack;
+    private static float shownDefaultWidth, shownDefaultHeight, listContent, listViewHeight, listScroll, scrollStep, thumbMinimum, fittedWidth = -1f;
+    private static float dragWidthShare = 1f, dragHeightShare = 1f, dragStartWidthShare, dragStartHeightShare, scrollGrab;
+    private static Vector2 dragStart, globalMouse;
+    private static GUIStyle emptyStyle;
+
+    // The resize handle: an L in the panel's top-left corner.
+    private static Texture2D light;
+    private static void Grip(float x, float y, float size)
+    {
+        float thick = Mathf.Max(2f, size * .18f);
+        light = light ?? Solid(Color.white);
+        GUI.color = new Color(1f, 1f, 1f, .75f);
+        GUI.DrawTexture(new Rect(x, y, size, thick), light);
+        GUI.DrawTexture(new Rect(x, y, thick, size), light);
+        GUI.color = Color.white;
+    }
+
+    // The scrollbar's thumb, in the right padding beside the list; it only shows when the list is longer than its view.
+    private static void DrawScrollbar(Rect list, float line, float pad)
+    {
+        dragScrollTrack = Rect.zero;
+        if (listContent <= listViewHeight + 1f || listViewHeight <= 0f) return;
+        float barWidth = Mathf.Max(3f, Mathf.Min(pad * .8f, line * .25f));
+        thumbMinimum = line * 1.2f;
+        float thumb = TrackerSizing.ThumbLength(listContent, listViewHeight, thumbMinimum);
+        float offset = TrackerSizing.ThumbOffset(listScroll, listContent, listViewHeight, thumb);
+        light = light ?? Solid(Color.white);
+        GUI.color = new Color(1f, 1f, 1f, .5f);
+        GUI.DrawTexture(new Rect(list.xMax - pad + (pad - barWidth) / 2f, list.y + offset, barWidth, thumb), light);
+        GUI.color = Color.white;
+        dragScrollTrack = new Rect(list.xMax - pad, list.y, pad, listViewHeight);
+    }
+
+    // Mouse and wheel events over the deck tracker. A click or wheel turn on the panel is used here, so the rest of the IMGUI does not
+    // see it; the game reads the mouse through its own input, which a plain IMGUI overlay can't stop (see docs/TESTING.md).
+    private static void HandleInput()
+    {
+        var current = Event.current;
+        var type = current.type;
+        // A plain move (no button held) or a fresh press while a drag is open means its mouse-up was lost: finish the drag now.
+        if ((resizing || scrollDragging) && (type == EventType.MouseMove || type == EventType.MouseDown)) EndDrag();
+        if (type != EventType.MouseDown && type != EventType.MouseDrag && type != EventType.MouseUp && type != EventType.ScrollWheel) return;
+        if (!panelShown) { if (type == EventType.MouseUp) resizing = scrollDragging = false; return; }
+        Vector2 mouse = current.mousePosition;
+        if (type == EventType.ScrollWheel)
+        {
+            if (!panelRect.Contains(mouse)) return;
+            if (!settings.PanelMinimized) listScroll = TrackerSizing.ClampScroll(listScroll + current.delta.y * scrollStep, listContent, listViewHeight);
+            current.Use();
+            return;
+        }
+        if (type == EventType.MouseDown)
+        {
+            if (current.button != 0) { if (panelRect.Contains(mouse)) current.Use(); return; }
+            if (minimizeRect.Contains(mouse))
+            {
+                try { settings.PanelMinimized = !settings.PanelMinimized; }
+                catch (Exception error) { log?.LogWarning("MATCH_TRACKER can't save the minimized state: " + error.Message); }
+                current.Use();
+            }
+            else if (handleRect.width > 0f && handleRect.Contains(mouse))
+            {
+                resizing = true; dragStart = mouse;
+                dragStartWidthShare = dragWidthShare = settings.PanelWidthShare; dragStartHeightShare = dragHeightShare = settings.PanelHeightShare;
+                current.Use();
+            }
+            else if (dragScrollTrack.width > 0f && dragScrollTrack.Contains(mouse))
+            {
+                float thumb = TrackerSizing.ThumbLength(listContent, listViewHeight, thumbMinimum);
+                float offset = TrackerSizing.ThumbOffset(listScroll, listContent, listViewHeight, thumb);
+                float thumbTop = listRect.y + offset;
+                scrollGrab = mouse.y >= thumbTop && mouse.y <= thumbTop + thumb ? mouse.y - thumbTop : thumb / 2f;
+                scrollDragging = true;
+                listScroll = TrackerSizing.ScrollAtThumbOffset(mouse.y - listRect.y - scrollGrab, listContent, listViewHeight, thumb);
+                current.Use();
+            }
+            else if (panelRect.Contains(mouse)) current.Use();
+            return;
+        }
+        if (type == EventType.MouseDrag)
+        {
+            if (resizing)
+            {
+                // The panel is anchored at its right and bottom: dragging the top-left corner left or up grows it.
+                dragWidthShare = TrackerSizing.ShareAfterDrag(dragStartWidthShare, shownDefaultWidth, dragStart.x - mouse.x, TrackerSizing.MinWidthShare);
+                dragHeightShare = TrackerSizing.ShareAfterDrag(dragStartHeightShare, shownDefaultHeight, dragStart.y - mouse.y, TrackerSizing.MinHeightShare);
+                current.Use();
+            }
+            else if (scrollDragging)
+            {
+                float thumb = TrackerSizing.ThumbLength(listContent, listViewHeight, thumbMinimum);
+                listScroll = TrackerSizing.ScrollAtThumbOffset(mouse.y - listRect.y - scrollGrab, listContent, listViewHeight, thumb);
+                current.Use();
+            }
+            return;
+        }
+        // MouseUp
+        if (resizing || scrollDragging) { EndDrag(); current.Use(); }
+    }
+
+    // Finishes an open resize or scrollbar drag: saves the dragged size and clears the drag state. Called on mouse-up, and when the
+    // mouse-up never arrives (focus lost, application paused, or a move/press with the drag still open).
+    internal static void EndDrag()
+    {
+        bool wasResizing = resizing;
+        resizing = scrollDragging = false;
+        if (!wasResizing || settings == null) return;
+        try { settings.SetPanelSize(dragWidthShare, dragHeightShare); }
+        catch (Exception error) { log?.LogWarning("MATCH_TRACKER can't save the panel size: " + error.Message); }
     }
 
     // The opponent tracker's panel, down the left edge: the opponent's name and class, the cards seen from their deck, the ones they
@@ -404,6 +576,14 @@ internal static class NativeMatchTracker
     private static void Hover(string id, Rect area)
     {
         if (id != null && area.Contains(Event.current.mousePosition)) { hoveredId = id; hoveredRow = area; }
+    }
+    // A row drawn inside the list's group (`local` is in the group's coordinates, `group` the group in screen coordinates): the
+    // mouse is tested in screen coordinates, and only where the group shows the row.
+    private static void HoverIn(string id, Rect local, Rect group)
+    {
+        if (id == null || !group.Contains(globalMouse)) return;
+        var screen = new Rect(group.x + local.x, group.y + local.y, local.width, local.height);
+        if (screen.Contains(globalMouse)) { hoveredId = id; hoveredRow = screen; }
     }
     private static void Preview(Rect panelArea, bool rightPanel)
     {

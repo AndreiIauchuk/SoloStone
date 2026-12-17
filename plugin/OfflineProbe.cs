@@ -545,12 +545,14 @@ public sealed class OfflineProbe : BaseUnityPlugin
     private void OnGUI() { LocalLadder.Draw(); NativeBrandLabel.Draw(); NativeFpsCounter.Draw(); NativeMatchTracker.Draw(); NativeTurnClock.Draw(); NativeStatsScreen.Draw(); }
     private void OnApplicationPause(bool paused)
     {
+        if (paused) NativeMatchTracker.EndDrag();
         NativeSpellWatchdog.ApplicationPause(paused);
         ClientBridge.ChoiceApplicationPause(paused);
         if (paused) NativeCollectionStatus.FlushPendingSeen(true, true);
     }
     private void OnApplicationFocus(bool focused)
     {
+        if (!focused) NativeMatchTracker.EndDrag();
         NativeSpellWatchdog.ApplicationFocus(focused);
         ClientBridge.ChoiceApplicationFocus(focused);
     }
