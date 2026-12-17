@@ -189,7 +189,7 @@ from the next match. Language and UI Mode apply on the next start. The other set
 - **NPC Deck Guess (Experimental)** lets NPCs guess your deck from the cards you have played.
 - **Show Plain Cards** shows golden, diamond and signature cards in their normal version in matches, yours and the
   NPC's, and a golden hero portrait in its normal version too. Your collection, decks and packs keep them as they are.
-- **Show Opponents' Pets** (on by default): turn it off and NPC opponents bring no pet to the match. Your own pet and its XP
+- **Show Opponents' Pets** (off by default): turn it on and NPC opponents bring a pet to the match. Your own pet and its XP
   are not affected.
 - **Touch Controls** switches between mouse controls and Hearthstone's touch controls right away.
 - **Pace: <tier>** opens the Pace page, and its **Back** returns to this window. The button is hidden during a match.
@@ -197,7 +197,7 @@ from the next match. Language and UI Mode apply on the next start. The other set
 - **UI Mode: <mode>** switches between **Desktop**, **Tablet**, and **Phone** layouts on the next start.
 - **Restore Starter Decks** appears only while you have a starter deck hidden.
 
-**Tracker Options** turns the match overlays on and off. All overlays start **off by default**; use **Enable All / Disable All** to flip them all at once, or toggle each one individually. One column has Countdown, Deck Tracker, Opponent Tracker,
+**Tracker Options** turns the match overlays on and off. All overlays start **off by default** except the **Deck Tracker**, which starts **on**; use **Enable All / Disable All** to flip them all at once, or toggle each one individually. One column has Countdown, Deck Tracker, Opponent Tracker,
 Attack Counter, Secret Helper and Card History. The other has the deck tracker's Card Art, Deck Stats and Mulligan
 Guide, then Hand Chips and Counter Chips. A change applies at once.
 
@@ -231,7 +231,7 @@ in the new one. You can switch Battle.net back afterwards: the copy keeps the fi
 
 ## Match overlays
 
-All match overlays are **off by default**. Turn them all on at once with **Enable All** (or toggle individual overlays) in **Options → Tracker Options**:
+All match overlays are **off by default**, except the **Deck Tracker**, which is **on by default**. Turn them all on at once with **Enable All** (or toggle individual overlays) in **Options → Tracker Options**:
 
 - **Deck Tracker** lists the cards still in your deck down the right edge of the screen, under the deck's name. It
   counts only cards you have seen leave or enter your deck, so a card shuffled in face down shows as "Unknown card".
