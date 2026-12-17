@@ -1446,6 +1446,18 @@ namespace SabberStoneCore.Model
 			if (History)
 				PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
 
+			// Retail turn limit (hearthstone.wiki.gg/wiki/Turn): turn 90 never starts. Both heroes explode and the game
+			// is a draw, before mana, the draw and start-of-turn triggers. Set the tie directly rather than marking the
+			// heroes destroyed, so no hero-resurrection effect (TIME_618) can save one of them.
+			if (Turn > MaxTurns)
+			{
+				Log(LogLevel.INFO, BlockType.PLAY, "Game", !Logging ? "" : $"Turn {Turn} reached the turn limit: draw.");
+				Player1.PlayState = PlayState.TIED;
+				Player2.PlayState = PlayState.TIED;
+				NextStep = Step.FINAL_WRAPUP;
+				return;
+			}
+
 			// set next step
 			NextStep = Step.MAIN_READY;
 		}
@@ -1889,6 +1901,9 @@ namespace SabberStoneCore.Model
 
 	public partial class Game
 	{
+		/// <summary>Last turn a game can reach. At the start of the next one both heroes explode and the game is a draw.</summary>
+		public const int MaxTurns = 89;
+
 		/// <summary>
 		/// Gets or sets the turn count.
 		/// </summary>
