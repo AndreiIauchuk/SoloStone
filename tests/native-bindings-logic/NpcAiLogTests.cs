@@ -25,6 +25,10 @@ internal static class NpcAiLogTests
         Check(blend.Contains("path=blend beta=0.5 mean=20 worstQuartile=0 sampleCount=2 scores=0:1,40:1 untested=0 survival=1 softVeto=-12"), "blend breakdown terms");
         NpcAiLog.Add(blend);
         Check(NpcAiLog.Snapshot().Length == 5, "value-breakdown lines are kept");
+        string sample = NpcAiLog.Sample("elite", new[] { "PLAY_CARD:57(Azure Drake)" }, .125, 12.5, "END_TURN:0", "ownLife=10,hand=2.5");
+        Check(sample == "npc=elite value-breakdown actions=[PLAY_CARD:57(Azure Drake)] sample w=0.125 score=12.5 reply=[END_TURN:0] terms{ownLife=10,hand=2.5}", "sample line");
+        NpcAiLog.Add(sample);
+        Check(NpcAiLog.Snapshot().Length == 6, "sample lines are kept");
         for (int i = 0; i < NpcAiLog.Capacity + 20; i++) NpcAiLog.Add("npc=elite turn=" + i + " reuse=0");
         var lines = NpcAiLog.Snapshot();
         Check(lines.Length == NpcAiLog.Capacity && lines[^1].Contains("turn=" + (NpcAiLog.Capacity + 19) + " "), "capped to the newest lines");

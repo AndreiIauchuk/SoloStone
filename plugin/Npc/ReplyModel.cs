@@ -53,6 +53,10 @@ public sealed class ReplyJob : INodeJob
     private readonly List<KeyValuePair<double, double>> unknowns = new List<KeyValuePair<double, double>>();
     internal IReadOnlyList<KeyValuePair<double, double>> Outcomes => GoldenData.Copy(outcomes);
     internal IReadOnlyList<KeyValuePair<double, double>> Untested => GoldenData.Copy(unknowns);
+    // Per-sample score breakdown for the value-breakdown trace; filled only while TurnSearchTrace.Breakdown is attached.
+    internal sealed class SampleTrace { internal double Weight, Score; internal string Reply, Terms; }
+    internal List<SampleTrace> Trace { get; } = new List<SampleTrace>();
+    private string sampleReply, sampleTerms;
     internal Action<FairBotState, IReadOnlyList<BotAction>, double> ObserveSample { get; set; }
     public bool IsDone { get; private set; }
     public int Nodes { get; private set; }
@@ -180,7 +184,7 @@ public sealed class ReplyJob : INodeJob
             if (!FairHistory.IsPrivate(error)) leaf.FaultReporter?.Invoke("reply-sample-fault index=" + index + " error=" + error);
             if (verification != null) { CompleteSample(sampleValue, verification.VerifiedReplyWinShare, verification.UntestedReplyShare); return; }
             // A failing artificial sample contributes no mass; surviving weights normalize in Blend.
-            index++; beam = null; verification = null; sampleRoot = null; actualRoot = null; actualReply = null; actualLine = null;
+            index++; beam = null; verification = null; sampleRoot = null; actualRoot = null; actualReply = null; actualLine = null; sampleReply = sampleTerms = null;
         }
     }
     private void ScoreSample(double score, IReadOnlyList<BotAction> line, FairBotState state)
@@ -193,6 +197,13 @@ public sealed class ReplyJob : INodeJob
                 ? evaluator.ReplyValue(state.Facts, facts, state.ForReplyHand(facts), terminal: false)
                 : uncertainValue
             : score;
+        if (TurnSearchTrace.Breakdown != null && state != null && !GoldenAblation.LegacyEval) {
+            // Same call as sampleValue above, so the terms sum to the sample's logged score.
+            bool sentinel = Math.Abs(score) >= 999000;
+            sampleTerms = (sentinel ? (score > 0 ? "won " : "lost ") : "")
+                + DeckPlanEvaluator.Explain(() => evaluator.ReplyValue(state.Facts, facts, state.ForReplyHand(facts), terminal: !sentinel));
+            sampleReply = string.Join(";", TurnSearchTrace.Describe(line, sampleRoot.Facts, state.Facts));
+        }
         if (score <= -999000 && line != null && line.Count > 0) {
             // Reserved upstream, independently of how much of R the beam consumed. Each replay action is charged.
             verification = LethalJob.Verify(sampleRoot, line, ReplyModel.VerificationAllowance(line.Count), measureReplies: true);
@@ -201,6 +212,8 @@ public sealed class ReplyJob : INodeJob
     private void CompleteSample(double score, double verifiedLoss, double untested = 0)
     {
         double weight = Samples[index].Weight;
+        if (TurnSearchTrace.Breakdown != null) Trace.Add(new SampleTrace { Weight = weight, Score = score, Reply = sampleReply, Terms = sampleTerms });
+        sampleReply = sampleTerms = null;
         outcomes.Add(new KeyValuePair<double, double>(score, weight));
         // Unknown holdouts are not evidence of survival. Keep their mass separate and rank its lower bound.
         survivals.Add(new KeyValuePair<double, double>(Math.Max(0, 1 - verifiedLoss - untested), weight));

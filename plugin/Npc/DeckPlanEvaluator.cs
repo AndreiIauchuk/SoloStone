@@ -60,38 +60,50 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     {
         double value = Score(reply.Opponent, reply.Own, reply.Turn, 0, leaf.OwnDeckKnowledge, hand,
             leaf.Own.Secrets.Where(c => reply.Opponent.SecretEntityIds.Contains(c.EntityId)), reply, true, terminal);
-        if (GoldenAblation.ReplyHandCost && Math.Abs(value) < 999000) value -= Hand(reply.Own.Hand);
+        if (GoldenAblation.ReplyHandCost && Math.Abs(value) < 999000) value += T("replyHand", -Hand(reply.Own.Hand));
         return value;
+    }
+    // Score-breakdown trace: null normally, so scoring only pays a null check per term. Explain runs one scoring with it on.
+    [ThreadStatic] private static List<KeyValuePair<string, double>> terms;
+    private static double T(string name, double amount) { terms?.Add(new KeyValuePair<string, double>(name, amount)); return amount; }
+    // The nonzero terms of one scoring call as "name=amount"; they sum to its result.
+    internal static string Explain(Func<double> score)
+    {
+        var list = terms = new List<KeyValuePair<string, double>>();
+        try { score(); } finally { terms = null; }
+        return string.Join(",", list.Where(t => t.Value != 0).Select(t => t.Key + "=" + t.Value.ToString("0.###", CultureInfo.InvariantCulture)));
     }
     private double Score(FairPlayer own, FairPlayer enemy, int turn, int damaged, IReadOnlyDictionary<string, int> deck,
         IReadOnlyList<FairCard> hand, IEnumerable<FairCard> secrets, FairFacts facts, bool reversed = false, bool terminal = true)
     {
-        if (terminal && (own.PlayState == PlayState.WON || enemy.PlayState == PlayState.LOST)) return 1000000;
-        if (terminal && (own.PlayState == PlayState.LOST || enemy.PlayState == PlayState.WON)) return -1000000;
-        if (own.PlayState == PlayState.TIED) return -100;
+        if (terminal && (own.PlayState == PlayState.WON || enemy.PlayState == PlayState.LOST)) return T("won", 1000000);
+        if (terminal && (own.PlayState == PlayState.LOST || enemy.PlayState == PlayState.WON)) return T("lost", -1000000);
+        if (own.PlayState == PlayState.TIED) return T("tied", -100);
         var w = W; long life = (long)own.Hero.Health + own.Hero.Armor, otherLife = (long)enemy.Hero.Health + enemy.Hero.Armor;
         double ownDraws = DrawCapacity(own), enemyDraws = DrawCapacity(enemy);
-        double value = (w.OwnLife * k.OwnLife) * LifeUtility(life, turn, true)
-            - (w.EnemyLife * k.EnemyLife) * LifeUtility(otherLife, turn, false)
-            + BoardTotal(own, enemy, ref ownDraws, ref enemyDraws, true) * k.OwnBoard
-            - BoardTotal(enemy, own, ref enemyDraws, ref ownDraws, false) * k.EnemyBoard + Hand(hand)
-            + Math.Min(8, hand.Where(c => !c.Unknown && c.Cost <= Math.Min(10, own.BaseMana + 1))
-                .Sum(c => Math.Min(4, Math.Max(0, Cards.FromId(c.CardId).Cost - c.Cost)))) * k.Discount
+        // `a - b` is written `a + T(-b)`: identical in IEEE arithmetic, so the recorded terms are the exact addends.
+        double value = T("ownLife", (w.OwnLife * k.OwnLife) * LifeUtility(life, turn, true))
+            + T("enemyLife", -((w.EnemyLife * k.EnemyLife) * LifeUtility(otherLife, turn, false)))
+            + T("ownBoard", BoardTotal(own, enemy, ref ownDraws, ref enemyDraws, true) * k.OwnBoard)
+            + T("enemyBoard", -(BoardTotal(enemy, own, ref enemyDraws, ref ownDraws, false) * k.EnemyBoard)) + T("hand", Hand(hand))
+            + T("discount", Math.Min(8, hand.Where(c => !c.Unknown && c.Cost <= Math.Min(10, own.BaseMana + 1))
+                .Sum(c => Math.Min(4, Math.Max(0, Cards.FromId(c.CardId).Cost - c.Cost)))) * k.Discount)
             // Opponent resource value uses public capacity/debt only, never hidden hand demand.
-            + (FutureMana(own, hand) - FutureMana(enemy, Array.Empty<FairCard>())) * k.Discount
-            + Weapon(own.Weapon, enemy.Board, own.Board, w.EnemyLife * k.EnemyLife * Aggression(turn, int.MaxValue, int.MaxValue))
-            - Weapon(enemy.Weapon, own.Board, enemy.Board, w.OwnLife * k.OwnLife)
-            + secrets.Sum(Secret)
-            + QuestAssets(own, hand, true) - QuestAssets(enemy, enemy.Hand, false)
-            + (w.ActiveAura * k.Aura) * (own.Auras.Sum(c => (long)AuraTicks(c)) - enemy.Auras.Sum(c => (long)AuraTicks(c)))
-            + (3 * k.Location) * (own.Locations.Sum(c => (long)c.Durability) - enemy.Locations.Sum(c => (long)c.Durability));
-        if (hasClassicOverlay) value += DeckPlans.ClassicPosition(Plan.DeckId, own, enemy, hand, secrets);
-        if (RecurringValue) value += RecurringTerm(own, enemy, turn, life, otherLife);
-        if (TriggerValue) value += TriggerTerm(own, enemy);
-        if (OwnDeckValue) value += DeckTerm(own, true, turn, life, otherLife) - DeckTerm(enemy, false, turn, life, otherLife);
-        if (ZeroDoomed && !reversed) value -= DoomedSwing(enemy, facts) * k.EnemyBoard;
-        if (DeathHeld) value -= EnemyHeld(enemy);
-        value -= Math.Min(200 * k.Threat, Math.Max(0, PublicThreatBound(facts, reversed) - life + 1) * (50.0 * k.Threat));
+            + T("futureMana", (FutureMana(own, hand) - FutureMana(enemy, Array.Empty<FairCard>())) * k.Discount)
+            + T("weapon", Weapon(own.Weapon, enemy.Board, own.Board, w.EnemyLife * k.EnemyLife * Aggression(turn, int.MaxValue, int.MaxValue)))
+            + T("enemyWeapon", -Weapon(enemy.Weapon, own.Board, enemy.Board, w.OwnLife * k.OwnLife))
+            + T("secrets", secrets.Sum(Secret))
+            + T("quests", QuestAssets(own, hand, true)) + T("enemyQuests", -QuestAssets(enemy, enemy.Hand, false))
+            + T("auras", (w.ActiveAura * k.Aura) * (own.Auras.Sum(c => (long)AuraTicks(c)) - enemy.Auras.Sum(c => (long)AuraTicks(c))))
+            + T("locations", (3 * k.Location) * (own.Locations.Sum(c => (long)c.Durability) - enemy.Locations.Sum(c => (long)c.Durability)));
+        if (hasClassicOverlay) value += T("classic", DeckPlans.ClassicPosition(Plan.DeckId, own, enemy, hand, secrets));
+        if (RecurringValue) value += T("recurring", RecurringTerm(own, enemy, turn, life, otherLife));
+        if (TriggerValue) value += T("trigger", TriggerTerm(own, enemy));
+        if (OwnDeckValue) value += T("deck", DeckTerm(own, true, turn, life, otherLife) - DeckTerm(enemy, false, turn, life, otherLife));
+        if (ZeroDoomed && !reversed) value += T("doomed", -(DoomedSwing(enemy, facts) * k.EnemyBoard));
+        if (DeathHeld) value += T("enemyHeld", -EnemyHeld(enemy));
+        value += T("threat", -Math.Min(200 * k.Threat, Math.Max(0, PublicThreatBound(facts, reversed) - life + 1) * (50.0 * k.Threat)));
+        double beforeHolds = value;
         foreach (var hold in GoldenAblation.NoHolds ? new HoldRule[0] : Plan.Holds) {
             var held = hand.Where(c => hold.CardIds.Contains(c.CardId)).ToArray();
             // Playing the last held Aura preserves Timeways coverage instead of destroying its setup value.
@@ -110,19 +122,22 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
                 if (rule != null && !enemy.Board.Any(c => c.Attack >= rule.MinimumTargetAttack && c.Health >= rule.MinimumTargetHealth)) value += hold.Bonus * k.Holds;
             }
         }
-        value -= EarlyTimethief(own);
+        T("holds", value - beforeHolds);
+        value += T("earlyTimethief", -EarlyTimethief(own));
         if (w.WarptoothSetup > 0 && own.Board.Count + own.Locations.Count < 7
             && (hand.Any(c => c.CardId == "JAIL_421") || deck.ContainsKey("JAIL_421")))
-            value += w.WarptoothSetup * Math.Min(3, damaged) / 4;
+            value += T("warptooth", w.WarptoothSetup * Math.Min(3, damaged) / 4);
         // Engine updates Zee's public progress display (plays since last doubling, 0..4) after every play, including non-Battlecries.
         if (own.HeroPower.CardId == "JAIL_800hp2" && Tag(own.HeroPower, GameTag.TAG_SCRIPT_DATA_NUM_1) == 4
-            && hand.Any(c => c.Cost <= own.Mana && UsefulBattlecry(c, own, deck))) value += w.BattlecrySetup;
-        if (own.Board.Count + own.Locations.Count >= 7 && hand.Any(c => Roles(c.CardId, CardRole.Rush | CardRole.Payoff))) value -= w.BoardSpace;
-        value -= ClearExposure(own, enemy);
-        if (Brain != null && Brain.ClearBonus > 0 && enemy.Board.Count == 0) value += Brain.ClearBonus * Math.Min(10, turn);
-        if (Brain?.Value != null) value += Brain.ValueBlend * Brain.Value.Correction(own, enemy, turn, hand);
+            && hand.Any(c => c.Cost <= own.Mana && UsefulBattlecry(c, own, deck))) value += T("battlecrySetup", w.BattlecrySetup);
+        if (own.Board.Count + own.Locations.Count >= 7 && hand.Any(c => Roles(c.CardId, CardRole.Rush | CardRole.Payoff))) value += T("boardSpace", -w.BoardSpace);
+        value += T("clearExposure", -ClearExposure(own, enemy));
+        if (Brain != null && Brain.ClearBonus > 0 && enemy.Board.Count == 0) value += T("clearBonus", Brain.ClearBonus * Math.Min(10, turn));
+        if (Brain?.Value != null) value += T("brain", Brain.ValueBlend * Brain.Value.Correction(own, enemy, turn, hand));
         if (TrackClamps && (value < -998000 || value > 998000)) ClampHits++;
-        return Math.Max(-998000, Math.Min(998000, value));
+        double clamped = Math.Max(-998000, Math.Min(998000, value));
+        T("clamp", clamped - value);
+        return clamped;
     }
     // Overextension: expected board value that the opponent's best plausible area clear next turn would destroy,
     // excusing the `2 + enemy board` most valuable victims (the minions needed to contest anyway). The clear prior is

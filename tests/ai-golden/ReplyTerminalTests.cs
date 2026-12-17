@@ -70,6 +70,24 @@ public static class ReplyTerminalTests
             Check(TurnLine.Rank(new[] { risky, safe }).First() == safe, "better board value erased verified death risk");
         }
     }
+    private static double Sum(string terms) => terms.Split(',').Where(p => p.Length > 0)
+        .Sum(p => double.Parse(p.Substring(p.IndexOf('=') + 1), System.Globalization.CultureInfo.InvariantCulture));
+    public static void TestBreakdownTermsSumToScoresAndNameCards()
+    {
+        var game = Fixture(CardClass.WARRIOR, CardClass.MAGE); game.Player2.BaseMana = 0; Board(game, true, "CS2_182");
+        var view = View(game); var evaluator = new DeckPlanEvaluator(DeckPlans.DragonWarrior);
+        string own = DeckPlanEvaluator.Explain(() => evaluator.Evaluate(view.Facts));
+        Check(own.Length > 0 && Math.Abs(Sum(own) - evaluator.Evaluate(view.Facts)) < .01, "own terms must sum to the leaf evaluation: " + own);
+        var attack = view.Actions.First(a => a.Source != 0);
+        Check(System.Text.RegularExpressions.Regex.IsMatch(TurnSearchTrace.Describe(new[] { attack }, view.Facts)[0], @":\d+\(.+\)"), "action shows the card name");
+        TurnSearchTrace.Breakdown = line => { };
+        try {
+            var job = Sample(view, Tier(false), new[] { "CS2_182" }, 40); Run(job);
+            var sample = job.Trace.Single();
+            Check(sample.Terms.Length > 0 && Math.Abs(Sum(sample.Terms) - sample.Score) < .01 && sample.Score == job.Outcomes.Single().Key,
+                "sample terms must sum to its score: " + sample.Terms + " vs " + sample.Score);
+        } finally { TurnSearchTrace.Breakdown = null; }
+    }
     private static T Field<T>(object job, string name) => (T)job.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(job);
     private static NpcProfile Tier(bool elite)
     {

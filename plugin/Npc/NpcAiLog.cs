@@ -24,10 +24,12 @@ internal static class NpcAiLog
 
     // Raw trace line explaining one finalist's value (journal candidate value); see TurnSearchTrace.Breakdown.
     internal static string Breakdown(string npc, IEnumerable<string> actions, double value, double? survival, double resistance, long face, double unused,
-        double beta, IReadOnlyList<KeyValuePair<double, double>> outcomes, IReadOnlyList<KeyValuePair<double, double>> untested, double? survivalBlend, double softVeto)
+        double beta, IReadOnlyList<KeyValuePair<double, double>> outcomes, IReadOnlyList<KeyValuePair<double, double>> untested, double? survivalBlend, double softVeto,
+        string ownTerms = null)
     {
         Func<double, string> f = x => x.ToString("0.###", CultureInfo.InvariantCulture);
-        string head = "npc=" + npc + " value-breakdown actions=[" + string.Join(";", actions) + "] value=" + f(value);
+        string head = "npc=" + npc + " value-breakdown actions=[" + string.Join(";", actions) + "] value=" + f(value)
+            + (ownTerms == null ? "" : " own{" + ownTerms + "}");
         if (survival.HasValue)
             return head + " path=doomed base=-1000000 survival=" + f(survival.Value) + "(x500=" + f(survival.Value * 500) + ") resistance=" + f(resistance)
                 + "(atan*100=" + f(Math.Atan(resistance) * 100) + ") faceDamage=" + face + "(atan=" + f(Math.Atan(face)) + ") unusedResources=" + f(unused)
@@ -40,6 +42,11 @@ internal static class NpcAiLog
             + " untested=" + f(untested.Sum(p => p.Key * p.Value) / mass) + " survival=" + (survivalBlend.HasValue ? f(survivalBlend.Value) : "-")
             + (softVeto != 0 ? " softVeto=" + f(-softVeto) : "");
     }
+
+    // One sampled enemy-reply outcome of the finalist whose actions=[...] it repeats: the score is the sum of its terms.
+    internal static string Sample(string npc, IEnumerable<string> actions, double weight, double score, string reply, string terms) =>
+        "npc=" + npc + " value-breakdown actions=[" + string.Join(";", actions) + "] sample w=" + weight.ToString("0.###", CultureInfo.InvariantCulture)
+        + " score=" + score.ToString("0.###", CultureInfo.InvariantCulture) + " reply=[" + reply + "] terms{" + terms + "}";
 
     /// <summary>Keeps decision lines (" reuse="), candidate lines and turn summaries; other trace lines are not AI thinking.</summary>
     internal static void Add(string line)

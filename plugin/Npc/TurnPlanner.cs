@@ -144,6 +144,14 @@ internal static class TurnSearchTrace
     [ThreadStatic] internal static Action<string, IReadOnlyList<BotAction>, double> Observe;
     // Process-wide sink (set by the client bridge) for one "value-breakdown" line per scored finalist; null = nothing is built.
     internal static volatile Action<string> Breakdown;
+    // Actions as TYPE:source(Name)->target(Name) for the breakdown lines; ids absent from every view (hidden, created mid-line) stay raw.
+    internal static string[] Describe(IEnumerable<BotAction> line, params FairFacts[] views)
+    {
+        var cards = new Dictionary<int, FairCard>();
+        foreach (var view in views) foreach (var card in TurnBeam.EntityCards(view)) cards[card.Key] = card.Value;
+        Func<int, string> name = id => cards.TryGetValue(id, out var c) && !c.Unknown ? id + "(" + Cards.FromId(c.CardId).Name + ")" : id.ToString();
+        return line.Select(a => a.Type + ":" + name(a.Source) + (a.Target != 0 ? "->" + name(a.Target) : "")).ToArray();
+    }
 }
 
 internal sealed class TurnBeam : INodeJob
@@ -440,12 +448,17 @@ internal sealed class TurnBeam : INodeJob
     // (type, source card, target card, choice, position) class. Two copies of the same card in hand, two identical
     // attackers or two identical targets are interchangeable; positions stay when adjacency or Outcast can matter.
     private static readonly HashSet<GameTag> VolatileTags = new HashSet<GameTag> { GameTag.ZONE_POSITION, GameTag.ENTITY_ID };
-    private static BotAction[] Prune(FairFacts f, BotAction[] legal)
+    internal static Dictionary<int, FairCard> EntityCards(FairFacts f)
     {
         var cards = new Dictionary<int, FairCard>();
         foreach (var p in new[] { f.Own, f.Opponent })
             foreach (var c in p.Hand.Concat(p.Board).Concat(p.Locations).Concat(new[] { p.Hero, p.HeroPower, p.Weapon }))
                 if (c != null) cards[c.EntityId] = c;
+        return cards;
+    }
+    private static BotAction[] Prune(FairFacts f, BotAction[] legal)
+    {
+        var cards = EntityCards(f);
         Func<int, bool, string> sig = (id, keepPosition) => {
             FairCard c;
             if (id == 0 || !cards.TryGetValue(id, out c) || c.Unknown || c.Type == CardType.HERO) return "#" + id;
@@ -821,9 +834,14 @@ public sealed class TurnPlannerJob : INodeJob
                     line.Value = -1000000 + line.Survival.Value * 500 + Math.Atan(line.Resistance) * 100
                         + Math.Atan(line.FaceDamage) + Math.Atan(-line.UnusedResources) * .01;
                 }
-                TurnSearchTrace.Breakdown?.Invoke(NpcAiLog.Breakdown(profile.Id, line.Actions.Select(a => a.ToString()), line.Value, line.Survival, line.Resistance,
-                    line.FaceDamage, line.UnusedResources, GoldenAblation.MeanReply ? 0 : profile.Personality.ReplyBlendBeta, reply.Outcomes, reply.Untested,
-                    replySurvival, softVeto.Value));
+                var sink = TurnSearchTrace.Breakdown;
+                if (sink != null) {
+                    var actions = TurnSearchTrace.Describe(line.Actions, root.Facts, line.State.Facts);
+                    sink(NpcAiLog.Breakdown(profile.Id, actions, line.Value, line.Survival, line.Resistance,
+                        line.FaceDamage, line.UnusedResources, GoldenAblation.MeanReply ? 0 : profile.Personality.ReplyBlendBeta, reply.Outcomes, reply.Untested,
+                        replySurvival, softVeto.Value, DeckPlanEvaluator.Explain(() => line.State.Evaluate(evaluator))));
+                    foreach (var t in reply.Trace) sink(NpcAiLog.Sample(profile.Id, actions, t.Weight, t.Score, t.Reply, t.Terms));
+                }
                 ObserveLeaf?.Invoke(line, "reply");
                 TurnSearchTrace.Observe?.Invoke("reply", line.Actions, line.Value);
                 scored.Add(line); reply = null;
