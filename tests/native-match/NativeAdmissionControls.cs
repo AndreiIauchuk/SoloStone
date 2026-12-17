@@ -75,6 +75,11 @@ internal static partial class Program
             int owner = npc ? 2 : 1;
             var heroPrefix = new[] { Full(100, "CATA_190h", 3, 3, owner), Full(101, "HERO_07", 3, 1, owner),
                 Full(102, "CS2_056", 10, 1, owner), Start(100, BlockType.PLAY), Tag(100, GameTag.ZONE, 1) };
+            var swap = new PowerHistoryData { ResetGame = new() { CreateGame = new() {
+                GameEntity = new() { Id = 1, Tags = new() }, Players = new() {
+                    new() { Id = 2, Entity = new() { Id = 3, Tags = new() }, GameAccountId = new() { Lo = 1 } } } } } };
+            Assert("seat two reset changes predicted controller " + owner,
+                new[] { swap }.Concat(heroPrefix).Concat(new[] { Full(104, "TLC_513t", 3, 1, owner), end }), "R7", npc ? 1 : 0);
             Assert("old hero alone is prediction-exempt " + owner,
                 heroPrefix.Concat(new[] { Tag(101, GameTag.ZONE, 6), end }), "R7", 0);
             Assert("a newly created hero is not the old hero " + owner,

@@ -88,6 +88,7 @@ internal static partial class Program
             BarnesDoubledSummon(); DungeonRunPresentationHistory(); PoweredUpGlowTests.DungeonRunGlows();
             return;
         }
+        if (args.Contains("--coop-seat-only")) { CoopSeatTransport(); NativeAdmissionControls(); CosmeticsMatchTests.Run(); return; }
         if (args.Contains("--monster-hunt-macos-only")) { ForefatherGuessCosts(); DogWhistleReadiesNextTurn(); return; }
         if (args.Contains("--legacy-cthun-ritual-only")) { NativeMatch.ClockFreeBot = true; LegacyCthunRitualHistory(); return; }
         if (args.Contains("--legacy-tracking-only")) { NativeMatch.ClockFreeBot = true; LegacyTrackingOffers(); return; }
@@ -251,6 +252,7 @@ internal static partial class Program
         if (args.Contains("--npc-settle-only")) { NpcPresentationTests.AnimationSettle(); return; }
         if (args.Contains("--npc-presentation-only")) { NpcPresentationTests.Run(); NpcWorldIntegrationTests.Run(); return; }
         if (args.Contains("--npc-world-only")) { NpcWorldIntegrationTests.Run(); return; }
+        CoopSeatTransport();
         DiscoverRealNative();
         if (args.Contains("--discover-real-only")) return;
         if (args.Contains("--cast-twice-only")) { CastTwiceMarkHistory(); return; }
@@ -2292,9 +2294,9 @@ internal static partial class Program
         var capture = new Capture();
         var match = StartFixture(capture, "CS2_231", null);
         var player = match.Game.Player1;
-        var project = typeof(NativeMatch).GetMethod("VisibleStats", BindingFlags.Static | BindingFlags.NonPublic);
+        var project = typeof(NativeMatch).GetMethod("VisibleStats", BindingFlags.Instance | BindingFlags.NonPublic);
         Dictionary<GameTag, int> Tags(IPlayable entity) =>
-            ((IEnumerable<KeyValuePair<GameTag, int>>)project.Invoke(null, new object[] { entity }))
+            ((IEnumerable<KeyValuePair<GameTag, int>>)project.Invoke(match, new object[] { entity }))
                 .GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.Last().Value);
         var minion = (Minion)SabberStoneCore.Model.Entities.Entity.FromCard(player, Cards.FromId("CS2_231"));
         minion[GameTag.WINDFURY] = 2;

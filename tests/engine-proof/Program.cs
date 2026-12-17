@@ -28,6 +28,7 @@ if (args.Contains("--attack-trigger-cards-only")) { AttackTriggerSweepProof.Posi
 if (args.Contains("--attack-trigger-inventory-only")) { AttackTriggerSweepProof.Inventory(); return; }
 if (args.Contains("--core-card-proofs-only")) { Core2026Proof.CardProofs(); return; }
 if (args.Contains("--wrathspike-only")) { StandardSetsProof.Run(selectedProofs: new Action[] { WrathspikeBruteProof.Run }); return; }
+if (args.Contains("--nefarian-only")) { NefarianRisesProof.Run(); return; }
 if (args.Contains("--brawl-only")) { BrawlProof.Run(); return; }
 if (args.Contains("--classic-legacy-fixtures")) { WildSetsProof.RunClassic(); return; }
 if (args.Contains("--wild-sets-only")) { WildSetsProof.Run(); return; }
@@ -647,6 +648,7 @@ for (int i = 0; i < parallel.Length; i++)
 }
 Console.WriteLine("PASS parallel seeded game isolation");
 DeathAuraTimingProof.Run();
+NefarianRisesProof.Run();
 BrawlProof.Run();
 PoisonousDamageProof.Run();
 TargetingRulesProof.Run();

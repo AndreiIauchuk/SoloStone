@@ -114,6 +114,7 @@
          under its own SoloStone.RunRewards.* name (RunRewardTable). -->
     <EmbeddedResource Include="../data/runs/*.json" Exclude="../data/runs/rewards-v1.json" LogicalName="SoloStone.Runs.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../data/runs/rewards-v1.json" LogicalName="SoloStone.RunRewards.rewards-v1.json" />
+    <EmbeddedResource Include="../data/coop/*.json" LogicalName="SoloStone.Coop.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../data/npc/casual-decks-v1.json" LogicalName="SoloStone.Npc.casual-decks-v1.json" />
     <EmbeddedResource Include="../data/npc/arena-decks-v1.json" LogicalName="SoloStone.Npc.arena-decks-v1.json" />
     <EmbeddedResource Include="../data/npc/arena-classic-decks-v1.json" LogicalName="SoloStone.Npc.arena-classic-decks-v1.json" />

@@ -7,6 +7,8 @@ public sealed class EncounterSpec
 {
     // The player's side. Null hero or deck keeps the player's own deck; a run passes its run deck (any size, no deck rules).
     public string PlayerHero;
+    // A hero skin the client shows for the encounter's hero (presentation only; the engine plays PlayerHero / NpcHero).
+    public string PlayerHeroSkin, NpcHeroSkin;
     public IReadOnlyList<string> PlayerDeck;
     public int PlayerStartingHealth;
     public IReadOnlyList<string> PlayerLoadout;
@@ -37,6 +39,11 @@ public sealed class EncounterSpec
     // portrait, voice lines and music). Board: the board the mission is played on; 0 keeps the player's cosmetic.
     // NpcCardBack: the boss's card back id (Dungeon Run: 119 Candle King); 0 keeps the default.
     public int MissionId, BoardId, NpcCardBack;
+
+    // A co-op boss game (Nefarian Rises!): both players are one team against a boss minion and share one result (engine
+    // GameConfig.Coop). HotSeat: Player 2 is a second person at this client, not the NPC (NativeMatch hands the client the seat
+    // whose turn it is).
+    public bool Coop, HotSeat;
 
     public bool ReplacesPlayerDeck => PlayerDeck != null && PlayerDeck.Count > 0;
     public bool ReplacesNpcDeck => NpcDeck != null && (NpcDeck.Count > 0 || NpcHasNoDeck);

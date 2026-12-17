@@ -117,6 +117,10 @@ internal static class ReprintIdentitySourceCheck
         ("Model/Rewind/TimeResetRules.cs", "game.Player1.Hero.Card.Id == InfiniteToki", "exact Infinite Toki mission hero in seat one"),
         ("Model/Rewind/TimeResetRules.cs", "e.Card.Id == TimelineCounter", "exact Infinite Toki counter enchantment"),
         ("Model/Rewind/TimeResetRules.cs", "power.Card.AssetId == TemporalLoopDbfId", "the scenario reset applies to the registered Temporal Loop hero power"),
+        ("Actions/CoopRules.cs", "BossCards.Contains(", "catalogs of co-op boss and boss-side dbfs, a lookup by id"),
+        ("CardSets/Client/Adventures/NefarianRises/NefarianBoss.cs", "m.Card.Id == RuneMinion", "literal id of a boss token with no reprint"),
+        ("CardSets/Client/Adventures/NefarianRises/NefarianBoss.cs", "m.Card.Id != RuneMinion", "literal id of a boss token with no reprint"),
+        ("CardSets/Client/Adventures/NefarianRisesCards.cs", "e.Card.Id == TeamPlayer", "enchantment id"),
     };
 
     internal static void Run()

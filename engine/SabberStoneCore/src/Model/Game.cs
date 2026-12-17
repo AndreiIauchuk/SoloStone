@@ -800,6 +800,7 @@ namespace SabberStoneCore.Model
         {
             Actions.CorpseRules.ResurrectHeroes(this);
             Actions.BossRules.TagInPartners(this);
+            CoopRules.CheckBoss(this);
 			// check dead heroes here again (TODO)
 			if (State != State.COMPLETE)
 			{
@@ -883,6 +884,7 @@ namespace SabberStoneCore.Model
 			StageStartingHand(Player1, _gameConfig.Player1StartingHand);
 			StageStartingHand(Player2, _gameConfig.Player2StartingHand);
 			RunProgressRules.Apply(Player1, _gameConfig.Player1RunBossesDefeated);
+			CoopRules.Apply(this, _gameConfig.Coop);
 			// A starting Passive Hero Power (a boss's trigger or aura) is live from the start of the game.
 			ActivatePassivePower(Player1);
 			ActivatePassivePower(Player2);
@@ -1471,7 +1473,8 @@ namespace SabberStoneCore.Model
 			if (History)
 				PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, Id, "", -1, 0, effectIndex: -1));
 
-			foreach (Controller player in _players)
+			if (CoopRules.IsCoop(this)) CoopRules.WrapUp(this);
+			else foreach (Controller player in _players)
 			{
 				if (player.PlayState == PlayState.TIED)
 				{
@@ -1988,6 +1991,10 @@ namespace SabberStoneCore.Model
 		{
 			set
 			{
+				// A co-op game that ended mid-step (heroes killed by Nefarian's end-of-turn spell) stops there: the step
+				// that was running must not go on to the cleanup and a new turn, which would draw cards in a finished game.
+				// Ordinary games share the bug; fixing them too changes the recorded goldens, so that is a separate change.
+				if (State == State.COMPLETE && value != Step.FINAL_WRAPUP && value != Step.FINAL_GAMEOVER && CoopRules.IsCoop(this)) return;
 				this[GameTag.NEXT_STEP] = (int)value;
 				GamesEventManager.NextStepEvent(this, value);
 			}
