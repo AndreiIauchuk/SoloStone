@@ -41,8 +41,8 @@ internal sealed class MatchTrackerSettings
     internal MatchTrackerSettings(ConfigFile file)
     {
         this.file = file;
-        deckTracker = file.Bind("Display", "DeckTracker", false,
-            "In a match, list the cards still in your deck, from what you have seen leave it and go into it. Off by default. Also in Options > Tracker Options.");
+        deckTracker = file.Bind("Display", "DeckTracker", true,
+            "In a match, list the cards still in your deck, from what you have seen leave it and go into it. On by default. Also in Options > Tracker Options.");
         attackCounter = file.Bind("Display", "AttackCounter", false,
             "In a match, show beside each hero how much it can still attack for this turn, or could on its next turn. Off by default. Also in Options > Tracker Options.");
         turnCountdown = file.Bind("Display", "TurnCountdown", false,

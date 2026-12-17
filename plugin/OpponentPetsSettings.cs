@@ -10,8 +10,8 @@ internal sealed class OpponentPetsSettings
     internal OpponentPetsSettings(ConfigFile file)
     {
         this.file = file;
-        enabled = file.Bind("Display", "OpponentPets", true,
-            "Show the pet an NPC opponent brings to a match. Off, the opponent has no pet at all; your own pet and its XP are unchanged. Applies from the next match. On by default. Also in Options > SoloStone Options.");
+        enabled = file.Bind("Display", "OpponentPets", false,
+            "Show the pet an NPC opponent brings to a match. Off, the opponent has no pet at all; your own pet and its XP are unchanged. Applies from the next match. Off by default. Also in Options > SoloStone Options.");
     }
 
     internal void Set(bool value)

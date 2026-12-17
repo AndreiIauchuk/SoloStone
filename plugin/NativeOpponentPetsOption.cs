@@ -6,7 +6,7 @@ using MiniJSON;
 using UnityEngine;
 
 // Options > SoloStone Options > "Show Opponents' Pets" (owner 2026-11-15; NativeOptionsPanels builds the row and hands it to Attach).
-// On by default. Off, ClientBridge starts each match without the NPC's pet (Gate): NativeMatch then sends no pet entity, no player link
+// Off by default. Off, ClientBridge starts each match without the NPC's pet (Gate): NativeMatch then sends no pet entity, no player link
 // tags and no NPC pet reactions, so the client builds no pet actor, corner or hit area and plays no pet sound or emote. The player's own
 // pet, its reactions, likes, treats and XP do not depend on the NPC pet (tests/native-match NpcPetTests). A running match keeps what it
 // began with.
@@ -16,8 +16,8 @@ internal static class NativeOpponentPetsOption
     private static OpponentPetsSettings settings;
     private static ManualLogSource log;
     internal static CheckBox Checkbox { get; private set; }
-    // Unset (a test or a stand-in without Initialize) shows pets, as the default does.
-    internal static bool Enabled => settings?.Enabled != false;
+    // Unset (a test or a stand-in without Initialize) hides pets, as the default does.
+    internal static bool Enabled => settings?.Enabled == true;
     // The pet the last match's NPC owns, whether or not it was shown (test control and logs only).
     internal static string LastOwned { get; private set; }
 
