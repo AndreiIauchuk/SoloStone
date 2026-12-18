@@ -597,7 +597,7 @@ namespace SabberStoneCore.CardSets.Standard
 					Actions.Generic.CreateChoice(c, s, ChoiceType.GENERAL, ChoiceAction.HAND,
 						candidates.Select(entity => entity.Id).ToList());
 				})
-			}));
+			}) { Configure = card => card.Tags[GameTag.RARITY] = (int)Rarity.RARE });
 
 			// ----------------------------------------- SPELL - HUNTER
 			// [DS1_185] Arcane Shot - COST:1
