@@ -3320,7 +3320,9 @@ public sealed partial class LocalProfile : IDisposable
 
     private void Backup(string reason)
     {
-        if (backups) LocalProfileBackups.Automatic(path, reason, data.Version);
+        if (!backups) return;
+        if (reason == "match" && LocalProfileBackups.BackgroundMatchBackups) LocalProfileBackups.AutomaticInBackground(path, reason, data.Version);
+        else LocalProfileBackups.Automatic(path, reason, data.Version);
     }
 
     // --- Collection seen state ("NEW" markers and class-tab counts) ---
@@ -3447,6 +3449,7 @@ public sealed partial class LocalProfile : IDisposable
     public void Dispose()
     {
         try { FlushSeen(); } catch { } // Best effort: a lost write only brings NEW markers back.
+        LocalProfileBackups.WaitForBackground();
         lease.Dispose();
     }
 }
@@ -3553,9 +3556,37 @@ internal static class LocalProfileBackups
     internal static void Automatic(string profilePath, string reason, int version)
     {
         SaveHold.Require("backing up a save");
+        WaitForBackground();
         LastError = null;
         try { Create(profilePath, File.ReadAllBytes(profilePath), reason, version); }
         catch (Exception error) { LastError = error; Report("Automatic backup failed: " + error.Message); }
+    }
+
+    // The plugin writes the end-of-match backup off the main thread: the profile bytes are read here, only the slow verified
+    // write (fsync, read-back, pruning) runs later, one at a time and in order. Tests leave this off and stay synchronous.
+    internal static bool BackgroundMatchBackups;
+    private static readonly object BackgroundGate = new object();
+    private static System.Threading.Tasks.Task background = System.Threading.Tasks.Task.CompletedTask;
+
+    internal static void AutomaticInBackground(string profilePath, string reason, int version)
+    {
+        SaveHold.Require("backing up a save");
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(profilePath); }
+        catch (Exception error) { LastError = error; Report("Automatic backup failed: " + error.Message); return; }
+        lock (BackgroundGate)
+            background = background.ContinueWith(_ =>
+            {
+                try { Create(profilePath, bytes, reason, version); }
+                catch (Exception error) { LastError = error; Report("Automatic backup failed: " + error.Message); }
+            }, System.Threading.Tasks.TaskScheduler.Default);
+    }
+
+    internal static void WaitForBackground()
+    {
+        System.Threading.Tasks.Task pending;
+        lock (BackgroundGate) pending = background;
+        try { pending.Wait(15000); } catch { }
     }
 
     private static void Report(string message)
