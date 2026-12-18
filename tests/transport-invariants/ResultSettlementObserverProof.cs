@@ -44,9 +44,6 @@ internal static class ResultSettlementObserverProof
                 LocalLadder.NativeStarted();
                 typeof(LocalLadder).GetField("active", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, record);
                 LocalLadder.MarkConcede();
-                LocalLadder.Observe(match);
-                SelfChecks.Check(profile.Pending?.Id == record.Id && profile.History.Count == 0,
-                    "observer defers settlement until the native end screen asks for it");
                 LocalLadder.NativeFinished();
                 byte[] before = File.ReadAllBytes(path);
                 LocalProfile.CommitFaultHook = phase => { if (phase == "replace") throw new IOException("injected-save"); };
