@@ -244,6 +244,8 @@ namespace SabberStoneCore.Model
                             target = effect.CloneDetached(game);
                             if (target == null)
                             {
+                                if (!game.IsSearchCopy)
+                                    throw new InvalidOperationException("Cannot clone adaptive cost subscription without its owner.");
                                 rebound++;
                                 continue;
                             }

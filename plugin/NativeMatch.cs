@@ -6693,6 +6693,7 @@ public sealed class NativeMatch
             // card is shown in hand, only for a block marked ShowInHistory, as retail marks it.
             // QuestCompleteSpell supplies animation only; PowerProcessor needs this flag for the completion tile.
             if (start.BlockType == BlockType.TRIGGER && (start.TriggerKeyword == 377
+                || start.TriggerKeyword == (int)GameTag.SIDEQUEST
                 || start.TriggerKeyword == (int)GameTag.QUEST || start.TriggerKeyword == (int)SabberStoneCore.Actions.QuestRules.QuestlineTag)) native.PowerStart.ShowInHistory = true;
             // Automatic plays: PowerProcessor creates and holds the big card only when asked (no hand-play reveal).
             if (start is PowerHistoryEffectPlayStart effectPlay && effectPlay.ForceShowBigCard) native.PowerStart.ForceShowBigCard = true;

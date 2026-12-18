@@ -70,6 +70,15 @@ namespace SabberStoneCore.Actions
         private static readonly List<(string First, string Second, string Result)> HandPairs =
             new List<(string, string, string)>();
 
+        private static readonly Dictionary<int, Action<Spell>> CustomRewards =
+            new Dictionary<int, Action<Spell>>();
+
+        public static void RegisterCustomReward(int dbfId, Action<Spell> reward) =>
+            CustomRewards[dbfId] = reward ?? throw new ArgumentNullException(nameof(reward));
+
+        public static bool ControlsQuest(Controller controller) =>
+            controller != null && (controller.SecretZone.Quest != null || controller.SecretZone.ModernQuests.Count > 0);
+
         public static void RegisterGroup(int wrapperDbfId, params string[] components)
         {
             if (components == null || components.Length < 2 || components.Distinct().Count() != components.Length)
@@ -255,7 +264,9 @@ namespace SabberStoneCore.Actions
             spell.Game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
             spell.Game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, spell.Id, "", -1, 0,
                 effectIndex: 1 - ProgressEffectIndex(spell),
-                triggerKeyword: spell.Card[QuestlineTag] != 0 ? (int)QuestlineTag : (int)GameTag.QUEST));
+                triggerKeyword: spell.Card[QuestlineTag] != 0 ? (int)QuestlineTag
+                    : spell.Card[(GameTag)1192] != 0 ? (int)GameTag.SIDEQUEST
+                    : (int)GameTag.QUEST));
         }
 
         public static bool Advance(Spell spell, int amount = 1)
@@ -382,6 +393,7 @@ namespace SabberStoneCore.Actions
         {
             var controller = spell.Controller;
             if (spell.Card.Id == "TLC_EVENT_400") { CardSets.Client.BuildABeast.BeginStorm(spell); return; }
+            if (CustomRewards.TryGetValue(spell.Card.AssetId, out var customReward)) { customReward(spell); return; }
             var card = Cards.FromId(definition.RewardCardId);
             switch (definition.RewardKind)
             {
