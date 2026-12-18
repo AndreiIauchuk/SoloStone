@@ -17,6 +17,8 @@ internal static class LocalLadder
     private static LocalAchievementMatchEvidence terminalAchievementEvidence;
     private static int terminalTurns;
     private static bool conceded, nativeFinished;
+    private const float SettleWaitLimit = 20f;
+    private static float terminalAt = -1;
     private static PlaytestQueue playtest;
     private static string opponentLabel;   // world encounters: "<NPC name> (3-1)"; null = the legacy deck label
     public static string Screen => screen;
@@ -72,7 +74,7 @@ internal static class LocalLadder
     {
         screen = "Menu"; active = null; result = null; terminalFacts = null; terminalPetXp = null; terminalOutcome = null; terminalCardStats = null;
         terminalAchievementEvidence = null;
-        terminalTurns = 0; conceded = false; nativeFinished = false; error = null;
+        terminalTurns = 0; conceded = false; nativeFinished = false; terminalAt = -1; error = null;
         opponentLabel = null; NpcWorldRuntime.End();
     }
 
@@ -106,7 +108,11 @@ internal static class LocalLadder
             FinishDebugScenario();
             return;
         }
-        if (result == null && error == null)
+        // Settlement saves the whole profile synchronously: wait for the native end-of-game screen (after the hero death
+        // animation) instead of freezing the lethal blow. The bounded wait covers matches that never ask for that screen.
+        if (terminalAt < 0) terminalAt = Time.realtimeSinceStartup;
+        bool settleNow = nativeFinished || Time.realtimeSinceStartup - terminalAt >= SettleWaitLimit;
+        if (result == null && error == null && settleNow)
         {
             try
             {
@@ -311,6 +317,7 @@ internal static class LocalLadder
                 terminalOutcome = null;
                 conceded = false;
                 nativeFinished = false;
+                terminalAt = -1;
                 error = null;
                 collectionUi.ClearError();
                 screen = "Starting";
