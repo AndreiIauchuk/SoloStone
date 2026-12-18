@@ -81,8 +81,6 @@ internal static class LocalLadder
         if (match?.Game == null || match.Game.State != State.COMPLETE || active == null) return;
         if (terminalFacts == null)
         {
-            NativeMatch.LagLog?.Invoke("LAG_PROBE terminal first observed t=" + Time.realtimeSinceStartup);
-            var terminalWatch = System.Diagnostics.Stopwatch.StartNew();
             var outcome = MatchOutcome.From(match.Game, conceded);
             terminalOutcome = outcome.Result;
             terminalTurns = outcome.Turns;
@@ -102,7 +100,6 @@ internal static class LocalLadder
             try { terminalCardStats = match.CardStats; }
             catch (Exception failure) { terminalCardStats = null; try { diagnostic?.Invoke("WARNING DECK_STATS not recorded: " + failure.Message); } catch { } }
             terminalFacts = facts;
-            NativeMatch.LagLog?.Invoke("LAG_PROBE terminal facts ms=" + terminalWatch.ElapsedMilliseconds);
         }
         if (active.DebugScenario)
         {
@@ -117,19 +114,15 @@ internal static class LocalLadder
                 // World encounters settle against the NPC's drifted rating stored on the pending record (null for legacy
                 // opponents: the player's own rating). An NPC concession is recorded only on a win the player did not concede.
                 bool? npcConceded = terminalOutcome == "Won" && !conceded && match.OpponentConceded ? true : (bool?)null;
-                var lagWatch = System.Diagnostics.Stopwatch.StartNew();
                 if (active.AchievementContext != null && terminalAchievementEvidence == null)
                 {
                     terminalAchievementEvidence = match.AchievementEvidence(active.AchievementContext);
-                    NativeMatch.LagLog?.Invoke("LAG_PROBE AchievementEvidence ms=" + lagWatch.ElapsedMilliseconds);
-                    lagWatch.Restart();
                     if (terminalAchievementEvidence?.EvidenceInvalid == true)
                         try { diagnostic?.Invoke("WARNING LOCAL_ACHIEVEMENT_EVIDENCE_INVALID match=" + active.Id
                             + " (no achievements this match): " + terminalAchievementEvidence.InvalidReason); } catch { }
                 }
                 result = profile.Settle(active.Id, terminalOutcome, terminalTurns, conceded, terminalFacts, active.NpcRating,
                     npcConceded, terminalAchievementEvidence, terminalPetXp, terminalCardStats);
-                NativeMatch.LagLog?.Invoke("LAG_PROBE Settle ms=" + lagWatch.ElapsedMilliseconds + " nativeFinished=" + nativeFinished);
             }
             catch (Exception failure) { error = "Result could not be saved: " + failure.Message; try { diagnostic?.Invoke("LOCAL_SETTLEMENT_FAILED " + failure.GetType().Name + "\n" + failure.StackTrace); } catch { } }
         }

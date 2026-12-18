@@ -82,6 +82,7 @@ internal static class BackupChecks
             Test("partial commit replacement preserves new bytes and unchanged in-memory data", () => CommitReplaceFault(root));
             Test("partial restore replacement preserves new bytes and original failure", () => RestoreReplaceFault(root));
             Test("settlement, abandon, purchase, both pack paths, no deck/ack backups, restarts", () => Transactions(root));
+            Test("background match backup holds the saved bytes, reports failure and drains", () => Background(root));
             foreach (string stage in new[] { "data-written", "data-renamed", "manifest-written" })
                 Test("automatic crash at " + stage + " preserves commit/backups and cleans on retry", () => Fault(root, stage));
             Test("clock jumps and same timestamps follow sequence for rotation, dedupe and latest", () => Sequence(root));
@@ -114,6 +115,30 @@ internal static class BackupChecks
             LocalProfileBackups.Log = null;
             LocalProfileBackups.UtcNow = () => DateTime.UtcNow;
         }
+    }
+
+    static void Background(string root)
+    {
+        string path = ProfilePath(root, "background"); Seed(path);
+        byte[] saved = File.ReadAllBytes(path);
+        LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
+        LocalProfileBackups.WaitForBackground();
+        var entry = LocalProfileBackups.List(path)[0];
+        Check(entry.Reason == "match", "Background backup missing");
+        Exact(path, entry, saved);
+        using (var profile = new LocalProfile(path)) profile.CreateDraft("Other", "HERO_08");
+        int count = LocalProfileBackups.List(path).Count;
+        var messages = new List<string>();
+        LocalProfileBackups.Log = messages.Add;
+        LocalProfileBackups.FaultHook = stage => { if (stage == "data-written") throw new IOException("injected"); };
+        try
+        {
+            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
+            LocalProfileBackups.WaitForBackground();
+        }
+        finally { LocalProfileBackups.FaultHook = null; LocalProfileBackups.Log = null; }
+        Check(messages.Any(message => message.Contains("Automatic backup failed")) && LocalProfileBackups.LastError != null
+            && LocalProfileBackups.List(path).Count == count, "Background backup failure was not reported without a partial backup");
     }
 
     static void CommitReplaceFault(string root)
