@@ -354,7 +354,11 @@ internal static class LocalRewardPresentation
     internal static string BonusText(LocalMatchRecord match)
     {
         if (match?.BonusCardId != null)
-            return "Card: " + (SabberStoneCore.Model.Cards.FromId(match.BonusCardId)?.Name ?? match.BonusCardId);
+        {
+            string id = match.BonusCardId;
+            try { return "Card: " + (SabberStoneCore.Model.Cards.FromId(id)?.Name ?? id); }
+            catch (KeyNotFoundException) { return "Card: " + id; }
+        }
         if (match?.BonusCardBackId > 0)
             return "Card back: " + (ShopProduct("CardBack", match.BonusCardBackId)?.Description ?? "card back " + match.BonusCardBackId);
         if (match?.BonusHeroSkinId != null)

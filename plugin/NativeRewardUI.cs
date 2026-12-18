@@ -1255,7 +1255,6 @@ internal static class NativeRewardUI
 
     private static void CompleteAfterFade(string expectedMatchId, int expectedGeneration, RewardBoxesDisplay expectedDisplay)
     {
-        int complete = (1 << rewards.Count) - 1;
         if (!LocalRewardPresentation.CanAcknowledge(expectedMatchId, expectedGeneration, matchId, generation,
             phase, expectedDisplay == display, openedMask, rewards.Count)) return;
         display = null;
@@ -1274,12 +1273,12 @@ internal static class NativeRewardUI
 
         void Acknowledge()
         {
-            bool acknowledged = NativeUIProjection.AcknowledgeAndRefreshCore(NativeUIProbe.RewardProfile,
+            bool acknowledged = NativeUIProjection.AcknowledgeAndRefreshRewards(NativeUIProbe.RewardProfile,
                 expectedMatchId, NativeUIProbe.RefreshCoreProgression, out Exception refreshError);
             ackState = acknowledged ? "committed" : "already-committed";
             if (refreshError != null)
             {
-                fallbackReason = "Core ownership refresh failed: " + refreshError.Message;
+                fallbackReason = "Reward ownership refresh failed: " + refreshError.Message;
                 log.LogError("NATIVE_CORE_REFRESH " + refreshError);
             }
         }
@@ -1309,7 +1308,9 @@ internal static class NativeRewardUI
 
     private static void Fallback(string reason, bool destroy = true)
     {
-        if (phase == LocalRewardPhase.Idle || phase == LocalRewardPhase.RouteChoice || phase == LocalRewardPhase.Acknowledging) return;
+        if (phase == LocalRewardPhase.Idle || phase == LocalRewardPhase.RouteChoice
+            || phase == LocalRewardPhase.Acknowledging || phase == LocalRewardPhase.NativeFallback) return;
+        phase = LocalRewardPhase.NativeFallback;
         generation++;
         fallbackReason = reason;
         detailsPopup = false;
@@ -1318,7 +1319,6 @@ internal static class NativeRewardUI
         RewardBoxesDisplay old = display;
         display = null;
         ReleaseInputCamera(); placedCamera = null;
-        phase = LocalRewardPhase.NativeFallback;
         prefabState = "fallback:" + reason;
         if (old != null) ForgetNavigation(old);
         if (destroy && old != null) UnityEngine.Object.Destroy(old.gameObject);
@@ -1396,7 +1396,10 @@ internal static class NativeRewardUI
         expected is GoldRewardData eg && actual is GoldRewardData ag && eg.Amount == ag.Amount
         || expected is ArcaneDustRewardData ed && actual is ArcaneDustRewardData ad && ed.Amount == ad.Amount
         || expected is BoosterPackRewardData eb && actual is BoosterPackRewardData ab
-            && LocalRewardSafety.SameBooster(eb.Id, eb.Count, ab.Id, ab.Count);
+            && LocalRewardSafety.SameBooster(eb.Id, eb.Count, ab.Id, ab.Count)
+        || expected is CardRewardData ec && actual is CardRewardData ac
+            && ec.CardID == ac.CardID && ec.Premium == ac.Premium && ec.Count == ac.Count
+        || expected is CardBackRewardData ecb && actual is CardBackRewardData acb && ecb.CardBackID == acb.CardBackID;
     private static string Describe(RewardData reward) => reward is GoldRewardData gold ? "GOLD:" + gold.Amount
         : reward is ArcaneDustRewardData dust ? "DUST:" + dust.Amount
         : reward is BoosterPackRewardData pack ? "BOOSTER:" + pack.Id + ":" + pack.Count : reward.RewardType.ToString();

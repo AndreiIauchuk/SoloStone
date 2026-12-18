@@ -107,14 +107,14 @@ internal static class NativeUIProjection
         active && cardId != null && nativeSet != 0 && LocalCardCatalog.IsUnreleasedMetaSet(nativeSet)
             && AdmittedGrantOnly(cardId) && profile != null && profile.TotalOwnedCount(cardId) > 0
             ? (int?)GrantPresentationSet(nativeSet) : null;
-    internal static IReadOnlyDictionary<string, int> CoreGrantCounts(IReadOnlyDictionary<string, int> owned,
-        Func<string, int> nativeCount)
+    internal static IReadOnlyDictionary<string, int> MatchGrantCounts(IReadOnlyDictionary<string, int> owned,
+        Func<string, int> nativeNormal, string bonusCardId = null)
     {
         var grants = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var card in owned.Where(pair => LocalCoreProgression.ById.ContainsKey(pair.Key)))
+        foreach (var card in owned.Where(pair => pair.Key == bonusCardId || LocalCoreProgression.ById.ContainsKey(pair.Key)))
         {
-            int count = nativeCount(card.Key);
-            if (count < 0 || count > card.Value) throw new InvalidOperationException("Native Core ownership exceeds profile.");
+            int count = nativeNormal(card.Key);
+            if (count < 0 || count > card.Value) throw new InvalidOperationException("Native reward ownership exceeds profile.");
             if (count < card.Value) grants.Add(card.Key, card.Value - count);
         }
         return grants;
@@ -220,11 +220,12 @@ internal static class NativeUIProjection
             ? LocalCoreProgression.ById[cardId] : null;
     }
 
-    internal static bool AcknowledgeAndRefreshCore(LocalProfile profile, string matchId, Action refresh, out Exception refreshError)
+    internal static bool AcknowledgeAndRefreshRewards(LocalProfile profile, string matchId, Action<string> refresh, out Exception refreshError)
     {
         refreshError = null;
+        var receipt = profile.PendingRewardPresentation;
         bool acknowledged = profile.AcknowledgeRewardPresentation(matchId);
-        try { refresh(); }
+        try { refresh(receipt?.BonusCardId); }
         catch (Exception error) { refreshError = error; }
         return acknowledged;
     }

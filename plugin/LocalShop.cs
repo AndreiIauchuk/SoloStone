@@ -270,6 +270,24 @@ public sealed class LocalShop
     public IReadOnlyList<LocalShopProduct> Products => catalog.Products
         .Where(p => (!p.IsClassicOffer || FairPackRules.IsKnown(FairPackRules.Classic)) && (!p.IsWildOffer || FairPackRules.IsKnown(FairPackRules.Wild)))
         .Select(LocalProfile.Clone).ToArray();
+    // Shipped bonus pool at introduction. Sale curation can remove a product without invalidating old drops.
+    // Keep this list to admitted shop products, excluding ladder, run, achievement and earn-only cosmetics.
+    internal static IReadOnlyCollection<int> HistoricalBonusBacks { get; } = new HashSet<int> {
+        1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 15, 18, 19, 21, 23, 31, 36, 45, 46, 56, 61, 67, 70, 97,
+        99, 122, 129, 143, 162, 163, 177, 190, 207, 215, 226, 239, 325, 343, 351, 373, 427, 438, 469, 482, 490, 503, 513
+    };
+    internal static IReadOnlyCollection<string> HistoricalBonusSkins { get; } = new HashSet<string>((
+        "HERO_01a HERO_01aa HERO_01bb HERO_01bd HERO_01c HERO_02a HERO_02am HERO_02b HERO_02e HERO_02m "
+        + "HERO_03a HERO_03ak_Patches HERO_03ay HERO_03m HERO_03s HERO_04a HERO_04ay HERO_04b HERO_04bk HERO_04u "
+        + "HERO_05a HERO_05am_KingKrush_h HERO_05as HERO_05c HERO_05y HERO_06a HERO_06ah HERO_06aw HERO_06b HERO_06f "
+        + "HERO_07a HERO_07ae HERO_07ag HERO_07b HERO_07d HERO_08a HERO_08aa HERO_08b HERO_08e HERO_08x "
+        + "HERO_09a HERO_09ar HERO_09at HERO_09b HERO_09bd HERO_10am HERO_10b HERO_10bc HERO_10bk HERO_10z "
+        + "HERO_11ag HERO_11b HERO_11c HERO_11l HERO_11z").Split(' '), StringComparer.Ordinal);
+
+    internal IEnumerable<LocalShopProduct> BonusCosmetics => catalog.Products.Where(product => !product.verify
+        && (product.Kind == "CardBack" && HistoricalBonusBacks.Contains(product.CardBack.Value)
+            || product.Kind == "HeroSkin" && HistoricalBonusSkins.Contains(product.HeroSkin)));
+
     internal IEnumerable<string> HeroSkinIds => heroSkinClasses.Keys;
     internal string HeroSkinClass(string cardId) => cardId != null && (heroSkinClasses.TryGetValue(cardId, out string found)
         || catalog.ClientHeroSkins.TryGetValue(cardId, out found)) ? found : null;
@@ -1460,8 +1478,15 @@ public sealed partial class LocalProfile
         backs.UnionWith((p.Runs ?? new List<LocalRunSlot>()).SelectMany(slot => slot.CardBacks ?? new List<int>()));
         skins.UnionWith(p.Achievements.Grants.Where(row => row.HeroSkinId != null).Select(row => row.HeroSkinId));
         // #602 bonus post-game drops: the settled match receipt itself is the cosmetic's provenance.
-        backs.UnionWith(p.Matches.Where(row => row != null && row.BonusCardBackId != 0).Select(row => row.BonusCardBackId));
-        skins.UnionWith(p.Matches.Where(row => row?.BonusHeroSkinId != null).Select(row => row.BonusHeroSkinId));
+        foreach (var match in p.Matches)
+        {
+            if (match.BonusCardBackId != 0 && (!LocalShop.HistoricalBonusBacks.Contains(match.BonusCardBackId)
+                || !backs.Add(match.BonusCardBackId)))
+                throw new InvalidOperationException("Invalid bonus card back provenance.");
+            if (match.BonusHeroSkinId != null && (!LocalShop.HistoricalBonusSkins.Contains(match.BonusHeroSkinId)
+                || !skins.Add(match.BonusHeroSkinId)))
+                throw new InvalidOperationException("Invalid bonus hero skin provenance.");
+        }
         if (!recipes.SetEquals(p.OwnedRecipes) || !backs.SetEquals(p.OwnedCardBacks) || !coins.SetEquals(p.OwnedCoins) || !skins.SetEquals(p.OwnedHeroSkins)
             || !themes.SetEquals(p.OwnedHubThemes) || !boards.SetEquals(p.OwnedBoards) || !pets.SetEquals(p.OwnedPets))
             throw new InvalidOperationException("Ownership differs from purchase receipts.");

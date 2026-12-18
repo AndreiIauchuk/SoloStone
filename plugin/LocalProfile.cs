@@ -673,7 +673,8 @@ public sealed partial class LocalProfile : IDisposable
     // V22: Wild play preferences, ladder state, match modes and pack pools, plus per-mode Arena runs, ratings and feats.
     // Includes Underground Arena and its redrafts.
     // Every V21 save upgrades with a .v21.bak backup, and the launcher will not roll back to V21 over a V22 save.
-    private const int CurrentVersion = 22;
+    // V23: bonus reward receipts can grant ownership that V22 releases cannot read.
+    private const int CurrentVersion = 23;
     internal const int SaveVersion = CurrentVersion;
     internal const string ClassicFormat = "Classic";
     internal const string StandardFormat = "Standard";
@@ -863,7 +864,7 @@ public sealed partial class LocalProfile : IDisposable
 
     // Versions the constructor loads (older ones are upgraded in place). The startup preflight shares this so the two cannot drift.
     internal static bool IsSupportedVersion(int version) =>
-        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == 18 || version == 19 || version == 20 || version == 21 || version == CurrentVersion;
+        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == 18 || version == 19 || version == 20 || version == 21 || version == 22 || version == CurrentVersion;
 
     public LocalProfile(string path) : this(path, false) { }
 
@@ -1227,27 +1228,32 @@ public sealed partial class LocalProfile : IDisposable
         return true;
     }
 
-    // #602: the random bonus post-game drop, granted in the same Snapshot/Commit as the rest of the receipt. A settled
-    // match never reaches here (the replay path returns above), so the grant cannot repeat. Nothing unowned in any
-    // category drops no item; every other failure mode is impossible (LocalEconomy.Bonus* throw on empty pools).
-    private static void GrantBonusDrop(LocalProfileData next, LocalMatchRecord match)
+    private static bool CanGrantBonusDrop(LocalMatchRecord match) =>
+        match.RewardVersion == LocalEconomy.ParticipationRewardVersion && !ArenaRules.IsArena(match.Mode)
+        && match.Result == "Won" && !match.Conceded && match.Turns >= 4
+        && LocalEconomy.BonusDrop(LocalEconomy.RewardRollSeed(match.Id, match.Seed));
+
+    // #602: commit the grant with the receipt. Settled replays return before the roll.
+    private void GrantBonusDrop(LocalProfileData next, LocalMatchRecord match)
     {
-        if (match.RewardVersion != LocalEconomy.ParticipationRewardVersion || ArenaRules.IsArena(match.Mode)
-            || match.Result != "Won" || match.Conceded || match.Turns < 4) return;
+        if (!CanGrantBonusDrop(match)) return;
         int rollSeed = LocalEconomy.RewardRollSeed(match.Id, match.Seed);
-        if (!LocalEconomy.BonusDrop(rollSeed)) return;
-        var owned = CollectionMap(next.Collection);
-        string[] cards = LocalCardCatalog.PackPool(LocalCardCatalog.CurrentPoolVersion)
-            .Where(card => (owned.TryGetValue(card.Id, out int count) ? count : 0) < LocalEconomy.PlayableCap(card))
+        var owned = OwnedAnyVersion(next, profileOptions.AllCosmetics)
+            .GroupBy(pair => LocalCardCatalog.CopyGroup(pair.Key), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Sum(pair => pair.Value), StringComparer.Ordinal);
+        string[] cards = LocalCardCatalog.PackPool(LocalCardCatalog.BonusPoolVersion)
+            .Where(card => (owned.TryGetValue(LocalCardCatalog.CopyGroup(card.Id), out int count) ? count : 0)
+                < LocalEconomy.PlayableCap(card))
             .Select(card => card.Id).ToArray();
-        // Purchasable cosmetics only (verify == false): earn-only portraits and achievement-exclusive items are never
-        // listed in Products, so they can never drop.
-        int[] backs = LocalShop.Default.Products.Where(product => product.Kind == "CardBack" && !product.verify
-            && !next.OwnedCardBacks.Contains(product.CardBack.Value)).Select(product => product.CardBack.Value)
-            .OrderBy(id => id).ToArray();
-        string[] skins = LocalShop.Default.Products.Where(product => product.Kind == "HeroSkin" && !product.verify
-            && !next.OwnedHeroSkins.Contains(product.HeroSkin)).Select(product => product.HeroSkin)
-            .OrderBy(id => id, StringComparer.Ordinal).ToArray();
+
+        int[] backs = profileOptions.AllCosmetics ? Array.Empty<int>() : LocalShop.Default.BonusCosmetics
+            .Where(product => product.Kind == "CardBack" && !next.OwnedCardBacks.Contains(product.CardBack.Value))
+            .Select(product => product.CardBack.Value).OrderBy(id => id).ToArray();
+        string[] skins = profileOptions.AllCosmetics ? Array.Empty<string>() : LocalShop.Default.BonusCosmetics
+            .Where(product => product.Kind == "HeroSkin" && !next.OwnedHeroSkins.Contains(product.HeroSkin)
+                && !next.SandboxPortraitGrants.Contains(product.HeroSkin))
+            .Select(product => product.HeroSkin).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+
         int roll = LocalEconomy.BonusCategory(rollSeed);
         int category = roll < LocalEconomy.BonusCardWeight ? 0
             : roll < LocalEconomy.BonusCardWeight + LocalEconomy.BonusCardBackWeight ? 1 : 2;
@@ -2826,8 +2832,16 @@ public sealed partial class LocalProfile : IDisposable
     private static void ValidateMatchList(LocalProfileData profile, int profileVersion)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> bonusAcquired = null;
         foreach (var match in profile.Matches)
+        {
             ValidateMatch(match, false, profileVersion, ids);
+            if (match.BonusCardId == null) continue;
+            bonusAcquired ??= new HashSet<string>(profile.Collection.Where(entry => entry.Acquired > 0)
+                .Select(entry => entry.Id), StringComparer.Ordinal);
+            if (!bonusAcquired.Contains(match.BonusCardId))
+                throw new InvalidOperationException("Bonus card was never acquired.");
+        }
         if (profile.Pending != null) ValidateMatch(profile.Pending, true, profileVersion, ids);
         // Rival gold is paid at most once per NPC. The rival rule itself is not re-derived here (its constants may change).
         if (profile.Matches.Where(match => match.RivalGold != 0).GroupBy(match => match.NpcId, StringComparer.Ordinal).Any(group => group.Count() > 1))
@@ -2864,14 +2878,10 @@ public sealed partial class LocalProfile : IDisposable
             throw new InvalidOperationException("Invalid rivalry reward.");
         if (match.CardStats != null && (pending || !LocalMatchCardStats.Valid(match.CardStats)))
             throw new InvalidOperationException("Invalid match card stats.");
-        // #602 bonus drop receipts: one item at most, only on an eligible settled Reward V7 win (never re-rolled on load:
-        // the unowned pools it read are not part of the receipt). Ids keep the cosmetic shape; membership of backs and
-        // skins in the ownership ledger is provenance-checked against these very fields in the shop ledger validation.
+        // Recheck the drop roll. Historical ownership at settlement is unavailable, so do not replay category or pick.
         int bonusItems = (match.BonusCardId != null ? 1 : 0) + (match.BonusCardBackId != 0 ? 1 : 0) + (match.BonusHeroSkinId != null ? 1 : 0);
-        if (bonusItems > 1 || bonusItems == 1 && (pending || match.RewardVersion != LocalEconomy.ParticipationRewardVersion
-                || ArenaRules.IsArena(match.Mode) || match.Result != "Won" || match.Conceded || match.Turns < 4)
-            || match.BonusCardId != null && !Regex.IsMatch(match.BonusCardId, "^[A-Za-z0-9_]{1,64}$")
-            || match.BonusCardBackId < 0 || match.BonusHeroSkinId != null && !Regex.IsMatch(match.BonusHeroSkinId, "^[A-Za-z0-9_]{1,64}$"))
+        if (bonusItems > 1 || bonusItems == 1 && (pending || !CanGrantBonusDrop(match))
+            || match.BonusCardId != null && !LocalCardCatalog.IsHistoricalBonusCard(match.BonusCardId))
             throw new InvalidOperationException("Invalid bonus drop receipt.");
         if (match.DeckHero != null && !(profileVersion <= 6 ? V6Heroes : profileVersion == 7 ? V7Heroes : LocalCoreProgression.Heroes).Contains(match.DeckHero))
             throw new InvalidOperationException("Invalid match class.");

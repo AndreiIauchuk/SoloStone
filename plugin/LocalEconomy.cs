@@ -257,10 +257,10 @@ public static class LocalEconomy
     // #602 bonus post-game drop: an eligible settled win (Reward V7, non-Arena, no concede, 4+ turns) rolls a small
     // chance at one unowned item alongside the gold and dust. Distinct policy seeds (91+) keep the gold/dust roll and
     // every existing fixture byte-identical. Category weights: 60% an unowned playable collectible card from the
-    // current pack pool (1 legendary, 2 others), 25% an unowned purchasable shop card back, 15% an unowned purchasable
+    // bonus card pool (1 legendary, 2 others), 25% an unowned purchasable shop card back, 15% an unowned purchasable
     // shop hero skin; an empty pool falls back to the next category in the same weighted order, and nothing unowned in
     // any category drops no item. The pools read the collection at settlement (like RewardPackSet): the receipt
-    // records the granted item, and load validation never re-rolls the drop.
+    // records the granted item. Load validation verifies eligibility and the drop roll without replaying the pick.
     internal const int BonusDropChance = 15;
     internal const int BonusCardWeight = 60, BonusCardBackWeight = 25;   // hero skins take the remaining weight
     internal const int BonusDropPolicy = 91, BonusCategoryPolicy = 92,

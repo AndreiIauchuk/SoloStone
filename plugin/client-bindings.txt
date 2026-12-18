@@ -1144,6 +1144,7 @@ M	Assembly-CSharp	CardBackManager	HandleFavoriteToggle	(System.Int32)
 M	Assembly-CSharp	CardBackManager	HandleFavoriteToggle	*
 M	Assembly-CSharp	CardBackManager	SetCollectionCardBackOwned	System.Void(System.Int32)
 M	Assembly-CSharp	CardBackManager	get_TheRandomCardBackID	System.Int32()
+M	Assembly-CSharp	CardBackRewardData	get_CardBackID	System.Int32()
 M	Assembly-CSharp	CardDbfRecord	StripUnusedLocales	*
 M	Assembly-CSharp	CardDbfRecord	get_Name	DbfLocValue()
 M	Assembly-CSharp	CardDbfRecord	get_NoteMiniGuid	System.String()
@@ -1155,6 +1156,9 @@ M	Assembly-CSharp	CardDef	GetPortraitTexture	Blizzard.T5.AssetManager.AssetHandl
 M	Assembly-CSharp	CardDef	GetPortraitTexturePath	System.String(TAG_PREMIUM,System.Boolean,TAG_PREMIUM&) | M	Assembly-CSharp	CardDef	GetPortraitTexturePath	System.String(TAG_PREMIUM,System.Int32,System.Boolean,TAG_PREMIUM&)
 M	Assembly-CSharp	CardEffect	GetSpell	(System.Boolean)
 M	Assembly-CSharp	CardInfoPane	UpdateContent	()
+M	Assembly-CSharp	CardRewardData	get_CardID	System.String()
+M	Assembly-CSharp	CardRewardData	get_Count	System.Int32()
+M	Assembly-CSharp	CardRewardData	get_Premium	TAG_PREMIUM()
 M	Assembly-CSharp	CardSetDbfRecord	get_FilterIconOffsetX	System.Double()
 M	Assembly-CSharp	CardSetDbfRecord	get_FilterIconOffsetY	System.Double()
 M	Assembly-CSharp	CardSetDbfRecord	get_FilterIconTexture	System.String()

@@ -552,22 +552,22 @@ static class Program
     // #8: the bundled payload syncs up, never down, and never onto saves a newer schema wrote.
     static void PayloadSync(string temp) {
         string saves = Path.Combine(temp, "sync-saves");
-        Put(saves, "profile.xml", "<LocalProfileData><Version>3</Version><PackRevealPending>false</PackRevealPending></LocalProfileData>");
-        Check(Saves.Scan(saves).MaxVersion == 3, "the save scan reads the schema version");
+        Put(saves, "profile.xml", "<LocalProfileData><Version>23</Version><PackRevealPending>false</PackRevealPending></LocalProfileData>");
+        Check(Saves.Scan(saves).MaxVersion == 23, "the save scan reads the schema version");
 
         var r = Fixture(Path.Combine(temp, "sync-upgrade"));
         string plugin = PublicNames.PluginPayloadPath;
-        string newer = BundleDir(Path.Combine(temp, "bundle-newer"), "0.7.0", "payload-0.7", 3);
+        string newer = BundleDir(Path.Combine(temp, "bundle-newer"), "0.7.0", "payload-0.7", 23);
         Check(MacInstaller.SyncBundledPayloadIfNeeded(r.Root, newer, saves) == "0.7.0", "a newer bundled payload syncs");
         Check(File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7", "the payload file was replaced");
         Check(InstallRecord.Load(r.Root).ReleaseVersion == "0.7.0", "the record carries the synced version");
 
-        string older = BundleDir(Path.Combine(temp, "bundle-older"), "0.5.0", "payload-0.5", 3);
+        string older = BundleDir(Path.Combine(temp, "bundle-older"), "0.5.0", "payload-0.5", 23);
         Check(MacInstaller.SyncBundledPayloadIfNeeded(r.Root, older, saves) == null, "an older bundled payload is refused");
         Check(File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7", "a refused downgrade changes nothing");
         Check(InstallRecord.Load(r.Root).ReleaseVersion == "0.7.0", "a refused downgrade keeps the record");
 
-        string stale = BundleDir(Path.Combine(temp, "bundle-stale"), "0.8.0", "payload-0.8", 1);
+        string stale = BundleDir(Path.Combine(temp, "bundle-stale"), "0.8.0", "payload-0.8", 22);
         Check(MacInstaller.SyncBundledPayloadIfNeeded(r.Root, stale, saves) == null, "a payload for an older save schema is refused");
         Check(File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7", "a refused schema change changes nothing");
         Check(InstallRecord.Load(r.Root).ReleaseVersion == "0.7.0", "a refused schema change keeps the record");

@@ -71,10 +71,10 @@ internal static partial class Program
         using (var p = new LocalProfile(path, options))
         {
             p.CommitChange(next => { next.GoldBalance = 2000; return true; });
-            Check(LocalProfile.SaveVersion == 22 && XDocument.Load(path).Root.Element("Version").Value == "22",
-                "fresh Wild profile writes V22");
+            Check(LocalProfile.SaveVersion == 23 && XDocument.Load(path).Root.Element("Version").Value == "23",
+                "fresh Wild profile writes V23");
             Check(p.PackCounters.All(row => row.PackType != FairPackRules.Wild),
-                "fresh V22 save lazily creates Wild pack counters only on first opening");
+                "fresh V23 save lazily creates Wild pack counters only on first opening");
 
             // 2. Wild Pack purchase, pending reveal with PoolVersion, reload, and completion.
             var req = Guid.NewGuid().ToString();
@@ -169,7 +169,7 @@ internal static partial class Program
                 "Wild Casual updates WildCasualHistory without moving WildLadder or Standard Casual");
         }
 
-        // 6. Reload persistence and V19/V20/V21 migrations with backups.
+        // 6. Reload persistence and V19/V20/V21/V22 migrations with backups.
         using (var p = new LocalProfile(path, options))
         {
             Check(p.IsWildPreferred && !p.PrefersCasual && p.WildLadder.StarIndex == wildStars
@@ -193,7 +193,7 @@ internal static partial class Program
         {
             Check(upgraded.PackRevealPending && upgraded.LastPack.PackType == FairPackRules.Standard
                 && XDocument.Load(v19Path).Root.Element("Version").Value == LocalProfile.SaveVersion.ToString(),
-                "V19 save with pending Standard pack reveal upgrades cleanly to V22");
+                "V19 save with pending Standard pack reveal upgrades cleanly to V23");
         }
         Check(File.ReadAllBytes(v19Path + ".v19.bak").SequenceEqual(v19Bytes), "V19 upgrade writes byte-exact backup");
 
@@ -205,7 +205,7 @@ internal static partial class Program
         byte[] v20Bytes = File.ReadAllBytes(v20Path);
         using (var upgraded = new LocalProfile(v20Path))
         {
-            Check(XDocument.Load(v20Path).Root.Element("Version").Value == "22", "V20 upgrades to V22");
+            Check(XDocument.Load(v20Path).Root.Element("Version").Value == "23", "V20 upgrades to V23");
             Check(upgraded.Gold == 400 && upgraded.PackRevealPending && upgraded.LastPack.PackType == FairPackRules.Standard
                 && upgraded.IsLoanerHidden("classic-mage"), "V20 upgrade preserves gold, pending Standard reveal and hidden Classic starter");
         }
@@ -218,11 +218,25 @@ internal static partial class Program
         byte[] v21Bytes = File.ReadAllBytes(v21Path);
         using (var upgraded = new LocalProfile(v21Path))
         {
-            Check(XDocument.Load(v21Path).Root.Element("Version").Value == "22", "V21 upgrades to V22");
+            Check(XDocument.Load(v21Path).Root.Element("Version").Value == "23", "V21 upgrades to V23");
             Check(upgraded.Gold == 400 && upgraded.PackRevealPending && upgraded.LastPack.PackType == FairPackRules.Standard
                 && upgraded.IsLoanerHidden("classic-mage"), "V21 upgrade preserves gold, pending Standard reveal and hidden Classic starter");
         }
         Check(File.ReadAllBytes(v21Path + ".v21.bak").SequenceEqual(v21Bytes), "V21 upgrade writes byte-exact backup");
+
+        string v22Path = Path.Combine(Path.GetDirectoryName(path), "v22.xml");
+        var v22Doc = XDocument.Load(path);
+        v22Doc.Root.Element("Version").Value = "22";
+        v22Doc.Save(v22Path);
+        byte[] v22Bytes = File.ReadAllBytes(v22Path);
+        using (var upgraded = new LocalProfile(v22Path, options))
+        {
+            Check(XDocument.Load(v22Path).Root.Element("Version").Value == "23"
+                && upgraded.IsWildPreferred && upgraded.WildLadder.StarIndex == wildStars
+                && upgraded.WildCasualHistory.Count == 1 && upgraded.IsDeckComplete(wildDeckId),
+                "V22 upgrade preserves the Wild preference, ladder, history and playable deck");
+        }
+        Check(File.ReadAllBytes(v22Path + ".v22.bak").SequenceEqual(v22Bytes), "V22 upgrade writes byte-exact backup");
 
         using (var upgraded = new LocalProfile(v21Path, options))
         {
@@ -310,7 +324,7 @@ internal static partial class Program
         Check(sideboardWild.IsWild && sideboardWild.Sideboards["JAIL_831"].SequenceEqual(new[] { beast.Id, beast.Id }),
             "WildDraft accepts Underbelly Wild sideboard cleanly");
 
-        Console.WriteLine("PASS Wild profile: packs (PoolVersion), crafting, decks, Convert, deck codes, Ranked/Casual ladder isolation, V19/V20/V21 upgrades to V22, tamper rejection");
+        Console.WriteLine("PASS Wild profile: packs (PoolVersion), crafting, decks, Convert, deck codes, Ranked/Casual ladder isolation, V19/V20/V21/V22 upgrades to V23, tamper rejection");
     }
 
     private static void VerifyWildSweepExitCode(string directory)

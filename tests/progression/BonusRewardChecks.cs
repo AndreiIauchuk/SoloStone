@@ -11,7 +11,7 @@ internal static class BonusRewardChecks
     private static void Reject(Action action, string message)
     {
         try { action(); }
-        catch (Exception error) when (error is InvalidOperationException || error is ArgumentException) { return; }
+        catch (InvalidOperationException error) when (error.Message == message) { return; }
         throw new Exception("Expected rejection: " + message);
     }
 
@@ -33,7 +33,7 @@ internal static class BonusRewardChecks
         {
             var pending = profile.BeginLaunch("mage", "priest", seed, _ => { });
             int rollSeed = LocalEconomy.RewardRollSeed(pending.Id, seed);
-            if (Drops(rollSeed) && Category(rollSeed) == wanted) return pending;
+            if (wanted == -1 ? !Drops(rollSeed) : Drops(rollSeed) && Category(rollSeed) == wanted) return pending;
             profile.CancelUnstarted(pending.Id);
         }
         throw new Exception("No bonus-drop seed found for category " + wanted);
@@ -114,9 +114,8 @@ internal static class BonusRewardChecks
         {
             // Deterministic picks: the granted item is exactly the pool entry the roll seed selects.
             var pending = FindDrop(profile, 1);
-            var owned = profile.StoredCollection;
             int[] backPool = LocalShop.Default.Products.Where(p => p.Kind == "CardBack" && !p.verify
-                && !owned.ContainsKey("cardback:" + p.CardBack.Value)).Select(p => p.CardBack.Value).OrderBy(id => id).ToArray();
+                && !profile.OwnedCardBacks.Contains(p.CardBack.Value)).Select(p => p.CardBack.Value).OrderBy(id => id).ToArray();
             int expectedBack = backPool[LocalEconomy.BonusPick(LocalEconomy.RewardRollSeed(pending.Id, pending.Seed),
                 LocalEconomy.BonusCardBackPolicy, backPool.Length)];
             var receipt = profile.Settle(pending.Id, "Won", 12, false);
@@ -146,25 +145,49 @@ internal static class BonusRewardChecks
             }
             Check(File.ReadAllBytes(path).Take(saved.Length).SequenceEqual(saved.Take(saved.Length)), "reload kept the save");
             Check(File.ReadAllText(path).Contains("BonusCardBackId"), "dropped back is written to the receipt XML");
-            profile.AcknowledgeRewardPresentation(pending.Id);
+            NativeRewardBoundary.Reveal(profile, receipt);
 
-            // Card drop: the pick skips every card already owned to its playable cap.
+            // Stabilize Core class unlocks before the card drop so the settlement pool matches eligibleBefore exactly.
+            profile.CommitChange(next => {
+                foreach (string hero in LocalCoreProgression.Heroes)
+                {
+                    var row = next.ClassXp.SingleOrDefault(x => x.Hero == hero);
+                    if (row == null) next.ClassXp.Add(row = new LocalClassXp { Hero = hero });
+                    row.Xp = Math.Max(row.Xp, 100000);
+                }
+                return 0;
+            });
             pending = FindDrop(profile, 0);
-            owned = profile.StoredCollection;
-            string[] cardPool = LocalCardCatalog.PackPool(LocalCardCatalog.CurrentPoolVersion)
-                .Where(card => (owned.TryGetValue(card.Id, out int count) ? count : 0) < LocalEconomy.PlayableCap(card))
-                .Select(card => card.Id).ToArray();
-            string expectedCard = cardPool[LocalEconomy.BonusPick(LocalEconomy.RewardRollSeed(pending.Id, pending.Seed),
-                LocalEconomy.BonusCardPolicy, cardPool.Length)];
-            int before = owned.TryGetValue(expectedCard, out int count0) ? count0 : 0;
+            var owned = profile.StoredCollection;
+            string[] eligibleBefore = IncompletePlaysets(profile);
+            string expectedCard = eligibleBefore[LocalEconomy.BonusPick(LocalEconomy.RewardRollSeed(pending.Id, pending.Seed),
+                LocalEconomy.BonusCardPolicy, eligibleBefore.Length)];
             var cardReceipt = profile.Settle(pending.Id, "Won", 12, false);
-            Check(cardReceipt.BonusCardId == expectedCard && cardReceipt.BonusCardBackId == 0
-                && profile.StoredOwnedCount(expectedCard, 0) == before + 1, "card drop grants one copy of the deterministic pick");
+            Check(cardReceipt.BonusCardId == expectedCard && cardReceipt.BonusCardBackId == 0 && cardReceipt.BonusHeroSkinId == null,
+                "card drop matches deterministic BonusPick over incomplete playable sets");
+            int before = owned.GetValueOrDefault(expectedCard);
+            Check(profile.StoredOwnedCount(expectedCard, 0) == before + 1, "card drop grants one Normal copy");
             Check(LocalRewardPresentation.Summary(cardReceipt, profile).Items.Any(item =>
                     item.Kind == LocalRewardKind.Card && item.CardId == expectedCard)
                 && LocalRewardPresentation.Summary(cardReceipt, profile).Body.Contains("Bonus drop: Card:"),
                 "card drop is a summary item with body text");
-            profile.AcknowledgeRewardPresentation(pending.Id);
+            Check(!LocalCoreProgression.ById.ContainsKey(expectedCard), "bonus card falls outside the Core refresh");
+            var nativeNormal = profile.Collection.ToDictionary(pair => pair.Key, pair => pair.Value);
+            nativeNormal[expectedCard] = before;
+            int refreshCalls = 0;
+            NativeRewardBoundary.Reveal(profile, cardReceipt, bonusCardId => {
+                refreshCalls++;
+                Check(profile.PendingRewardPresentation == null && bonusCardId == expectedCard, "refresh receives the saved card after ack");
+                var grants = NativeUIProjection.MatchGrantCounts(profile.Collection, id => nativeNormal.GetValueOrDefault(id), bonusCardId);
+                var deltas = NativeUIProjection.PackGrantDeltas(profile, grants, (id, premium) => nativeNormal.GetValueOrDefault(id));
+                Check(deltas.Length == 1 && deltas[0].Id == expectedCard && deltas[0].Premium == 0 && deltas[0].Count == 1,
+                    "ack projects the missing normal bonus copy");
+                nativeNormal[expectedCard] += deltas[0].Count;
+                Check(NativeUIProjection.MatchGrantCounts(profile.Collection, id => nativeNormal.GetValueOrDefault(id), bonusCardId).Count == 0,
+                    "a refresh after projection adds no duplicate copy");
+            });
+            Check(refreshCalls == 1 && nativeNormal[expectedCard] == profile.Collection[expectedCard],
+                "refresh callback ran once and projected native count matches saved count");
 
             // Hero skin drop: grant equips the favourite like a purchase, and the skin persists.
             pending = FindDrop(profile, 2);
@@ -181,7 +204,7 @@ internal static class BonusRewardChecks
                     item.Kind == LocalRewardKind.HeroSkin && item.CardId == expectedSkin)
                 && LocalRewardPresentation.Summary(skinReceipt, profile).Body.Contains("Bonus drop: Hero skin:"),
                 "hero skin drop is a summary item with body text");
-            profile.AcknowledgeRewardPresentation(pending.Id);
+            NativeRewardBoundary.Reveal(profile, skinReceipt);
 
             // Eligibility gates: a roll that would drop pays nothing on a conceded, lost, short or interrupted match.
             var gated = FindAnyDrop(profile);
@@ -198,33 +221,84 @@ internal static class BonusRewardChecks
             Check(shortWin.BonusCardId == null && shortWin.BonusCardBackId == 0 && shortWin.BonusHeroSkinId == null,
                 "short win never drops");
             profile.AcknowledgeRewardPresentation(shortWin.Id);
-            var abandoned = profile.BeginLaunch("mage", "priest", 0, _ => { });
+            var interrupted = FindAnyDrop(profile);
+            profile.MarkStarted(interrupted.Id);
             profile.RecoverInterrupted();
-            Check(abandoned.BonusCardId == null && abandoned.BonusCardBackId == 0 && abandoned.BonusHeroSkinId == null,
-                "abandoned match never drops");
+            var abandoned = Read(path).Matches.Single(row => row.Id == interrupted.Id);
+            Check(abandoned.Result == "Abandoned" && abandoned.BonusCardId == null
+                && abandoned.BonusCardBackId == 0 && abandoned.BonusHeroSkinId == null, "persisted abandonment never drops");
 
-            // A receipt XML without a drop carries no bonus item elements: legacy records stay byte-identical.
-            string plain = XmlOf(profile.History.Single(row => row.Id == shortWin.Id));
+            var nonDrop = profile.Settle(FindDrop(profile, -1).Id, "Won", 12, false);
+            Check(nonDrop.BonusCardId == null && nonDrop.BonusCardBackId == 0 && nonDrop.BonusHeroSkinId == null,
+                "failed deterministic drop roll grants nothing");
+            string plain = XmlOf(nonDrop);
             Check(!plain.Contains("BonusCardId") && !plain.Contains("BonusCardBackId") && !plain.Contains("BonusHeroSkinId"),
                 "no-drop receipts write no bonus XML");
 
-            // Forged receipts fail load validation: a bonus on an ineligible result, two items at once, and a back the
-            // ownership ledger cannot prove.
+            string migrationPath = path + ".v22";
+            var legacy = Read(path);
+            legacy.Version = 22;
+            legacy.Collection.Single(row => row.Id == expectedCard).Count = 0;
+            Write(migrationPath, legacy);
+            byte[] v22 = File.ReadAllBytes(migrationPath);
+            using (var migrated = new LocalProfile(migrationPath))
+            {
+                Check(Read(migrationPath).Version == 23 && File.ReadAllBytes(migrationPath + ".v22.bak").SequenceEqual(v22),
+                    "V22 upgrades to V23 with a byte-exact backup");
+                Check(migrated.PendingRewardPresentation.Id == nonDrop.Id
+                    && migrated.History.Single(row => row.Id == cardReceipt.Id).BonusCardId == expectedCard
+                    && migrated.StoredOwnedCount(expectedCard, 0) == 0 && migrated.Acquired[expectedCard] > 0
+                    && migrated.OwnedCardBacks.Contains(expectedBack) && migrated.OwnsHeroSkin(expectedSkin),
+                    "migration preserves bonus ownership, legacy receipts and pending presentation");
+            }
+
             string forgedPath = path + ".forged";
-            var data = Read(path);
-            var target = data.Matches.Last(row => row.Id == shortWin.Id);
-            target.BonusCardBackId = expectedBack;
-            Write(forgedPath, data);
-            Reject(() => { using var forged = new LocalProfile(forgedPath); }, "bonus on a short win refused");
-            data = Read(path);
-            var doubled = data.Matches.Single(row => row.Id == cardReceipt.Id);
-            doubled.BonusHeroSkinId = expectedSkin;
-            Write(forgedPath, data);
-            Reject(() => { using var forged = new LocalProfile(forgedPath); }, "two bonus items refused");
-            data = Read(path);
-            data.Matches.Single(row => row.Id == pending.Id).BonusCardId = expectedCard;
-            Write(forgedPath, data);
-            Reject(() => { using var forged = new LocalProfile(forgedPath); }, "unproven bonus card back refused");
+            void RejectEdit(string matchId, Action<LocalProfileData, LocalMatchRecord> edit, string message)
+            {
+                var data = Read(path);
+                edit(data, data.Matches.Single(row => row.Id == matchId));
+                Write(forgedPath, data);
+                Reject(() => { using var forged = new LocalProfile(forgedPath); }, message);
+            }
+
+            const string invalidDrop = "Invalid bonus drop receipt.";
+            const string invalidBack = "Invalid bonus card back provenance.";
+            const string invalidSkin = "Invalid bonus hero skin provenance.";
+            RejectEdit(shortWin.Id, (_, row) => row.BonusCardBackId = expectedBack, invalidDrop);
+            RejectEdit(nonDrop.Id, (_, row) => row.BonusCardId = expectedCard, invalidDrop);
+            RejectEdit(cardReceipt.Id, (_, row) => row.BonusHeroSkinId = expectedSkin, invalidDrop);
+
+            const string unknownId = "UNKNOWN_BONUS_CARD";
+            RejectEdit(cardReceipt.Id, (_, row) => row.BonusCardId = unknownId, invalidDrop);
+            Check(LocalRewardPresentation.BonusText(new LocalMatchRecord { BonusCardId = unknownId }) == "Card: " + unknownId,
+                "presentation tolerates missing card definitions");
+            RejectEdit(cardReceipt.Id, (data, row) => {
+                var entry = data.Collection.Single(card => card.Id == row.BonusCardId);
+                entry.Count = entry.Acquired = 0;
+            }, "Bonus card was never acquired.");
+
+            RejectEdit(cardReceipt.Id, (_, row) => { row.BonusCardId = null; row.BonusCardBackId = expectedBack; }, invalidBack);
+            RejectEdit(cardReceipt.Id, (_, row) => { row.BonusCardId = null; row.BonusHeroSkinId = expectedSkin; }, invalidSkin);
+            int unowned = backPool.First(id => !profile.OwnedCardBacks.Contains(id));
+            RejectEdit(cardReceipt.Id, (_, row) => { row.BonusCardId = null; row.BonusCardBackId = unowned; },
+                "Ownership differs from purchase receipts.");
+            foreach (int id in new[] { int.MaxValue, 119, LocalShop.LadderExclusiveCardBacks["Legend"],
+                AchievementExclusiveCosmetics.All.First(item => item.CardBackId > 0).CardBackId })
+                RejectEdit(cardReceipt.Id, (data, row) => {
+                    row.BonusCardId = null; row.BonusCardBackId = id; data.OwnedCardBacks.Add(id);
+                }, invalidBack);
+            foreach (string id in new[] { "UNKNOWN_SKIN", LocalClassRewards.Portraits.First().Honored,
+                AchievementExclusiveCosmetics.All.First(item => item.HeroSkinId != null).HeroSkinId,
+                LocalShop.Default.Products.First(item => item.Kind == "HeroSkin" && item.verify).HeroSkin })
+                RejectEdit(cardReceipt.Id, (data, row) => {
+                    row.BonusCardId = null; row.BonusHeroSkinId = id; data.OwnedHeroSkins.Add(id);
+                }, invalidSkin);
+
+            NativeRewardBoundary.FailedReveal(profile, nonDrop);
+            var bought = LocalShop.Default.Products.First(p => p.CardBack == unowned);
+            profile.CommitChange(next => { next.GoldBalance = 100000; return true; });
+            profile.Purchase(bought.Id, 1, profile.PurchasePrice(bought.Id), "bonus-purchased-back");
+            RejectEdit(cardReceipt.Id, (_, row) => { row.BonusCardId = null; row.BonusCardBackId = unowned; }, invalidBack);
         }
 
         // Arena never rolls a bonus: find a dropping unstarted arena match and settle it as a win.
@@ -276,35 +350,67 @@ internal static class BonusRewardChecks
             string wrapPath = Path.Combine(root, "bonus-fallback-card.xml");
             using (var profile = new LocalProfile(wrapPath))
             {
+                profile.CommitChange(next => {
+                    foreach (string hero in LocalCoreProgression.Heroes)
+                    {
+                        var row = next.ClassXp.SingleOrDefault(x => x.Hero == hero);
+                        if (row == null) next.ClassXp.Add(row = new LocalClassXp { Hero = hero });
+                        row.Xp = Math.Max(row.Xp, 100000);
+                    }
+                    return 0;
+                });
                 var pending = FindDrop(profile, 1);
-                var owned = profile.StoredCollection;
-                string[] cardPool = LocalCardCatalog.PackPool(LocalCardCatalog.CurrentPoolVersion)
-                    .Where(card => (owned.TryGetValue(card.Id, out int count) ? count : 0) < LocalEconomy.PlayableCap(card))
-                    .Select(card => card.Id).ToArray();
-                string expectedCard = cardPool[LocalEconomy.BonusPick(LocalEconomy.RewardRollSeed(pending.Id, pending.Seed),
-                    LocalEconomy.BonusCardPolicy, cardPool.Length)];
+                string[] eligibleBefore = IncompletePlaysets(profile);
+                string expectedCard = eligibleBefore[LocalEconomy.BonusPick(LocalEconomy.RewardRollSeed(pending.Id, pending.Seed),
+                    LocalEconomy.BonusCardPolicy, eligibleBefore.Length)];
                 var receipt = profile.Settle(pending.Id, "Won", 12, false);
                 Check(receipt.BonusCardBackId == 0 && receipt.BonusHeroSkinId == null && receipt.BonusCardId == expectedCard,
-                    "empty back and skin pools fall back to a collectible card");
+                    "empty back and skin pools fall back to deterministic BonusPick over collectible cards");
             }
 
-            // A complete collection and full cosmetics: the roll silently grants nothing and the save still validates.
+            // A complete playable collection can span qualities and equivalent prints.
             LocalShop.TestOverride = LoadShop(CatalogWithout("CardBack", false, "HeroSkin"));
-            string fullPath = Path.Combine(root, "bonus-full-collection.xml");
-            using (var profile = new LocalProfile(fullPath))
+            using (var profile = new LocalProfile(Path.Combine(root, "bonus-full-collection.xml")))
             {
+                var pool = LocalCardCatalog.PackPool(LocalCardCatalog.BonusPoolVersion);
+                var core = LocalCoreProgression.Unlocks.First(unlock => unlock.Id != unlock.CopyGroup
+                    && LocalCoreProgression.IsAvailable(unlock.Id) && pool.Any(card => card.Id == unlock.CopyGroup));
+                var legendary = pool.First(card => LocalEconomy.PlayableCap(card) == 1 && card.Id != core.CopyGroup);
+                var mixed = pool.First(card => LocalEconomy.PlayableCap(card) == 2 && card.Id != core.CopyGroup);
                 profile.CommitChange(next => {
-                    foreach (var card in LocalCardCatalog.PackPool(LocalCardCatalog.CurrentPoolVersion))
-                        next.Collection.Add(new LocalCardCount { Id = card.Id, Count = LocalEconomy.PlayableCap(card),
-                            Acquired = LocalEconomy.PlayableCap(card) });
+                    foreach (var card in pool)
+                    {
+                        int normal = card.Id == core.CopyGroup || card.Id == legendary.Id ? 0
+                            : card.Id == mixed.Id ? 1 : LocalEconomy.PlayableCap(card);
+                        var entry = next.Collection.SingleOrDefault(row => row.Id == card.Id);
+                        if (entry == null) next.Collection.Add(entry = new LocalCardCount { Id = card.Id });
+                        entry.Count = normal;
+                        entry.Acquired = Math.Max(entry.Acquired, normal);
+                    }
+                    var coreEntry = next.CoreGrants.SingleOrDefault(row => row.Id == core.Id);
+                    if (coreEntry == null) next.CoreGrants.Add(coreEntry = new LocalCardCount { Id = core.Id });
+                    coreEntry.Count = core.Copies;
+                    LocalProfile.AddPremium(next, legendary.Id, 1, 1);
+                    LocalProfile.AddPremium(next, mixed.Id, 1, 1);
                     return true;
                 });
-                var pending = FindAnyDrop(profile);
-                var receipt = profile.Settle(pending.Id, "Won", 12, false);
+                var receipt = profile.Settle(FindDrop(profile, 0).Id, "Won", 12, false);
                 Check(receipt.BonusCardId == null && receipt.BonusCardBackId == 0 && receipt.BonusHeroSkinId == null
-                    && receipt.Gold > 0, "a complete collection grants no bonus item");
+                    && receipt.Gold > 0, "Core equivalents and mixed-quality playsets exhaust the card pool");
                 Check(LocalRewardPresentation.Summary(receipt, profile).Items.All(item =>
                     item.Kind is LocalRewardKind.Gold or LocalRewardKind.Dust), "a no-drop summary has no bonus item");
+            }
+
+            LocalShop.TestOverride = shipped;
+            using (var sandbox = new LocalProfile(Path.Combine(root, "bonus-sandbox.xml"), new ProfileOptions { AllCosmetics = true }))
+            {
+                foreach (int category in new[] { 1, 2 })
+                {
+                    var receipt = sandbox.Settle(FindDrop(sandbox, category).Id, "Won", 12, false);
+                    Check(receipt.BonusCardBackId == 0 && receipt.BonusHeroSkinId == null,
+                        "Sandbox AllCosmetics covers shop backs and skins before the roll");
+                    sandbox.AcknowledgeRewardPresentation(receipt.Id);
+                }
             }
 
             // verify-only skins and earn-only portraits are never purchasable, so they never drop: with every admitted
@@ -328,11 +434,24 @@ internal static class BonusRewardChecks
         Console.WriteLine("PASS bonus post-game drops: deterministic picks, persistence, replay idempotence, gates, arena, fallback, earn-only exclusion, validation");
     }
 
+    private static string[] IncompletePlaysets(LocalProfile profile)
+    {
+        var owned = profile.OwnedCards;
+        return LocalCardCatalog.PackPool(LocalCardCatalog.BonusPoolVersion).Where(card => owned
+            .Where(row => LocalCardCatalog.CopyGroup(row.Id) == LocalCardCatalog.CopyGroup(card.Id))
+            .Sum(row => row.Count) < LocalEconomy.PlayableCap(card))
+            .Select(card => card.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+    }
+
     private static void ServiceOk(ArenaView view) => Check(view.Error == null, view.Error ?? "Arena service step failed.");
 
     private static void ShippedCatalogInvariants()
     {
         var products = LocalShop.Default.Products;
+        Check(LocalShop.HistoricalBonusBacks.ToHashSet().SetEquals(products
+                .Where(p => p.Kind == "CardBack" && !p.verify).Select(p => p.CardBack.Value))
+            && LocalShop.HistoricalBonusSkins.ToHashSet(StringComparer.Ordinal).SetEquals(products
+                .Where(p => p.Kind == "HeroSkin" && !p.verify).Select(p => p.HeroSkin)), "historical pool matches the shipped eligible cosmetics");
         Check(products.Where(p => p.Kind == "HeroSkin").All(p => !LocalClassRewards.IsEarnOnlySkin(p.HeroSkin)
             && !AchievementExclusiveCosmetics.ContainsHeroSkin(p.HeroSkin)), "shipped skins exclude earn-only and achievement items");
         Check(products.Where(p => p.Kind == "CardBack").All(p => !AchievementExclusiveCosmetics.ContainsCardBack(p.CardBack.Value)

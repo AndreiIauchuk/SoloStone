@@ -186,7 +186,7 @@ internal static class PluginSourcePins
         string results = File.ReadAllText(Path.Combine(root, "plugin/NativeResultsUI.cs"));
         if (!ack.Contains("NativeResultsUI.TryAcknowledgeAndRoute(expectedMatchId, Acknowledge, SaveFailed, arena => FinishRoute(expectedMatchId, arena))")
             || !results.Contains("LocalRewardRoute.TryAcknowledgeAndRoute(flow, match, acknowledge, onSaveError, navigate)")
-            || !ack.Contains("NativeUIProjection.AcknowledgeAndRefreshCore(")
+            || !ack.Contains("NativeUIProjection.AcknowledgeAndRefreshRewards(")
             || !ack.Contains("phase = LocalRewardPhase.SaveError;") || !ack.Contains("ShowAckRetry(expectedMatchId, error.Message);")
             || !retry.Contains("matchId != expectedMatchId || generation != expectedGeneration || phase != LocalRewardPhase.SaveError")
             || !retry.Contains("AcknowledgeAndRoute(expectedMatchId);")

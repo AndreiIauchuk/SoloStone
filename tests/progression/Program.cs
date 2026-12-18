@@ -347,11 +347,11 @@ if (args.SequenceEqual(new[] { "--extended" }))
                 "restart lost derived deck ownership");
         var native = new Dictionary<string, int> { { "CORE_CS2_024", 1 } };
         var derived = new Dictionary<string, int> { { "CORE_CS2_024", 2 } };
-        var grants = NativeUIProjection.CoreGrantCounts(derived, id => native.TryGetValue(id, out int count) ? count : 0);
+        var grants = NativeUIProjection.MatchGrantCounts(derived, id => native.TryGetValue(id, out int count) ? count : 0);
         Check(grants["CORE_CS2_024"] == 1, "partial native refresh must add only missing copies");
         native["CORE_CS2_024"] += grants["CORE_CS2_024"];
-        Check(NativeUIProjection.CoreGrantCounts(derived, id => native[id]).Count == 0, "native refresh retry duplicates Core");
-        Reject(() => NativeUIProjection.CoreGrantCounts(derived, id => 3), "native Core overgrant");
+        Check(NativeUIProjection.MatchGrantCounts(derived, id => native[id]).Count == 0, "native refresh retry duplicates Core");
+        Reject(() => NativeUIProjection.MatchGrantCounts(derived, id => 3), "native Core overgrant");
         var saved = Read(path);
         saved.ClassXp.ForEach(entry => entry.Xp = 2700);
         saved.CustomDecks[0].Cards = new() { "CORE_CS2_024" };
