@@ -329,6 +329,17 @@ internal static class NativeHomeTests
         featsWidget.transform.SetParent(null, false);
         NativeHomeUI.RefreshDrawer(feats, 0);
         Check(fStore.position.x == -12 && fJournal.position.x == -8, "four-slot centring is idempotent");
+        featsWidget.Events.Clear();
+        NativeHomeUI.RefreshDrawer(feats, 0);
+        Check(featsWidget.transform.parent == fJournal && featsWidget.Events.Contains("ENABLE_INTERACTION"),
+            "an already slot-parented Feats widget is re-enabled once the drawer has settled");
+        fJournal.lossyScale = new UnityEngine.Vector3(0, 1, 1);
+        featsWidget.transform.SetParent(null, false);
+        NativeHomeUI.RefreshDrawer(feats, 0);
+        Check(featsWidget.transform.parent == null, "a zero-scale slot is not parented to until it has a real scale");
+        fJournal.lossyScale = UnityEngine.Vector3.one;
+        NativeHomeUI.RefreshDrawer(feats, 0);
+        Check(featsWidget.transform.parent == fJournal, "the widget is parented once the slot scale is non-zero");
         UniversalInputManager.UsePhoneUI = true;
         try
         {
