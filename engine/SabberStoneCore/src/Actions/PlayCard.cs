@@ -330,6 +330,7 @@ namespace SabberStoneCore.Actions
             PlayerboundHeroTags.Give(hero, playerbound);
             CorpseRules.CarryPlayerDeathrattle(oldHero, hero);
             HeroSwapRules.RebindAuras(c, oldHero, hero);
+            GalakrondRules.OnHeroInstalled(c, hero);
         }
 
         private static void FinishHeroPlay(Controller c,Game game,Hero hero)

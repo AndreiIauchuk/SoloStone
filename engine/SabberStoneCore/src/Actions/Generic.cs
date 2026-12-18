@@ -302,7 +302,7 @@ namespace SabberStoneCore.Actions
 			minion[GameTag.ZONE] = (int)Zone.REMOVEDFROMGAME;
 		}
 
-		public static bool ShuffleIntoDeck(Controller c, IEntity sender, IPlayable playable, bool revealGenerated = false, bool alreadyHidden = false)
+		public static bool ShuffleIntoDeck(Controller c, IEntity sender, IPlayable playable, bool revealGenerated = false, bool alreadyHidden = false, string shufflePrefab = null, int? shuffleSourceId = null)
 			{
 				using var operation = c.Game.Facts.EnsureShuffle(sender?.Controller.Id ?? 0);
 				if (c.DeckZone.IsFull)
@@ -317,7 +317,7 @@ namespace SabberStoneCore.Actions
 				// don't activate powers when shuffling cards back into the deck
 				//c.DeckZone.Add(playable, c.DeckZone.Count == 0 ? -1 : Util.Random.Next(c.DeckZone.Count + 1));
 				c.DeckZone.AddAtRandomPosition(playable);
-				bool presented = c.Game.History && c.Game.PowerHistory.GeneratedShuffle(playable, revealGenerated);
+				bool presented = c.Game.History && c.Game.PowerHistory.GeneratedShuffle(playable, revealGenerated, shufflePrefab, shuffleSourceId);
 
 				if (sender is IPlayable p && c.Game.TriggerManager.HasShuffleIntoDeckTrigger)
 				{
@@ -716,13 +716,9 @@ namespace SabberStoneCore.Actions
                     if (removeEnchantments && dormantCopy == null)
                     {
                         // Readiness must use the new form, not a granted Charge/Rush on the old body.
-                        m.ClearNativeKeywords();
-                        // Schema 2 replays preserve the original in-place transform state.
-                        if (!c.Game.LegacyPoolReplay)
-                        {
-                            if (m.IsFrozen) m.IsFrozen = false;
-                            if (m.IsSilenced) m.IsSilenced = false;
-                        }
+                        m.ClearNativeKeywords(clearTransformOverrides: !c.Game.LegacyPoolReplay);
+                        // Schema 2 replays preserve Freeze on in-place transforms.
+                        if (!c.Game.LegacyPoolReplay && m.IsFrozen) m.IsFrozen = false;
                         m.AttackableByRush = false;
                         c.Game.RushMinions.Remove(m.Id);
                     }

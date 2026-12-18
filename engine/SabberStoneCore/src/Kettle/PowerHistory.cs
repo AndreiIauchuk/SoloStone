@@ -86,7 +86,7 @@ namespace SabberStoneCore.Kettle
             foreach (var tag in new[] { GameTag.TIMEOUT, GameTag.SPELLPOWER_DOUBLE, GameTag.SPELL_HEALING_DOUBLE,
                 GameTag.HERO_POWER_DOUBLE, GameTag.HEALING_DOES_DAMAGE, GameTag.CHOOSE_BOTH, GameTag.SPELLS_COST_HEALTH,
                 GameTag.EXTRA_BATTLECRIES_BASE, GameTag.EXTRA_END_TURN_EFFECT, GameTag.HERO_POWER_DISABLED,
-                GameTag.ALL_HEALING_DOUBLE, GameTag.EXTRA_MINION_BATTLECRIES_BASE, GameTag.SPELLPOWER })
+                GameTag.STEADY_SHOT_CAN_TARGET, GameTag.ALL_HEALING_DOUBLE, GameTag.EXTRA_MINION_BATTLECRIES_BASE, GameTag.SPELLPOWER })
                 yield return new KeyValuePair<GameTag, int>(tag, controller[tag]);
         }
 
@@ -96,6 +96,7 @@ namespace SabberStoneCore.Kettle
             foreach (var player in create.Players)
             {
                 var controller = game.ControllerById(player.PowerEntity.Id);
+                player.PowerEntity.Tags.Remove(GameTag.MAIN_GALAKROND);
                 foreach (var tag in ControllerAuraState(controller)) player.PowerEntity.Tags[tag.Key] = tag.Value;
                 player.PowerEntity.Tags[(GameTag)291] = controller.CurrentSpellPower;
                 // Pinned Entity.GetHealingBonus reads the accumulated player bonus, at this immutable reset boundary.
@@ -638,7 +639,7 @@ namespace SabberStoneCore.Kettle
             return block.BlockType == BlockType.POWER && IsDeckSpawnPlaySpell(source);
         }
 
-        internal bool GeneratedShuffle(IPlayable card, bool reveal)
+        internal bool GeneratedShuffle(IPlayable card, bool reveal, string prefab = null, int? sourceId = null)
         {
             int creation = Last.FindLastIndex(e => e is PowerHistoryFullEntity full && full.Entity.Id == card.Id
                 && full.Entity.Tags.TryGetValue(GameTag.ZONE, out int zone) && (zone == (int)Zone.INVALID || zone == (int)Zone.DECK));
@@ -655,9 +656,12 @@ namespace SabberStoneCore.Kettle
             full.Entity.Tags = new Dictionary<GameTag, int> {
                 [GameTag.ZONE] = (int)Zone.DECK, [GameTag.CONTROLLER] = card.Controller.PlayerId, [GameTag.ENTITY_ID] = card.Id
             };
-            bool ownSpell = InOwnDeckSpawnSpell(card);
+            bool customPrefab = !string.IsNullOrEmpty(prefab);
+            bool ownSpell = !customPrefab && InOwnDeckSpawnSpell(card);
+            string scopePrefab = customPrefab ? prefab : GeneratedShufflePrefab;
+            int scopeSource = sourceId ?? card.Controller.Hero.Id;
             var presentation = new List<IPowerHistoryEntry>();
-            if (!ownSpell) presentation.Add(new PowerHistorySubSpellStart { Source = card.Controller.Hero.Id, SpellPrefabGuid = GeneratedShufflePrefab });
+            if (!ownSpell) presentation.Add(new PowerHistorySubSpellStart { Source = scopeSource, SpellPrefabGuid = scopePrefab });
             presentation.Add(full);
             // Random stacks and hidden deck copies must not gain identity through presentation.
             if (reveal) presentation.Add(PowerHistoryBuilder.ShowEntity(card));
@@ -666,7 +670,7 @@ namespace SabberStoneCore.Kettle
                 new PowerHistoryMetaData { Type = MetaDataType.TARGET, Data = 0, Info = new List<int> { card.Id } }
             });
             if (!ownSpell) presentation.Add(new PowerHistorySubSpellEnd());
-            int open = ownSpell ? -1 : JoinableShuffleEnd(card, creation);
+            int open = ownSpell || customPrefab ? -1 : JoinableShuffleEnd(card, creation);
             if (open >= 0)
             {
                 // Retail SpawnToDeckSpell.AddPowerTargets flies every DECK FULL of one sub-spell together;
@@ -684,7 +688,7 @@ namespace SabberStoneCore.Kettle
 
         // Last index of an unflushed generated spawn scope into the same deck that this creation can join:
         // same block, and in between only the scope cards' own deck-side tag changes and enchantments attached to
-        // them (e.g. Academic Espionage's cost buff), Choose One options, or retirement of a replaced card from that deck.
+        // them (e.g. Academic Espionage's cost buff), stored snapshots, Choose One options, or retirement of a replaced card from that deck.
         // Any other row, such as a listener's effect, keeps its own scope.
         private int JoinableShuffleEnd(IPlayable card, int creation)
         {
@@ -709,9 +713,12 @@ namespace SabberStoneCore.Kettle
                 || scope.Source != card.Controller.Hero.Id || scope.Targets.Count != 0 || scope.RequirePublicOrigin) return -1;
             var attachments = new HashSet<int>();
             var retirements = new List<IPowerHistoryEntry>();
+            // A stored minion can have its own enchantments and payloads (Shadow of Death).
+            bool InBatch(int id) => cards.Contains(id) || attachments.Contains(id);
             bool Attached(int id) => game.IdEntityDic.TryGetValue(id, out var entity)
-                && (entity is Enchantment enchantment && enchantment.Target != null && cards.Contains(enchantment.Target.Id)
-                    || cards.Contains(entity[GameTag.PARENT_CARD])
+                && (entity is Enchantment enchantment && enchantment.Target != null && InBatch(enchantment.Target.Id)
+                    || entity[GameTag.ZONE] == (int)Zone.SETASIDE && InBatch(entity[Actions.PayloadRules.Owner])
+                    || InBatch(entity[GameTag.PARENT_CARD])
                     && game.IdEntityDic.TryGetValue(entity[GameTag.PARENT_CARD], out var parent)
                     && parent.ChooseOnePlayables?.Any(option => option.Id == id) == true);
             for (int i = end + 1; i < creation; i++)

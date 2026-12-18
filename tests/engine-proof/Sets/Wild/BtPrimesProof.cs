@@ -301,12 +301,30 @@ internal static class BtPrimesProof
             .Where(s => s[GameTag.DISPLAYED_CREATOR] == solarian.Id).ToArray();
         var mage = Cards.RandomPool(game, PoolDestination.Hand, solarian, p).ClassOnly(CardClass.MAGE);
         Check(spells.Length == 5 && spells.All(s => mage.Contains(s.Card)), "all five rolls belong to the Mage pool");
-        // Seed 47 rolls Starsurge and Arcane Blast with both friendly and opposing minions available.
-        foreach (string id in new[] { "EDR_941", "AT_004" })
-            Check(spells.Single(s => s.Card.Id == id).CardTarget == enemy.Id, id + " prefers the opposing minion");
         Check(solarian.Zone != p.HandZone, "Solarian Prime leaves hand and resolves its Battlecry");
         Check(RetiredGeneratedSpells(p, solarian) == 5, "the Battlecry casts five random Mage spells");
         Check(game.State == State.RUNNING, "the game keeps running after the five casts");
+        // Verify enemy-target preference independent of Wild pool size by finding a targeted roll.
+        int targetedEnemyChecks = 0;
+        for (int seed = 1; seed <= 200 && targetedEnemyChecks < 2; seed++)
+        {
+            var g = NewGame(CardClass.MAGE, seed);
+            var opp = Summon(g.Player2, "CS2_182");
+            opp.Health = 100;
+            g.Player1.Hero.BaseHealth = 100;
+            g.Player2.Hero.BaseHealth = 100;
+            var prime = AddToHand(g.Player1, "BT_028t");
+            Play(g, prime);
+            foreach (var cast in g.IdEntityDic.Values.OfType<Spell>()
+                .Where(s => s[GameTag.DISPLAYED_CREATOR] == prime.Id && s.CardTarget != 0))
+            {
+                if (cast.Card.PlayRequirements.ContainsKey(PlayReq.REQ_FRIENDLY_TARGET)) continue;
+                Check(cast.CardTarget == opp.Id || cast.CardTarget == g.Player2.Hero.Id,
+                    cast.Card.Id + " prefers an opposing target when enemies are legal");
+                targetedEnemyChecks++;
+            }
+        }
+        Check(targetedEnemyChecks >= 2, "Solarian Prime enemy-target preference verified on targeted Mage spells");
     }
 
     private static int RetiredGeneratedSpells(Controller p, IPlayable generator) =>
