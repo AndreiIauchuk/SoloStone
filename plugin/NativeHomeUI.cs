@@ -372,7 +372,7 @@ internal static class NativeHomeUI
         if (journal != null) { MoveX(journal, packs.position.x - step); MoveX(store, packs.position.x - 2 * step); }
         else MoveX(store, packs.position.x - step);
         var mesh = box.m_Drawer?.GetDrawerMesh();
-        if (mesh == null || mesh.bounds.size.x <= 0) { PlaceJournalWidget(box, journal, store); return; }
+        if (mesh == null || mesh.bounds.size.x <= 0) { PlaceJournalWidget(box, journal); return; }
         float middle = journal != null ? packs.position.x - step / 2 : packs.position.x;
         float centre = mesh.bounds.center.x, shift = centre - middle;
         if (Math.Abs(shift) > Math.Abs(step) * 0.001f)
@@ -381,7 +381,7 @@ internal static class NativeHomeUI
                 if (slot != null) MoveX(slot, slot.position.x + shift);
             report?.Invoke("NATIVE_MENU drawer centred x=" + centre + " shift=" + shift + " spacing=" + step + " feats=" + (journal != null));
         }
-        PlaceJournalWidget(box, journal, store);
+        PlaceJournalWidget(box, journal);
     }
 
     internal const string JournalSlotName = "Box_Button_Journal";
@@ -395,12 +395,11 @@ internal static class NativeHomeUI
     internal static bool DrawerFeatsVisible(Box box) =>
         DrawerFeatsPresent(box) && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.HUB && box.GetState() == Box.State.HUB_WITH_DRAWER;
 
-    // True while the drawer sits on the HUB screen with its button hierarchy up: the settled HUB_WITH_DRAWER
-    // state and the opening/closing transitions around it, where the drawer buttons stay visible. The Feats
-    // icon follows the drawer through those transitions (#489); off the HUB the retail hide stands (#425: the
-    // standalone widget must not float over other screens).
-    internal static bool DrawerOnHub(Box box) =>
-        DrawerFeatsPresent(box) && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.HUB;
+    // True while the drawer's button hierarchy is up: the settled HUB_WITH_DRAWER state and the opening/closing
+    // transitions around it, including the drawer sliding away after a mode click, when the scene mode has already
+    // left the HUB. The Feats icon follows the drawer through those transitions (#489); being parented to its
+    // slot, it cannot float over other screens once the drawer hierarchy goes down (#425).
+    internal static bool DrawerOnHub(Box box) => DrawerFeatsPresent(box);
 
     // Offline the retail drawer logic keeps hiding the Journal widget (no journal data). Counter it whenever the
     // drawer is on the HUB — also mid-transition, or a mode click hides the icon instantly while the drawer is
@@ -419,24 +418,36 @@ internal static class NativeHomeUI
 
     internal static void SyncJournalPosition(Box box)
     {
-        var store = box.m_StoreButton.transform.parent;
-        PlaceJournalWidget(box, store?.parent?.Find(JournalSlotName), store);
+        PlaceJournalWidget(box, box.m_StoreButton.transform.parent?.parent?.Find(JournalSlotName));
     }
 
-    // Put the Journal widget in its drawer slot at the Store icon's offset within its own slot.
-    private static void PlaceJournalWidget(Box box, Transform journal, Transform store)
+    // Make the Journal widget a child of its drawer slot, at the Store icon's offset within its own slot, so it
+    // inherits the drawer animation like the other icons. SetParent(.., false) keeps the local values, so the old
+    // world rotation and parent scale are recorded first and the local values re-derived once.
+    private static void PlaceJournalWidget(Box box, Transform journal)
     {
         var widget = box.m_journalButtonWidget?.transform;
         var storeIcon = box.m_StoreButton?.transform;
         if (journal == null || widget == null || storeIcon == null) return;
-        Vector3 target = journal.position + (storeIcon.position - store.position);
-        Vector3 scale = Vector3.one * FeatsScaleFor(UniversalInputManager.UsePhoneUI);
-        bool moved = widget.position != target || widget.localScale != scale;
-        if (widget.position != target) widget.position = target;
-        if (widget.localScale != scale) widget.localScale = scale;
-        // Retail drawer refreshes send DISABLE_INTERACTION while journal data is missing; re-enable after each (re)placement.
-        if (moved && DrawerFeatsVisible(box)) box.m_journalButtonWidget.TriggerEvent("ENABLE_INTERACTION");
+        if (widget.parent != journal)
+        {
+            Vector3 slot = journal.lossyScale;
+            // A zero axis would write Infinity/NaN; retry on a later frame once the slot has a real scale.
+            if (slot.x == 0f || slot.y == 0f || slot.z == 0f) return;
+            Quaternion rotation = widget.rotation;
+            Vector3 size = (widget.parent?.lossyScale ?? Vector3.one) * FeatsScaleFor(UniversalInputManager.UsePhoneUI);
+            widget.SetParent(journal, false);
+            widget.rotation = rotation;
+            widget.localPosition = storeIcon.localPosition;
+            widget.localScale = new Vector3(size.x / slot.x, size.y / slot.y, size.z / slot.z);
+        }
+        // Retail drawer refreshes send DISABLE_INTERACTION while journal data is missing. The widget may have been
+        // placed while the drawer was still opening, so re-enable whenever the settled drawer is synced.
+        if (DrawerFeatsVisible(box)) box.m_journalButtonWidget.TriggerEvent("ENABLE_INTERACTION");
     }
+
+    internal static bool JournalWidgetParented(Box box) =>
+        box?.m_journalButtonWidget?.transform.parent?.name == JournalSlotName;
 
     private static IEnumerable<string> Children(Transform parent)
     {
