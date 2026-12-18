@@ -1115,7 +1115,8 @@ public sealed class NativeMatch
     {
         if (npcProfile != null)
             npcPresentation = new NpcPresentation(npcProfile, PresentationSettings, MatchId, Game.Player2.PlayerId,
-                () => NpcClock(), () => NpcEmotesSquelched, SendNpcPresentation, NpcMemory);
+                () => NpcClock(), () => NpcEmotesSquelched, SendNpcPresentation, NpcMemory,
+                () => SorryUnlocked(Game.Player2) && NativeNpcSorrySupported?.Invoke() == true);
     }
 
     private static bool AllPremium(Controller owner, Dictionary<int, int> premiums) => owner.DeckZone.Count > 0
