@@ -62,7 +62,8 @@ internal static partial class ClientBridge
     internal static void LoseForTest() => (match ?? throw new InvalidOperationException("No local match.")).LoseForTest();
     internal static string DiagnosticRunId => runId;
     // The match test control names: the ladder's, or a run mode's fight (which has no ladder record).
-    internal static string TestControlMatchId => LocalLadder.MatchId.Length > 0 ? LocalLadder.MatchId : NativeRunModes.OwnsMatch ? matchId ?? "" : "";
+    internal static string TestControlMatchId => LocalLadder.MatchId.Length > 0 ? LocalLadder.MatchId
+        : NativeRunModes.OwnsMatch || match?.HotSeat == true ? matchId ?? "" : "";
     internal static bool OwnsClassicMatch => staged && match?.IsClassic == true;
     internal static bool OwnsLocalPostMatch => staged && match?.Game?.State == SabberStoneCore.Enums.State.COMPLETE
         && matchId == LocalLadder.MatchId && SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.GAMEPLAY;
@@ -196,16 +197,21 @@ internal static partial class ClientBridge
         Patch(harmony, typeof(Card), "OnActorChanged", nameof(RepairNullToPlayActor), new[] { typeof(Actor) });
         InstallTyphoonCleanup(harmony);
 #if ENGINE_SOURCE
-        NativeMatch.CthunRitualPrefab = () =>
+        NativeMatch.CardSubSpellPrefab = (cardId, index) =>
         {
             try
             {
-                using var card = DefLoader.Get()?.GetCardDef("OG_281");
-                return card?.CardDef?.m_SubSpellEffectDefs?.FirstOrDefault()?.m_SpellPath;
+                using var card = DefLoader.Get()?.GetCardDef(cardId);
+                var effects = card?.CardDef?.m_SubSpellEffectDefs;
+                if (effects == null || index < 0 || index >= effects.Count) return null;
+                // A partial stream could leave a persistent beam on the board.
+                if (cardId == "BT_230" && (effects.Count < 3 || effects.Take(3).Any(e => string.IsNullOrEmpty(e?.m_SpellPath))))
+                    return null;
+                return effects[index]?.m_SpellPath;
             }
             catch (Exception error)
             {
-                log.LogWarning("C'Thun ritual effect unavailable: " + error.Message);
+                log.LogWarning("Sub-spell unavailable for " + cardId + ": " + error.Message);
                 return null;
             }
         };
@@ -541,6 +547,7 @@ internal static partial class ClientBridge
         {
             match.StopNpc();
             playtestRecord?.Dispose();
+            if (match.HotSeat && npcGameplaySeen && !gameplay) LeaveHotSeat(match);
         }
         if (!npcFailed)
         {
@@ -1456,11 +1463,24 @@ internal static partial class ClientBridge
     // one is up. Everywhere else the original keeps its retail meaning: the client's own cleanup for reasons such
     // as Unload and GameCanceled must still run, exactly as before. The menu idle kick that used to strand the
     // reconnect UI is stopped at its own source, InactivePlayerKicker.CheckInactivity (SuppressIdleKick below).
+    internal static void LeaveHotSeat(NativeMatch active)
+    {
+        if (active?.HotSeat != true || !ReferenceEquals(match, active)) return;
+        NativeCoopMode.Leave(active);
+        match = null;
+        matchId = null;
+        staged = requested = localConnected = false;
+        StartMatch = null; Option = null; Choices = null; Concede = null;
+    }
+
     private static bool Disconnect(Network.DisconnectReason __0)
     {
         if (!staged) return true;
         localConnected = false;
         match?.StopNpc();
+        match?.CancelHandover();
+        // The client disconnects as it opens the result screen. Keep its owner until Continue or scene exit.
+        if (__0 != Network.DisconnectReason.EndGameScreen) LeaveHotSeat(match);
         log.LogWarning("LOCAL_DISCONNECT " + __0);
         return false;
     }

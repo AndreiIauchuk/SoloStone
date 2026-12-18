@@ -346,11 +346,15 @@ namespace SabberStoneCore.Actions
 						if (c.Game.History)
 							c.Game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, c.Id, "", 6, 0, effectIndex: -1));
 
+						// Retail deals every replacement first, from a deck without the cards being replaced, and only then
+						// shuffles those cards back: a replacement is never the very card thrown away (another copy can
+						// still come). Shuffling each card back before the next replacement let it be redrawn.
 						var mulliganList = c.HandZone.Where(p => !choices.Contains(p.Id) && !p.Card.Id.Equals("GAME_005")).ToList();
-						mulliganList.ForEach(p =>
+						var returned = new List<IPlayable>(mulliganList.Count);
+						foreach (IPlayable p in mulliganList)
 						{
-							// only excluded Start of Game sources left: nothing to deal, the card stays
-							if (StartOfGameRules.OpeningBlocked(c)) return;
+							// only excluded Start of Game sources (or nothing) left: nothing to deal, the card stays
+							if (c.DeckZone.IsEmpty || StartOfGameRules.OpeningBlocked(c)) continue;
 
 							// drawing a new one
 							IPlayable playable = c.DeckZone.Remove(StartOfGameRules.OpeningPick(c) ?? c.DeckZone.TopCard);
@@ -360,10 +364,12 @@ namespace SabberStoneCore.Actions
 								c.HandZone.Swap(p, playable);
 							}
 
-							// removing old one
+							// removing old one; it goes back into the deck after the last replacement
 							RemoveFromZone(c, p);
+							returned.Add(p);
+						}
+						foreach (IPlayable p in returned)
 							ShuffleIntoDeck(c, null, p);
-						});
 
 						if (c.Game.History)
 							c.Game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());

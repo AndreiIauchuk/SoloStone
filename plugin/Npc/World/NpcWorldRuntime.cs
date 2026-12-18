@@ -413,7 +413,8 @@ public static class NpcWorldRuntime
     {
         var active = Active;
         if (active == null || active.Skill == null || active.Profile == null || profile == null || profile.Id != active.Profile.Id) return null;
-        return active.Skill.Chance(MistakeKind.GreedyMulligan) > 0 ? new SkilledMulligan(plan, active.Skill, active.MatchSeed) : null;
+        return profile.Arena != null || active.Skill.Chance(MistakeKind.GreedyMulligan) > 0
+            ? new SkilledMulligan(plan, active.Skill, active.MatchSeed, profile.Arena) : null;
     }
 
     // Milestone "Challengers: band" grants (IMilestoneContext.ChallengersFor): notable NPC ids of the reached band,

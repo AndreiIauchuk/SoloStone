@@ -245,11 +245,15 @@ internal static class CloneProof
         var gonk = (Minion)Entity.FromCard(game.Player1, Cards.FromId("TRL_241"), zone: game.Player1.BoardZone);
         var jaina = Entity.FromCard(game.Player1, Cards.FromId("ICC_833"), zone: game.Player1.HandZone);
         Check(game.Process(PlayCardTask.Any(game.Player1, jaina)), "hero replaced with Frost Lich Jaina");
+        var newHero = game.Player1.Hero;
+        Check(oldHero.Events.GetSubscriptions("AfterAttackTrigger").Count == 0
+            && newHero.Events.GetSubscriptions("AfterAttackTrigger").Count == 1, "Gonk callback moves to the new hero");
         gonk.Silence();
-        Check(gonk.ActivatedTrigger == null && oldHero.Events.GetSubscriptions("AfterAttackTrigger").Count == 1,
-            "old hero retains removed Gonk callback");
+        Check(gonk.ActivatedTrigger == null && oldHero.Events.GetSubscriptions("AfterAttackTrigger").Count == 0
+            && newHero.Events.GetSubscriptions("AfterAttackTrigger").Count == 0, "silenced Gonk leaves no hero callback");
         var clone = game.CloneExact(history: true);
         EventOrdinalProof.Same(oldHero.Events, ((Character)clone.IdEntityDic[oldHero.Id]).Events, EventOrdinalProof.LocalChannels);
+        EventOrdinalProof.Same(newHero.Events, ((Character)clone.IdEntityDic[newHero.Id]).Events, EventOrdinalProof.LocalChannels);
         Check(clone.IdEntityDic[gonk.Id].ActivatedTrigger == null, "removed Gonk trigger stays detached");
         SameFuture(game, clone);
     }

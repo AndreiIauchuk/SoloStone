@@ -21,10 +21,21 @@ public sealed class NpcProfile
         int cardBack, Personality personality, Budget budget, string planId, string heroSkinPower = null, AiFixes fixes = null)
     { Id = id; Version = version; DisplayName = displayName; DeckId = deckId; HeroSkin = heroSkin;
       CardBack = cardBack; Personality = personality; Budget = budget; PlanId = planId; HeroSkinPower = heroSkinPower; Fixes = fixes ?? new AiFixes(); }
+    internal ArenaPlay Arena { get; private set; }
+    // Pairing changes identity, but must not reroll the skill policy's seeded mistakes.
+    internal string SkillRollId { get; private set; }
+    internal NpcProfile WithArenaPlay(ArenaPlay play, string rollId = null)
+    {
+        if (Arena == play && SkillRollId == rollId) return this;
+        var copy = (NpcProfile)MemberwiseClone();
+        copy.Arena = play;
+        copy.SkillRollId = rollId;
+        return copy;
+    }
     public NpcProfile WithFixes(AiFixes fixes) => new NpcProfile(Id, Version, DisplayName, DeckId, HeroSkin,
-        CardBack, Personality, Budget, PlanId, HeroSkinPower, fixes);
+        CardBack, Personality, Budget, PlanId, HeroSkinPower, fixes).WithArenaPlay(Arena, SkillRollId);
     public NpcProfile WithBudget(Budget budget) => new NpcProfile(Id, Version, DisplayName, DeckId, HeroSkin,
-        CardBack, Personality, budget, PlanId, HeroSkinPower, Fixes);
+        CardBack, Personality, budget, PlanId, HeroSkinPower, Fixes).WithArenaPlay(Arena, SkillRollId);
 }
 
 public sealed class Personality
@@ -66,9 +77,15 @@ public sealed class EmoteProfile
     public double MinGapMilliseconds { get; }
     public int SwingThreshold { get; }
     public IReadOnlyList<EmoteRule> Rules { get; }
+    // Player-emote replies are capped and paced separately from the spontaneous budget (#575).
+    public int ReplyCap { get; }
+    public int ReplyGapMilliseconds { get; }
     // Rules for the same trigger are ordered alternatives; each chance applies if earlier alternatives declined.
     public EmoteProfile(int budget, double gapSeconds, params EmoteRule[] rules)
-    { Budget = budget; MinGapMilliseconds = gapSeconds * 1000; SwingThreshold = 8; Rules = GoldenData.Copy(rules); }
+        : this(budget, gapSeconds, rules.Any(r => r.Trigger == NpcReaction.ReplyToHumanEmote) ? 4 : 0, 2.5, rules) { }
+    public EmoteProfile(int budget, double gapSeconds, int replyCap, double replyGapSeconds, params EmoteRule[] rules)
+    { Budget = budget; MinGapMilliseconds = gapSeconds * 1000; SwingThreshold = 8; ReplyCap = Math.Max(0, replyCap);
+      ReplyGapMilliseconds = (int)Math.Max(0, replyGapSeconds * 1000); Rules = GoldenData.Copy(rules); }
 }
 
 // Lethal has a separate per-decision cap and a shared per-turn allocation.

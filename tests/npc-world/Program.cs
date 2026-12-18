@@ -16,8 +16,11 @@ internal static class Program
         NpcWorldJson.Parser = text => MiniJSON.Json.Deserialize(text);
         try
         {
-            if (args.Length == 4 && args[0] == "--arena-schedules") {
-                ArenaSuite.Schedules(args[1], args[2], int.Parse(args[3])); return 0;
+            if ((args.Length == 4 || args.Length == 5) && args[0] == "--arena-pilots") {
+                ArenaPilotBench.Run(int.Parse(args[1]), int.Parse(args[2]), args[3], args.Length == 5 ? args[4] : "both"); return 0;
+            }
+            if ((args.Length == 4 || args.Length == 5 && args[4] == "base") && args[0] == "--arena-schedules") {
+                ArenaSuite.Schedules(args[1], args[2], int.Parse(args[3]), args.Length == 4); return 0;
             }
             if (args.Length == 4 && (args[0] == "--classic-bench" || args[0] == "--classic-bench-audit")) {
                 ClassicBench.Run(args[1], args[2], args[3], args[0] == "--classic-bench-audit"); return 0;

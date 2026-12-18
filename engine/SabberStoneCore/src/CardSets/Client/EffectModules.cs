@@ -27,11 +27,13 @@ namespace SabberStoneCore.CardSets.Client
             ClassHeroes.Apply(Register);
             Adventures.DungeonRunCards.Apply(Register);
             Adventures.MonsterHuntCards.Apply(Register);
+            Adventures.NefarianRisesCards.Apply(Register);
             Sets.Legacy.LegacyWildCards.Apply(Register);
             Sets.Legacy.LegacyLootCards.Apply(Register);
 
             Sets.LocationCards.Apply(Register);
             WildModules.Apply(Register);
+            Sets.Wild.SharedLackeys.Apply(Register, Registry);
             // Per-set registries also define the collectible stress corpus.
             void RegisterStandard(int dbfId, string id, Action<Card> configure)
             {

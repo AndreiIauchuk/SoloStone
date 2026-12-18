@@ -63,8 +63,9 @@ namespace SabberStoneCore.Model.Zones
         public IReadOnlyList<IPlayable> Slots => _slots != null ? _slots.AsReadOnly() : (IReadOnlyList<IPlayable>)this.ToArray();
         public IPlayable GetSlot(int physicalIndex) => _slots != null ? _slots[physicalIndex] : this[physicalIndex];
         public BoardObject[] GetLocations() => _slots == null ? Array.Empty<BoardObject>() : _slots.OfType<BoardObject>().ToArray();
-        public override bool IsFull => SlotCount == Game.MAX_MINIONS_ON_BOARD;
-        public override int FreeSpace => Game.MAX_MINIONS_ON_BOARD - SlotCount;
+        internal bool ReserveBossSlot { get; set; }
+        public override bool IsFull => FreeSpace <= 0;
+        public override int FreeSpace => Math.Max(0, Game.MAX_MINIONS_ON_BOARD - SlotCount - (ReserveBossSlot ? 1 : 0));
 
         public override string Hash(params GameTag[] ignore)
         {

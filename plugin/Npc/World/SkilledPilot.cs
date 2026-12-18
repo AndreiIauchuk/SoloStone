@@ -42,7 +42,8 @@ public sealed class SkilledPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
     // Live hook path (NpcWorldRuntime): variants are rebuilt from the inner GoldenPilot's own profile and plan, so the
     // inner budget and personality stay exactly what the host built. noReplyInner is used only for a non-golden inner.
     public SkilledPilot(IFrameSlicedGoldenPilot inner, IFrameSlicedGoldenPilot noReplyInner, SkillProfile skill, int matchSeed)
-        : this(skill, matchSeed, (inner as GoldenPilot)?.Plan, Legacy(inner, noReplyInner), (inner as GoldenPilot)?.Profile?.Id) { }
+        : this(skill, matchSeed, (inner as GoldenPilot)?.Plan, Legacy(inner, noReplyInner),
+            (inner as GoldenPilot)?.Profile?.SkillRollId ?? (inner as GoldenPilot)?.Profile?.Id) { }
 
     private static Func<SkilledVariant, IFrameSlicedGoldenPilot> Legacy(IFrameSlicedGoldenPilot inner, IFrameSlicedGoldenPilot noReply)
     {
@@ -74,7 +75,7 @@ public sealed class SkilledPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
         if (profile == null) throw new ArgumentNullException(nameof(profile));
         plan = plan ?? DeckPlans.ForId(profile.PlanId) ?? NpcWorldHooks.PlanForId?.Invoke(profile.PlanId)
             ?? throw new ArgumentException("Unknown deck plan: " + profile.PlanId);
-        return new SkilledPilot(skill, matchSeed, plan, v => new GoldenPilot(Tune(profile, skill, v), plan, mulligan), profile.Id);
+        return new SkilledPilot(skill, matchSeed, plan, v => new GoldenPilot(Tune(profile, skill, v), plan, mulligan), profile.SkillRollId ?? profile.Id);
     }
 
     // Same id (GoldenPilot checks the context profile id), skill budget, scaled reply-risk aversion; skill null keeps both.
@@ -92,13 +93,13 @@ public sealed class SkilledPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
             ? new Budget(b.TurnNodes, b.PlanNodes, lethal, 1, 0, Math.Max(b.ReplyR, 2 * b.PlanNodes + 64), b.OwnBeamWidth, b.Dedupe, b.TurnSearchSeconds, b.TurnWallSeconds, b.Brain)
             : new Budget(b.TurnNodes, b.PlanNodes, lethal, b.ReplyK, b.ReplyL, b.ReplyR, b.OwnBeamWidth, b.Dedupe, b.TurnSearchSeconds, b.TurnWallSeconds, b.Brain);
         return new NpcProfile(profile.Id, profile.Version, profile.DisplayName, profile.DeckId, profile.HeroSkin,
-            profile.CardBack, personality, budget, profile.PlanId, profile.HeroSkinPower, skill == null ? profile.Fixes : profile.Fixes.ForSoftmax(skill.Temperature));
+            profile.CardBack, personality, budget, profile.PlanId, profile.HeroSkinPower, skill == null ? profile.Fixes : profile.Fixes.ForSoftmax(skill.Temperature)).WithArenaPlay(profile.Arena, profile.SkillRollId);
     }
 
     // Fork only decision state; views and public inputs are supplied by the harness, never authoritative state.
     internal SkilledPilot ForkForRecheck(AiFixes fixes)
     {
-        var copy = new SkilledPilot(Skill, MatchSeed, Plan, v => ((GoldenPilot)variants[v]).ForkForRecheck(fixes), Profile.Id);
+        var copy = new SkilledPilot(Skill, MatchSeed, Plan, v => ((GoldenPilot)variants[v]).ForkForRecheck(fixes), Profile.SkillRollId ?? Profile.Id);
         copy.turn = turn; copy.ignoreAoe = ignoreAoe; copy.lethalCommitted = lethalCommitted; copy.lethalState = lethalState;
         copy.held.UnionWith(held); Array.Copy(mistakeCounts, copy.mistakeCounts, mistakeCounts.Length);
         copy.SoftmaxDeviations = SoftmaxDeviations; copy.PerturbFailures = PerturbFailures;
@@ -155,7 +156,9 @@ public sealed class SkilledPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
     {
         var plan = Plan ?? (Inner as GoldenPilot)?.Plan;
         if (plan == null) return Inner.Mulligan(view, ctx);
-        return new SkilledMulligan(plan, Skill, StableSeed.Derive(MatchSeed, NpcHash, 0x4D554C)).Keep(new MulliganView(
+        var arena = (Inner as GoldenPilot)?.Profile.Arena;
+        return new SkilledMulligan(plan, Skill, StableSeed.Derive(MatchSeed, NpcHash, 0x4D554C), arena)
+            .Keep(new MulliganView(
             view.Offered.Select(c => new MulliganCard(c.EntityId, c.CardId, c.Cost)), view.HasCoin, view.OwnDeckIds, view.OpponentClass));
     }
 
@@ -605,12 +608,15 @@ public sealed class SkilledMulligan : MulliganPolicy
     public DeckPlan Plan { get; }
     public SkillProfile Skill { get; }
     public int Seed { get; }
-    public SkilledMulligan(DeckPlan plan, SkillProfile skill, int seed) { Plan = plan; Skill = skill; Seed = seed; }
+    private readonly ArenaPlay arena;
+    public SkilledMulligan(DeckPlan plan, SkillProfile skill, int seed) : this(plan, skill, seed, null) { }
+    internal SkilledMulligan(DeckPlan plan, SkillProfile skill, int seed, ArenaPlay arena)
+    { Plan = plan; Skill = skill; Seed = seed; this.arena = arena; }
     public bool Greedy => Skill != null && SkilledPilot.Roll(Seed, MistakeKind.GreedyMulligan) < Skill.Chance(MistakeKind.GreedyMulligan);
     public override IReadOnlyList<int> Keep(MulliganView view)
     {
         var kept = new DeckPlanMulligan(Plan).Keep(view).ToList();
-        if (!Greedy) return kept;
+        if (!Greedy) return arena?.Opening(view, Plan, kept) ?? kept;
         try
         {
             var offered = view.Offered.Where(c => c.CardId != "GAME_005").ToArray();

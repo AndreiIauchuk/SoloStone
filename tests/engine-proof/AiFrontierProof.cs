@@ -11,8 +11,9 @@ using EngineGame = SabberStoneCore.Model.Game;
 // early, never playing Nozdormu and skipping three free attacks on the enemy hero. The turn planner's beam kept only
 // near-copies of one plan, so the line that plays the card and then attacks was cut before it was scored. The fix (the
 // frontier selection in plugin/Npc/TurnPlanner.cs) keeps one line per distinct set of hand cards played. The test
-// replays tests/fixtures/playtest/ai-frontier-turn10.jsonl to the same position, searches within a fixed 30,502-node
-// budget, and requires Nozdormu, all three attacks, an end turn and a score above the early end the playtest recorded.
+// replays tests/fixtures/playtest/ai-frontier-turn10.jsonl from a pinned post-mulligan deck order and RNG state.
+// It searches within a fixed 30,502-node budget and requires Nozdormu, all three attacks, an end turn and a score
+// above the early end the playtest recorded.
 internal static class AiFrontierProof
 {
     internal static void Run()
@@ -41,6 +42,11 @@ internal static class AiFrontierProof
         foreach (var row in rows.Skip(1))
         {
             string kind = row.GetProperty("type").GetString();
+            if (kind == "post-mulligan")
+            {
+                RestoreMulliganCheckpoint(game, row);
+                continue;
+            }
             if (kind == "main-begin") { if (game.Step == Step.BEGIN_MULLIGAN) game.MainBegin(); continue; }
             if (game.Step == Step.BEGIN_MULLIGAN && game.Player1.MulliganState == Mulligan.DONE && game.Player2.MulliganState == Mulligan.DONE)
                 game.MainBegin();
@@ -59,10 +65,14 @@ internal static class AiFrontierProof
                 Core2026Proof.Check(game.Process(task), "recorded fixture action succeeds: " + action);
             }
         }
+        int[] attackers = { 74, 99, 100 };
+        var options = game.Player2.Options();
         Core2026Proof.Check(game.Turn == 10 && game.CurrentPlayer == game.Player2 &&
-            game.Player2.BoardZone.Select(m => m.Id).SequenceEqual(new[] { 74, 99, 100 }) &&
-            game.Player2.Options().Count(t => t.PlayerTaskType == PlayerTaskType.MINION_ATTACK && t.ActionTarget?.Id == 4) == 3,
-            "recorded turn has three legal face attacks");
+            game.Player2.BoardZone.Select(m => m.Id).SequenceEqual(attackers) &&
+            options.Where(t => t.PlayerTaskType == PlayerTaskType.MINION_ATTACK && t.ActionTarget?.Id == 4)
+                .Select(t => t.Source.Id).OrderBy(id => id).SequenceEqual(attackers) &&
+            options.Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source.Id == 65 && t.Source.Card.Id == "CATA_473"),
+            "recorded turn has Nozdormu and the three legal face attacks");
         var budget = new Budget(280000, 70000, 4000, 14, 9, 160, 25, false, 45, 55);
         var personality = new Personality(0, 0, 0, 0, null, .5, 0, 0);
         var profile = new NpcProfile("fixture", 1, "fixture", "npc-pure-paladin", null, 21, personality, budget, "pure-paladin.v1");
@@ -73,10 +83,28 @@ internal static class AiFrontierProof
         while (!job.IsDone) job.StepNode();
         var line = job.Result.Line;
         Core2026Proof.Check(job.Result.Nodes <= 30502 && line.Any(a => a.Type == PlayerTaskType.PLAY_CARD && a.Source == 65)
-            && new[] { 74, 99, 100 }.All(id => line.Any(a => a.Type == PlayerTaskType.MINION_ATTACK && a.Source == id && a.Target == 4)),
+            && attackers.All(id => line.Any(a => a.Type == PlayerTaskType.MINION_ATTACK && a.Source == id && a.Target == 4)),
             "bounded planner retains free attacks: " + string.Join(";", line));
         Core2026Proof.Check(line.Last().Type == PlayerTaskType.END_TURN && job.Result.Value > 132.797411067087,
             "complete improved plan scores above observed early end");
         Console.WriteLine("PASS AiFrontier: bounded live fixture retains Nozdormu and all three legal attacks");
+    }
+
+    private static void RestoreMulliganCheckpoint(EngineGame game, JsonElement row)
+    {
+        // Captured at e5728cd7. Full snapshots are tied to the engine build's module ID.
+        // Preserve the live game's entities and history, but restore the order and RNG used by the remaining actions.
+        var npc = game.Player2;
+        var deck = npc.DeckZone.ToDictionary(card => card.Id);
+        int[] order = row.GetProperty("deck").EnumerateArray().Select(id => id.GetInt32()).ToArray();
+        Core2026Proof.Check(game.Step == Step.BEGIN_MULLIGAN && npc.MulliganState == Mulligan.DONE &&
+            npc.HandZone.Select(card => card.Id).SequenceEqual(row.GetProperty("hand").EnumerateArray().Select(id => id.GetInt32())) &&
+            order.Length == deck.Count && deck.Keys.ToHashSet().SetEquals(order),
+            "recorded post-mulligan hand and deck membership");
+        for (int i = 0; i < order.Length; i++)
+            npc.DeckZone.SetEntity(i, deck[order[i]]);
+        var rng = row.GetProperty("rng");
+        game.Random.RestoreState(new RngState(rng.GetProperty("state0").GetInt64(), rng.GetProperty("state1").GetInt64(),
+            rng.GetProperty("drawCount").GetInt64()));
     }
 }

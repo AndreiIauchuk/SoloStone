@@ -63,8 +63,9 @@ namespace SabberStoneCore.Model.Entities
 		/// </summary>
 		/// <param name="source"></param>
 		/// <param name="damage"></param>
+		/// <param name="waveArtificers">Mo'arg count at the start of a simultaneous spell damage wave.</param>
 		/// <returns>Resolved Health damage, plus Armor lost for direct combat hits.</returns>
-		int TakeDamage(IPlayable source, int damage, bool combat = false, bool outgoingApplied = false);
+		int TakeDamage(IPlayable source, int damage, bool combat = false, bool outgoingApplied = false, int? waveArtificers = null);
 
 		/// <summary>
 		/// This character gets healed by a certain other entity.
@@ -169,8 +170,9 @@ namespace SabberStoneCore.Model.Entities
 					case GameTag.TAUNT:
 						return HasTaunt ? 1 : 0;
 					case GameTag.CANT_BE_TARGETED_BY_SPELLS:
-					case GameTag.CANT_BE_TARGETED_BY_HERO_POWERS:
-						return CantBeTargetedBySpells ? 1 : 0;
+                        return CantBeTargetedBySpells ? 1 : 0;
+                    case GameTag.CANT_BE_TARGETED_BY_HERO_POWERS:
+                        return CantBeTargetedByHeroPowers ? 1 : 0;
 					case GameTag.NUM_ATTACKS_THIS_TURN:
 						return _numAttackThisTurn;
 					default:
@@ -266,7 +268,8 @@ namespace SabberStoneCore.Model.Entities
 				var allTargetsTaunt = new List<ICharacter>(2);
 				foreach (Minion minion in Controller.Opponent.BoardZone.GetAll())
 				{
-					if (!minion.HasStealth && !minion.IsImmune && !minion.Untouchable)
+					if (!minion.HasStealth && !minion.IsImmune && !minion.Untouchable
+                        && (!Actions.CoopRules.IsCoop(Game) || Actions.CoopRules.IsBossSide(minion)))
 					{
 						if (minion.HasTaunt && !ignoreTaunt)
 						{
@@ -279,14 +282,14 @@ namespace SabberStoneCore.Model.Entities
 					}
 				}
 				if (tauntFlag)
-					return allTargetsTaunt;
+					return Actions.CoopRules.AttackTargets(Game, allTargetsTaunt);
 
 				Hero opHero = Controller.Opponent.Hero;
 
 				if (!(this is Minion m && m.AttackableByRush) && !CantAttackHeroes && !opHero.IsImmune && !opHero.HasStealth)
 					allTargets.Add(opHero);
 
-				return allTargets;
+				return Actions.CoopRules.AttackTargets(Game, allTargets);
 			}
 		}
 
@@ -294,6 +297,7 @@ namespace SabberStoneCore.Model.Entities
 		{
 			get
 			{
+				if (Actions.CoopRules.IsCoop(Game)) return ValidAttackTargets.Any();
 				var span = Controller.Opponent.BoardZone.GetSpan();
 				for (int i = 0; i < span.Length; i++)
 				{
@@ -344,8 +348,9 @@ namespace SabberStoneCore.Model.Entities
 		/// <param name="damage"></param>
 		/// <param name="combat">Only the two direct hits resolved by Attack.</param>
 		/// <param name="outgoingApplied">Redirected damage already passed the source modifiers.</param>
+		/// <param name="waveArtificers">Mo'arg count at the start of a simultaneous spell damage wave.</param>
 		/// <returns>Resolved Health damage, plus Armor lost for direct combat hits.</returns>
-		public int TakeDamage(IPlayable source, int damage, bool combat = false, bool outgoingApplied = false)
+		public int TakeDamage(IPlayable source, int damage, bool combat = false, bool outgoingApplied = false, int? waveArtificers = null)
 		{
 			Game game = Game;
 			using var damageHit = _history ? game.PowerHistory.DamageHit() : null;
@@ -354,6 +359,10 @@ namespace SabberStoneCore.Model.Entities
                 || source is Weapon weaponSource && weaponSource.Card.Id == "BE_000";
 			var minion = this as Minion;
             if (!outgoingApplied) damage = Actions.CombatRules.Outgoing(source, damage);
+            // Mo'arg Artificer (BT_733): minions take double damage from spells; heroes and every
+            // non-spell source keep the printed amount.
+            if (source is Spell && minion != null)
+                damage = Actions.DamageArithmetic.Double(damage, waveArtificers ?? Actions.SpellDamageRules.CountMoargArtificers(game));
             if (Actions.CombatRules.PreventsFire(source.Card.Type, source.Card[GameTag.SPELL_SCHOOL], this)) return 0;
 
 			if (minion != null && (minion.Zone.Type != Enums.Zone.PLAY || minion.Untouchable))
@@ -378,6 +387,7 @@ namespace SabberStoneCore.Model.Entities
 				return 0;
 			}
 
+			if (Actions.CombatRules.PreventsHeroDamage(hero)) return 0;
 			if (!IsImmune && Actions.CombatRules.ReplaceDamage(hero, damage)) return 0;
 
             damage = Actions.CombatRules.CapHeroDamage(hero, damage);
@@ -915,9 +925,7 @@ namespace SabberStoneCore.Model.Entities
 
 		public bool CantBeTargetedBySpells
 		{
-			get => (AuraEffects?.CantBeTargetedBySpells ?? false) ||
-			       (_modifiedCantBeTargetedBySpells ??
-			        (_modifiedCantBeTargetedBySpells = Card.CantBeTargetedBySpells).Value);
+			get => CantBeTargetedBySpellsNoCache || Actions.CoopRules.BlocksTargetedSpell(this);
 			set
 			{
 				_modifiedCantBeTargetedBySpells = value;
@@ -931,7 +939,7 @@ namespace SabberStoneCore.Model.Entities
 
 		public bool CantBeTargetedByHeroPowers
 		{
-			get => CantBeTargetedBySpells;
+			get => CantBeTargetedBySpellsNoCache;
 		}
 
 		public int Armor
@@ -982,6 +990,8 @@ namespace SabberStoneCore.Model.Entities
 			}
 		}
 
+		internal bool CannotBeFrozen => this[GameTag.CANT_BE_FROZEN] != 0 || (AuraEffects?.SetValue(GameTag.CANT_BE_FROZEN) ?? 0) > 0;
+
 		public bool IsFrozen
 		{
 			get
@@ -993,6 +1003,8 @@ namespace SabberStoneCore.Model.Entities
 			{
 				if (value)
 				{
+					if (CannotBeFrozen)
+						return;
 					Game.TriggerManager.OnFreezeTrigger(this);
 					base[GameTag.FROZEN] = 1;
 				}

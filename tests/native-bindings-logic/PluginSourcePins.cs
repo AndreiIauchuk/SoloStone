@@ -140,6 +140,14 @@ internal static class PluginSourcePins
         CollectionUiPins(root, failures);
         ArenaV02Pins(root, failures);
         FeatsDrawerPins(root, failures);
+        string trackerSource = File.ReadAllText(Path.Combine(root, "plugin/NativeMatchTracker.cs"));
+        if (!trackerSource.Contains("TrackerSizing.Size(defaultWidth, widthShare, TrackerSizing.MinWidthShare)")
+            || !trackerSource.Contains("TrackerSizing.Size(defaultHeight, heightShare, TrackerSizing.MinHeightShare)")
+            || !trackerSource.Contains("settings.SetPanelSize(dragWidthShare, dragHeightShare)")
+            || !trackerSource.Contains("if (!panelShown)"))
+            failures.Add("deck tracker panel must size through TrackerSizing, save its size when a drag ends, and take input only while its panel is shown");
+        if (File.ReadAllText(Path.Combine(root, "plugin/OfflineProbe.cs")).Contains("NativeMatchTracker.Draw") == false)
+            failures.Add("OfflineProbe.OnGUI must still call NativeMatchTracker.Draw (it carries the tracker's mouse and wheel events)");
         if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
         Console.WriteLine("PASS plugin source-text pins (achievement toast, reward UI, format lock, shop open, creation portrait, deck-code import, Dungeon Run, collection reprints, Arena v0.2, Feats drawer)");
     }
@@ -198,9 +206,9 @@ internal static class PluginSourcePins
         if (!sync.Contains("if (NativeHomeUI.DrawerFeatsPresent(box))", StringComparison.Ordinal)
             || !sync.Contains("NativeHomeUI.SyncJournalPosition(box);", StringComparison.Ordinal)
             || !sync.Contains("NativeHomeUI.ShowJournalWidget(box, null);", StringComparison.Ordinal)
-            || !sync.Contains("else if ((widget as WidgetInstance)?.Widget is WidgetTemplate template && !template.IsDesiredHidden)", StringComparison.Ordinal)
+            || !sync.Contains("!NativeHomeUI.JournalWidgetParented(box)", StringComparison.Ordinal)
             || !sync.Contains("widget.Hide();", StringComparison.Ordinal))
-            failures.Add("SyncDrawerButton must follow the drawer, counter retail's hide through NativeHomeUI.ShowJournalWidget, and hide the widget once the drawer hierarchy is gone (#489)");
+            failures.Add("SyncDrawerButton must counter retail's hide through NativeHomeUI.ShowJournalWidget and hide the widget itself only while it is not parented to its slot (#425); a slot-parented widget vanished during hub transitions (#489)");
         int settled = sync.IndexOf("// Settled drawer:", StringComparison.Ordinal);
         int throttle = sync.IndexOf("if (Time.realtimeSinceStartup < nextDrawerCheck) return;", StringComparison.Ordinal);
         if (settled < 0 || throttle < 0 || sync.IndexOf("NativeHomeUI.ShowJournalWidget(box, null);", settled, StringComparison.Ordinal) > throttle)

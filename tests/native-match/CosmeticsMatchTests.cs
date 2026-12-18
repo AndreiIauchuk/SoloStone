@@ -40,6 +40,23 @@ internal static class CosmeticsMatchTests
             Check(hero.Name == "HERO_08a", "Player skin reaches native hero entity");
             Check(match.Game.Player1.Hero.Card.Id == "HERO_08" && match.Game.Player1.HeroPowers.Single().Card.Id == "CS2_034", "Skin preserves engine class and power rules");
             Check(match.Game.Player2.Hero.Card.Id == "HERO_01", "Opponent hero unchanged");
+            foreach (bool anduinFirst in new[] { true, false })
+            {
+                var coop = new NativeMatch((id, message) => packets.Add((id, message)), "mage", "warrior", 1337) {
+                    Encounter = new EncounterSpec {
+                        Coop = true, HotSeat = true, FirstPlayer = 1,
+                        PlayerHero = anduinFirst ? "HERO_09" : "HERO_02", PlayerHeroSkin = anduinFirst ? null : "HERO_02a",
+                        NpcHero = anduinFirst ? "HERO_02" : "HERO_09", NpcHeroSkin = anduinFirst ? "HERO_02a" : null
+                    }
+                };
+                packets.Clear();
+                coop.Start();
+                var heroes = packets.Select(p => p.Item2).OfType<PowerHistory>().SelectMany(h => h.List)
+                    .Select(row => row.FullEntity).Where(e => e != null).ToList();
+                Check(heroes.First(e => e.Entity == coop.Game.Player1.Hero.Id).Name == (anduinFirst ? "HERO_09" : "HERO_02a")
+                    && heroes.First(e => e.Entity == coop.Game.Player2.Hero.Id).Name == (anduinFirst ? "HERO_02a" : "HERO_09"),
+                    "co-op portraits follow the definition in either seat order");
+            }
             Console.WriteLine("PASS native player cosmetics and unchanged gameplay/opponent");
         } finally {
             NativeMatch.CosmeticsProfile = null;

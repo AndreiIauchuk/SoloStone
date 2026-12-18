@@ -201,7 +201,8 @@ namespace SabberStoneCore.Model.Entities
 				// state stored here, must not be published. 4806 is the Silver Hand Recruit health bonus (MEND_801)
 				// that the client's card-text builder reads.
 				if (_history && ((int)t < 1000 || t == Actions.HeraldRules.Progress || t == Actions.HeraldRules.Profile || t == GameTag.IMBUE ||
-					t == GameTag.CORPSES || t == GameTag.CORPSES_SPENT_THIS_GAME || t == (GameTag)4806 || t == Actions.BasicHeroPowerRules.SecondaryEntity))
+					t == GameTag.CORPSES || t == GameTag.CORPSES_SPENT_THIS_GAME || t == (GameTag)4806 || t == Actions.BasicHeroPowerRules.SecondaryEntity ||
+					t == GameTag.PROXY_GALAKROND))
 					if (value + ControllerAuraEffects[t] != this[t])
 						Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(Id, t, value));
 
@@ -736,7 +737,9 @@ namespace SabberStoneCore.Model.Entities
                         card.Type, card[GameTag.SPELL_SCHOOL], t)).ToArray();
 
                 // Filtering for target_if_available
-				bool blocksElusive = (parentType ?? card.Type) is CardType.SPELL or CardType.HERO_POWER;
+				var sourceType = parentType ?? card.Type;
+                bool blocksElusive = sourceType is CardType.SPELL or CardType.HERO_POWER;
+                bool Protected(Character target) => sourceType == CardType.HERO_POWER ? target.CantBeTargetedByHeroPowers : target.CantBeTargetedBySpells;
 				TargetingPredicate p = card.TargetingPredicate;
 				if (p != null)
 				{
@@ -746,7 +749,7 @@ namespace SabberStoneCore.Model.Entities
 						int i = 0;
 						for (int j = 0; j < targets.Length; ++j)
 						{
-							if (!p(targets[j]) || targets[j].CantBeTargetedBySpells) continue;
+							if (!p(targets[j]) || Protected(targets[j])) continue;
 							buffer[i] = targets[j];
 							i++;
 						}
@@ -788,7 +791,7 @@ namespace SabberStoneCore.Model.Entities
 					int i = 0;
 					for (int j = 0; j < targets.Length; ++j)
 					{
-						if (targets[j].CantBeTargetedBySpells) continue;
+						if (Protected(targets[j])) continue;
 						buffer[i] = targets[j];
 						i++;
 					}
@@ -827,6 +830,7 @@ namespace SabberStoneCore.Model.Entities
 				if (attackTargets != null) return;
 
 				Minion[] eMinions = GetEnemyMinions();
+                if (Actions.CoopRules.IsCoop(Game)) eMinions = eMinions.Where(Actions.CoopRules.IsBossSide).ToArray();
                 bool ignoreTaunt = Actions.CombatRules.IgnoresTaunt(Hero);
 				//var taunts = new Minion[eMinions.Length];
 				Minion[] taunts = null;
@@ -846,12 +850,23 @@ namespace SabberStoneCore.Model.Entities
 					Array.Copy(taunts, targets, tCount);
 					attackTargets = targets;
 					isOpHeroValidAttackTarget = false;  // some brawls allow taunt heros and this should be fixed
+					CoopTargets();
 					return;
 				}
 				attackTargets = eMinions;
 
 				isOpHeroValidAttackTarget =
 					!Opponent.Hero.IsImmune && !Opponent.Hero.HasStealth;
+				CoopTargets();
+			}
+
+			// Co-op boss games: the other side is the teammate's, only boss-side characters (the boss, an Explosive Rune) may be
+			// attacked, whatever the Taunts and Immunes there (Actions.CoopRules.AttackTargets, for Character.ValidAttackTargets).
+			void CoopTargets()
+			{
+				if (!Actions.CoopRules.IsCoop(Game)) return;
+				attackTargets = attackTargets.Where(Actions.CoopRules.IsBossSide).ToArray();
+				isOpHeroValidAttackTarget = false;
 			}
 
 			Minion[] GetEnemyMinions()
@@ -1335,7 +1350,7 @@ namespace SabberStoneCore.Model.Entities
 		/// </summary>
 		public bool ChooseBoth
 		{
-			get => ControllerAuraEffects[GameTag.CHOOSE_BOTH] == 1;
+			get => this[GameTag.CHOOSE_BOTH] > 0;
 			set => ControllerAuraEffects[GameTag.CHOOSE_BOTH] = value ? 1 : 0;
 		}
 

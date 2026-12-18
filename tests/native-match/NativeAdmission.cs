@@ -109,6 +109,7 @@ internal static partial class NativeAdmission
                 else if (data.HasMetaData && (int)data.MetaData.Type == 21) current = null;
             }
         }
+        int localController = 1;
         var state = new Dictionary<int, EntityState>();
         EntityState Entity(int id) { if (!state.TryGetValue(id, out var entity)) state[id] = entity = new(); return entity; }
         var faults = new List<Fault>();
@@ -170,7 +171,7 @@ internal static partial class NativeAdmission
         {
             var start = segment.Block.Start;
             if ((int)start.Type != (int)BlockType.PLAY || !state.TryGetValue(start.Source, out var played)
-                || played.Controller != 1 || played.Zone != (int)SabberStoneCore.Enums.Zone.HAND || played.Type is 1 or 2 or 6) return;
+                || played.Controller != localController || played.Zone != (int)SabberStoneCore.Enums.Zone.HAND || played.Type is 1 or 2 or 6) return;
             int ZoneTag(PowerHistoryData data, int id)
             {
                 var shown = data.HasShowEntity ? data.ShowEntity : data.HasChangeEntity ? data.ChangeEntity : null;
@@ -251,6 +252,7 @@ internal static partial class NativeAdmission
             var create = data.CreateGame ?? data.ResetGame?.CreateGame;
             if (create != null)
             {
+                localController = create.Players.FirstOrDefault(p => p.GameAccountId?.Lo == 1)?.Id ?? 1;
                 Entity(create.GameEntity.Id).Tags(create.GameEntity.Tags);
                 foreach (var player in create.Players) Entity(player.Entity.Id).Tags(player.Entity.Tags);
             }

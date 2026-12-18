@@ -613,6 +613,7 @@ F	Assembly-CSharp	MultiSliceElement+Slice	m_slice	UnityEngine.GameObject
 F	Assembly-CSharp	MultiSliceElement+Slice	m_useMeshRenderers	System.Boolean
 F	Assembly-CSharp	MultiSliceElement+Slice	m_useTextSize	System.Boolean
 F	Assembly-CSharp	MultiSliceElement+Slice	m_useWidgetTransform	System.Boolean
+F	Assembly-CSharp	NameBanner	m_playerId	*
 F	Assembly-CSharp	NetCache	FavoritePetChanged	*
 F	Assembly-CSharp	NetCache	FavoritePetVariantChanged	*
 F	Assembly-CSharp	NetCache	PetsXpLevelChanged	*
@@ -704,6 +705,11 @@ F	Assembly-CSharp	RankedRewardDisplay	m_isAnimating	*
 F	Assembly-CSharp	RankedRewardDisplay	m_isHidePending	*
 F	Assembly-CSharp	RankedRewardDisplay	m_numAnimationsRemaining	*
 F	Assembly-CSharp	RankedRewardDisplay	m_screenEffectsHandle	*
+F	Assembly-CSharp	ResetGameSpellController	m_RewindHideScreenLoop	*
+F	Assembly-CSharp	ResetGameSpellController	m_RewindHideScreenLoopOpponent	*
+F	Assembly-CSharp	ResetGameSpellController	m_RewindSpellScreenWipe	*
+F	Assembly-CSharp	ResetGameSpellController	m_RewindSpellScreenWipeOpponent	*
+F	Assembly-CSharp	ResetGameSpellController	m_screenWipeToLoopTransitionTimer	*
 F	Assembly-CSharp	Reward	ScreenEffectsHandle	ScreenEffectsHandle
 F	Assembly-CSharp	RewardBoxesDisplay	m_ClickCatcher	UnityEngine.GameObject
 F	Assembly-CSharp	RewardBoxesDisplay	m_DoneButton	NormalButton
@@ -718,6 +724,11 @@ F	Assembly-CSharp	RewardBoxesDisplay+RewardSet	m_RewardData	System.Collections.G
 F	Assembly-CSharp	RewardBoxesDisplay+RewardSet	m_RewardDust	UnityEngine.GameObject
 F	Assembly-CSharp	RewardBoxesDisplay+RewardSet	m_RewardGold	UnityEngine.GameObject
 F	Assembly-CSharp	RewardBoxesDisplay+RewardSet	m_RewardPackage	UnityEngine.GameObject
+F	Assembly-CSharp	RewindGameSpellController	m_RewindHideScreenLoop	*
+F	Assembly-CSharp	RewindGameSpellController	m_RewindHideScreenLoopOpponent	*
+F	Assembly-CSharp	RewindGameSpellController	m_RewindSpellScreenWipe	*
+F	Assembly-CSharp	RewindGameSpellController	m_RewindSpellScreenWipeOpponent	*
+F	Assembly-CSharp	RewindGameSpellController	m_screenWipeToLoopTransitionTimer	*
 F	Assembly-CSharp	RibbonButtonsUI	m_prtbButtonWidget	*
 F	Assembly-CSharp	RibbonButtonsUI	m_prtbRibbon	*
 F	Assembly-CSharp	SceneMgr	m_scene	*
@@ -1010,6 +1021,7 @@ M	Assembly-CSharp	BoosterDbfRecord	get_StorePrefab	System.String()
 M	Assembly-CSharp	BoosterPackRewardData	get_Count	System.Int32()
 M	Assembly-CSharp	BoosterPackRewardData	get_Id	System.Int32()
 M	Assembly-CSharp	Box	AddButtonPressListener	System.Void(Box+ButtonPressCallback)
+M	Assembly-CSharp	Box	ApplyBoxDressingMaterials	*
 M	Assembly-CSharp	Box	ChangeState	*
 M	Assembly-CSharp	Box	ChangeState	System.Boolean(Box+State)
 M	Assembly-CSharp	Box	DisableAllButtons	System.Void()
@@ -1484,6 +1496,7 @@ M	Assembly-CSharp	DialogBase	HandleKeyboardInput	()
 M	Assembly-CSharp	DialogBase	Hide	System.Void()
 M	Assembly-CSharp	DialogManager	AddToQueue	(DialogManager+DialogRequest)
 M	Assembly-CSharp	DialogManager	AddToQueue	*
+M	Assembly-CSharp	DialogManager	DismissAlertOrRemoveFromQueue	*
 M	Assembly-CSharp	DialogManager	DismissAlertOrRemoveFromQueue	System.Void(System.String)
 M	Assembly-CSharp	DialogManager	Get	DialogManager()
 M	Assembly-CSharp	DialogManager	ShowCardListPopup	System.Void(UserAttentionBlocker,CardListPopup+Info)
@@ -1789,6 +1802,8 @@ M	Assembly-CSharp	GameUtils	IsWildCard	System.Boolean(EntityDef)
 M	Assembly-CSharp	GameUtils	ReplayTraditionalTutorial	*
 M	Assembly-CSharp	GameUtils	TranslateCardIdToDbId	System.Int32(System.String,System.Boolean)
 M	Assembly-CSharp	GameUtils	TranslateDbIdToCardId	System.String(System.Int32,System.Boolean)
+M	Assembly-CSharp	Gameplay	Get	Gameplay()
+M	Assembly-CSharp	Gameplay	GetNameBannerForSide	NameBanner(Player+Side)
 M	Assembly-CSharp	Gameplay	OnBoardLoaded	*
 M	Assembly-CSharp	GoldRewardData	get_Amount	System.Int64()
 M	Assembly-CSharp	GraphicsManager	InitializeScreen	()
@@ -2217,6 +2232,9 @@ M	Assembly-CSharp	MultiSliceElement	UpdateSlices	System.Void()
 M	Assembly-CSharp	MusicManager	Get	MusicManager()
 M	Assembly-CSharp	MusicManager	GetCurrentPlaylist	MusicPlaylistType()
 M	Assembly-CSharp	MusicManager	get_Config	MusicConfig()
+M	Assembly-CSharp	NameBanner	ShouldShowGameIconBanner	*
+M	Assembly-CSharp	NameBanner	UpdateHeroNameBanner	*
+M	Assembly-CSharp	NameBanner	UpdateSubtext	*
 M	Assembly-CSharp	NarrativeManager	Get	NarrativeManager()
 M	Assembly-CSharp	NarrativeManager	OnArenaRewardsShown	*
 M	Assembly-CSharp	Navigation	GoBack	System.Boolean()
@@ -2692,6 +2710,7 @@ M	Assembly-CSharp	PopupDisplayManager	CanShowRankedIntroForNewPlayer	*
 M	Assembly-CSharp	PopupDisplayManager	Get	PopupDisplayManager()
 M	Assembly-CSharp	PopupDisplayManager	get_IsShowing	System.Boolean()
 M	Assembly-CSharp	PopupDisplayManager	get_RewardPopups	RewardPopups()
+M	Assembly-CSharp	PowerProcessor	CreateSwapGameStateSpellController	*
 M	Assembly-CSharp	PowerProcessor	DoCurrentTaskList	()
 M	Assembly-CSharp	PowerProcessor	DoTaskListWithSpellController	(GameState,PowerTaskList,Entity)
 M	Assembly-CSharp	PowerProcessor	EndCurrentTaskList	()
@@ -2772,6 +2791,7 @@ M	Assembly-CSharp	RemoteActionHandler	HandleAction	System.Void(Network+UserUI)
 M	Assembly-CSharp	RenderUtils	EnableColliders	System.Void(UnityEngine.GameObject,System.Boolean)
 M	Assembly-CSharp	ReplayableTutorialPopup	Awake	*
 M	Assembly-CSharp	ReplayableTutorialPopup	HandleEvent	*
+M	Assembly-CSharp	ResetGameSpellController	IsResetSourceRewind	*
 M	Assembly-CSharp	Reward	EnableClickCatcher	System.Void(System.Boolean)
 M	Assembly-CSharp	Reward	Hide	System.Void(System.Boolean)
 M	Assembly-CSharp	Reward	RegisterClickListener	System.Boolean(Reward+OnClickedCallback)
@@ -3260,11 +3280,13 @@ M	UnityEngine.CoreModule	UnityEngine.Renderer	get_isVisible	System.Boolean()
 M	UnityEngine.CoreModule	UnityEngine.Renderer	get_material	UnityEngine.Material()
 M	UnityEngine.CoreModule	UnityEngine.Renderer	get_shadowCastingMode	UnityEngine.Rendering.ShadowCastingMode()
 M	UnityEngine.CoreModule	UnityEngine.Renderer	get_sharedMaterial	UnityEngine.Material()
+M	UnityEngine.CoreModule	UnityEngine.Renderer	get_sharedMaterials	UnityEngine.Material[]()
 M	UnityEngine.CoreModule	UnityEngine.Renderer	get_sortingOrder	System.Int32()
 M	UnityEngine.CoreModule	UnityEngine.Renderer	set_enabled	System.Void(System.Boolean)
 M	UnityEngine.CoreModule	UnityEngine.Renderer	set_forceRenderingOff	System.Void(System.Boolean)
 M	UnityEngine.CoreModule	UnityEngine.Renderer	set_shadowCastingMode	System.Void(UnityEngine.Rendering.ShadowCastingMode)
 M	UnityEngine.CoreModule	UnityEngine.Renderer	set_sharedMaterial	System.Void(UnityEngine.Material)
+M	UnityEngine.CoreModule	UnityEngine.Renderer	set_sharedMaterials	System.Void(UnityEngine.Material[])
 M	UnityEngine.CoreModule	UnityEngine.Resources	FindObjectsOfTypeAll	!!0[]()
 M	UnityEngine.CoreModule	UnityEngine.Screen	get_height	System.Int32()
 M	UnityEngine.CoreModule	UnityEngine.Screen	get_width	System.Int32()
@@ -3499,6 +3521,7 @@ M	blizzard.bgsclient	PegasusGame.PowerHistoryMetaData	set_Info	System.Void(Syste
 M	blizzard.bgsclient	PegasusGame.PowerHistoryMetaData	set_Type	System.Void(PegasusGame.HistoryMeta+Type)
 M	blizzard.bgsclient	PegasusGame.PowerHistoryResetGame	get_CreateGame	PegasusGame.PowerHistoryCreateGame()
 M	blizzard.bgsclient	PegasusGame.PowerHistoryResetGame	set_CreateGame	System.Void(PegasusGame.PowerHistoryCreateGame)
+M	blizzard.bgsclient	PegasusGame.PowerHistoryResetGame	set_SourceIsGamestateSwap	System.Void(System.Boolean)
 M	blizzard.bgsclient	PegasusGame.PowerHistoryResetGame	set_SourceIsRewind	System.Void(System.Boolean)
 M	blizzard.bgsclient	PegasusGame.PowerHistoryShuffleDeck	set_PlayerId	System.Void(System.Int32)
 M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_EffectCardId	System.String()
@@ -3649,7 +3672,10 @@ P	*	UberText	Text	*
 P	*	UberText	TextColor	*
 P	*	UberText	Width	*
 P	*	UberText	WordWrap	*
+P	*	UnityEngine.AudioListener	pause	*
 P	*	UnityEngine.AudioListener	volume	*
+P	*	UnityEngine.AudioSource	ignoreListenerPause	*
+P	*	UnityEngine.AudioSource	isPlaying	*
 P	Assembly-CSharp	AdventureDataDbfRecord	DungeonCrawlIsRetireSupported	*
 P	Assembly-CSharp	CardSetDbfRecord	IsCoreCardSet	*
 P	Assembly-CSharp	CardSetDbfRecord	IsFeaturedCardSet	*
@@ -4035,6 +4061,7 @@ T	Assembly-CSharp	MultiSliceElement+Slice
 T	Assembly-CSharp	MusicConfig		
 T	Assembly-CSharp	MusicManager		
 T	Assembly-CSharp	MusicPlaylistType		
+T	Assembly-CSharp	NameBanner		
 T	Assembly-CSharp	NarrativeManager		
 T	Assembly-CSharp	Navigation		
 T	Assembly-CSharp	Navigation+NavigateBackHandler		
@@ -4167,6 +4194,7 @@ T	Assembly-CSharp	RankedRewardDisplay
 T	Assembly-CSharp	RankedStarArray		
 T	Assembly-CSharp	RemoteActionHandler		
 T	Assembly-CSharp	RenderUtils		
+T	Assembly-CSharp	ResetGameSpellController		
 T	Assembly-CSharp	Reward		
 T	Assembly-CSharp	Reward+DelOnRewardLoaded		
 T	Assembly-CSharp	Reward+OnClickedCallback		
@@ -4181,6 +4209,7 @@ T	Assembly-CSharp	RewardItemType
 T	Assembly-CSharp	RewardPackage		
 T	Assembly-CSharp	RewardPopups		
 T	Assembly-CSharp	RewardUtils		
+T	Assembly-CSharp	RewindGameSpellController		
 T	Assembly-CSharp	RewindUIManager		
 T	Assembly-CSharp	RuleInvalidReason		
 T	Assembly-CSharp	SceneMgr		
@@ -4243,6 +4272,7 @@ T	Assembly-CSharp	StorePurchaseAuth
 T	Assembly-CSharp	StorePurchaseAuth+ButtonStyle		
 T	Assembly-CSharp	StoreQuantityPrompt		
 T	Assembly-CSharp	SubSpellController		
+T	Assembly-CSharp	SwapGameStateSpellController		
 T	Assembly-CSharp	SwitchFormatButton		
 T	Assembly-CSharp	TAG_CARDTYPE		
 T	Assembly-CSharp	TAG_CARD_SET		

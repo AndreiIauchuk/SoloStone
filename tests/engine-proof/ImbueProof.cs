@@ -550,8 +550,8 @@ internal static class ImbueProof
             var show = PowerHistoryBuilder.ShowEntity(power); show.Entity.Tags[(GameTag)31020] = g.Turn;
             Check(Convert(show).ShowEntity.Tags.All(t => t.Name != 31020), "private tracker SHOW_ENTITY suppressed");
             var visible = (IEnumerable<KeyValuePair<GameTag, int>>)typeof(NativeMatch)
-                .GetMethod("VisibleStats", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
-                .Invoke(null, new object[] { power });
+                .GetMethod("VisibleStats", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(match, new object[] { power });
             Check(visible.Any(t => (int)t.Key == 2 && t.Value == 2), "native current blessing magnitudes projected after upgrades");
         }
     }

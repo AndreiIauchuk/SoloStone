@@ -81,6 +81,7 @@ public sealed class LocalDeck
 
 public static class LocalDecks
 {
+    internal const string ClassicProofId = "test-classic-druid";
     static LocalDecks()
     {
 #if ENGINE_SOURCE
@@ -318,7 +319,6 @@ public static class LocalDecks
                 "TIME_601", "TIME_603", "TIME_605", "TLC_826", "DINO_410", "FIR_958", "BE_994", "CATA_111",
                 "CATA_720", "END_035" }).ToArray();
     public const string TestRushSilenceId = "test-rush-silence", TestShowcaseId = "test-showcase-deathknight";
-    internal const string ClassicProofId = "test-classic-druid";
     internal static readonly LocalDeck[] ClassicProofDecks = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SOLOSTONE_CLASSIC_MATCH_CACHE"))
         ? Array.Empty<LocalDeck>() : new[] { new LocalDeck(ClassicProofId, "Classic Druid", "HERO_06", "Classic Druid",
             "Fixed Classic match verification deck.", DeckStyle.Value, new[] {

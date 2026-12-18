@@ -88,7 +88,9 @@ internal static partial class Program
             BarnesDoubledSummon(); DungeonRunPresentationHistory(); PoweredUpGlowTests.DungeonRunGlows();
             return;
         }
+        if (args.Contains("--coop-seat-only")) { CoopSeatTransport(); NativeAdmissionControls(); CosmeticsMatchTests.Run(); return; }
         if (args.Contains("--monster-hunt-macos-only")) { ForefatherGuessCosts(); DogWhistleReadiesNextTurn(); return; }
+        if (args.Contains("--outland-fx-only")) { NativeMatch.ClockFreeBot = true; OutlandFxHistory(); return; }
         if (args.Contains("--legacy-cthun-ritual-only")) { NativeMatch.ClockFreeBot = true; LegacyCthunRitualHistory(); return; }
         if (args.Contains("--legacy-tracking-only")) { NativeMatch.ClockFreeBot = true; LegacyTrackingOffers(); return; }
         if (args.Contains("--van-tracking-only")) { NativeMatch.ClockFreeBot = true; VanTrackingOffers(); return; }
@@ -110,6 +112,8 @@ internal static partial class Program
         if (args.Length == 2 && args[0] == "--classic-mastery-fallback") { ClassicMasteryFallback(args[1]); return; }
         if (args.Contains("--classic-profile-only")) { ClassicProfileProof(); return; }
         if (args.Contains("--wild-profile-only")) { WildProfileProof(); return; }
+        if (args.Contains("--uldum-fx")) { NativeMatch.ClockFreeBot = true; UldumFxHistory(); return; }
+        if (args.Contains("--dragons-fx-only")) { NativeMatch.ClockFreeBot = true; DragonsFxHistory(); return; }
         if (args.Length >= 2 && args[0] == "--wild-candidate-sweep")
         {
             // The sweep writes its reports first; any failed candidate then fails the process (skipped ones never do).
@@ -142,6 +146,7 @@ internal static partial class Program
         if (args.Contains("--gauntlet-only")) { NativeMatch.ClockFreeBot = true; BladedGauntletHistory(); return; }
         if (args.Contains("--adaptive-tag-only")) { NativeMatch.ClockFreeBot = true; AdaptiveTagHistory(); return; }
         if (args.Contains("--shuffle-only")) { NativeMatch.ClockFreeBot = true; GeneratedShuffleHistory(); return; }
+        if (args.Contains("--shuffle-fx-only")) { NativeMatch.ClockFreeBot = true; ShuffleFxHistory(); return; }
         if (args.Contains("--shuffle-batch-only")) { NativeMatch.ClockFreeBot = true; ShuffleBatchHistory(); return; }
         if (args.Contains("--hero-skin-only")) { HeroSkinPresentationTests(); return; }
         if (args.Contains("--arena-cosmetics-only")) { CosmeticsMatchTests.RunArena(); return; }
@@ -251,6 +256,7 @@ internal static partial class Program
         if (args.Contains("--npc-settle-only")) { NpcPresentationTests.AnimationSettle(); return; }
         if (args.Contains("--npc-presentation-only")) { NpcPresentationTests.Run(); NpcWorldIntegrationTests.Run(); return; }
         if (args.Contains("--npc-world-only")) { NpcWorldIntegrationTests.Run(); return; }
+        CoopSeatTransport();
         DiscoverRealNative();
         if (args.Contains("--discover-real-only")) return;
         if (args.Contains("--cast-twice-only")) { CastTwiceMarkHistory(); return; }
@@ -304,9 +310,11 @@ internal static partial class Program
         TriggerVisualKeywordHistory();
         DrawSpellHistory();
         QuestCompleteHistory();
+        UldumFxHistory();
         OverdrawHistory();
         ChaosStrikeHistory();
         CthunNativeProof();
+        OutlandFxHistory();
         HolyBolaHistory();
         AdaptiveTagHistory();
         BladedGauntletHistory();
@@ -379,6 +387,7 @@ internal static partial class Program
         DeathKnightNativeChecks();
         AchievementToastQueue();
         QuestNativeProof.Run();
+        DragonsFxHistory();
         FairViewHiddenOfferProof.Run();
         DeckDiscoverHandActor();
         ChoiceActorRetirement();
@@ -2292,9 +2301,9 @@ internal static partial class Program
         var capture = new Capture();
         var match = StartFixture(capture, "CS2_231", null);
         var player = match.Game.Player1;
-        var project = typeof(NativeMatch).GetMethod("VisibleStats", BindingFlags.Static | BindingFlags.NonPublic);
+        var project = typeof(NativeMatch).GetMethod("VisibleStats", BindingFlags.Instance | BindingFlags.NonPublic);
         Dictionary<GameTag, int> Tags(IPlayable entity) =>
-            ((IEnumerable<KeyValuePair<GameTag, int>>)project.Invoke(null, new object[] { entity }))
+            ((IEnumerable<KeyValuePair<GameTag, int>>)project.Invoke(match, new object[] { entity }))
                 .GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.Last().Value);
         var minion = (Minion)SabberStoneCore.Model.Entities.Entity.FromCard(player, Cards.FromId("CS2_231"));
         minion[GameTag.WINDFURY] = 2;
