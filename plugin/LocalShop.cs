@@ -1459,6 +1459,9 @@ public sealed partial class LocalProfile
         backs.UnionWith(p.Achievements.Grants.Where(row => row.CardBackId > 0).Select(row => row.CardBackId));
         backs.UnionWith((p.Runs ?? new List<LocalRunSlot>()).SelectMany(slot => slot.CardBacks ?? new List<int>()));
         skins.UnionWith(p.Achievements.Grants.Where(row => row.HeroSkinId != null).Select(row => row.HeroSkinId));
+        // #602 bonus post-game drops: the settled match receipt itself is the cosmetic's provenance.
+        backs.UnionWith(p.Matches.Where(row => row != null && row.BonusCardBackId != 0).Select(row => row.BonusCardBackId));
+        skins.UnionWith(p.Matches.Where(row => row?.BonusHeroSkinId != null).Select(row => row.BonusHeroSkinId));
         if (!recipes.SetEquals(p.OwnedRecipes) || !backs.SetEquals(p.OwnedCardBacks) || !coins.SetEquals(p.OwnedCoins) || !skins.SetEquals(p.OwnedHeroSkins)
             || !themes.SetEquals(p.OwnedHubThemes) || !boards.SetEquals(p.OwnedBoards) || !pets.SetEquals(p.OwnedPets))
             throw new InvalidOperationException("Ownership differs from purchase receipts.");

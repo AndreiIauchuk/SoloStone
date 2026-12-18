@@ -614,6 +614,10 @@ internal static class NativeRewardUI
         foreach (LocalRewardItem item in summary.Items)
             result.Add(item.Kind == LocalRewardKind.Gold ? (RewardData)new GoldRewardData(item.Amount)
                 : item.Kind == LocalRewardKind.Dust ? new ArcaneDustRewardData(item.Amount)
+                // #602 bonus drop: a card or hero skin shows as the client's card reward, a card back as its own reward.
+                : item.Kind == LocalRewardKind.Card || item.Kind == LocalRewardKind.HeroSkin
+                    ? (RewardData)NativeClientApi.CardReward(item.CardId, TAG_PREMIUM.NORMAL, item.Amount)
+                : item.Kind == LocalRewardKind.CardBack ? (RewardData)new CardBackRewardData(item.CardBackId.Value)
                 : new BoosterPackRewardData(LocalRewardSafety.BoosterId(rewardVersion, item.PackType,
                     FairPackRules.NativeBoosterId, BoosterActorAvailable), item.Amount));
         return result;
