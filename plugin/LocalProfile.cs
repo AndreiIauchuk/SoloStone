@@ -2313,7 +2313,6 @@ public sealed partial class LocalProfile : IDisposable
     {
         if (next.Version != CurrentVersion) throw new InvalidOperationException("Only V" + CurrentVersion + " profiles can be committed.");
         foreach (var deck in next.CustomDecks ?? new List<LocalCustomDeck>()) if (deck != null && deck.Format == null) deck.Format = StandardFormat;
-        var lag = System.Diagnostics.Stopwatch.StartNew();
         ValidateV14(next, profileOptions.AllCosmetics, profileOptions.LegendRating, profileOptions.AllDecks);
         GrantCoreUnlocks(next);
         LogDeckRepairs(GrantClassicReprints(next));
@@ -2324,8 +2323,6 @@ public sealed partial class LocalProfile : IDisposable
         TrackSeen(data, next);
         TryCalibrateLadder(next);
         ValidateV14(next, profileOptions.AllCosmetics, profileOptions.LegendRating, profileOptions.AllDecks);
-        long prepareMs = lag.ElapsedMilliseconds; lag.Restart();
-        long serializeMs = 0, flushMs = 0, replaceMs = 0;
         string temporary = path + ".tmp";
         bool preserveTemporary = false;
         try
@@ -2334,10 +2331,8 @@ public sealed partial class LocalProfile : IDisposable
             {
                 CommitFailure?.Invoke("write");
                 Serializer.Serialize(stream, next);
-                serializeMs = lag.ElapsedMilliseconds; lag.Restart();
                 CommitFailure?.Invoke("flush");
                 stream.Flush(true);
-                flushMs = lag.ElapsedMilliseconds; lag.Restart();
                 // Migration adds fields per record; only the final serialized size fits the loader's budget.
                 if (stream.Length > MaximumProfileBytes)
                     throw new InvalidOperationException("Local profile exceeds the size limit.");
@@ -2347,8 +2342,6 @@ public sealed partial class LocalProfile : IDisposable
             {
                 if (File.Exists(path)) { CommitFaultHook?.Invoke("replace"); File.Replace(temporary, path, null); }
                 else File.Move(temporary, path);
-                replaceMs = lag.ElapsedMilliseconds;
-                LagLog?.Invoke("LAG_PROBE Commit prepare=" + prepareMs + " serialize=" + serializeMs + " flush=" + flushMs + " replace=" + replaceMs);
             }
             catch
             {
@@ -3217,14 +3210,9 @@ public sealed partial class LocalProfile : IDisposable
     private void Backup(string reason)
     {
         if (!backups) return;
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         if (reason == "match" && LocalProfileBackups.BackgroundMatchBackups) LocalProfileBackups.AutomaticInBackground(path, reason, data.Version);
         else LocalProfileBackups.Automatic(path, reason, data.Version);
-        LagLog?.Invoke("LAG_PROBE Backup(" + reason + ") ms=" + watch.ElapsedMilliseconds);
     }
-
-    // Temporary lag diagnostics (#587): set by ClientBridge.
-    internal static Action<string> LagLog;
 
     // --- Collection seen state ("NEW" markers and class-tab counts) ---
     private static string SeenKey(string id, int premium) => premium.ToString(CultureInfo.InvariantCulture) + ":" + id;

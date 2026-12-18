@@ -313,6 +313,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
         LocalProfile.DeckRepairLog = message => Logger.LogInfo(message);
 #if !STANDARD_PROOF
         LocalProfileBackups.Log = message => diagnosticLog.LogWarning(message);
+        LocalProfileBackups.BackgroundMatchBackups = true;
 #endif
         GoldenPilot.ConfigureLethalHost(launch.Deck);
         Logger.LogInfo("NPC_LETHAL_MODE host=" + (launch.Deck ? "deck" : "windows")

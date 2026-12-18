@@ -29,8 +29,6 @@ using NativeOption = PegasusGame.Option;
 
 public sealed class NativeMatch
 {
-    // Temporary lag diagnostics (#587): set by ClientBridge.
-    internal static Action<string> LagLog;
     // The seat this client controls: 1 in every ordinary match. A hot-seat match (two people at one client, the Nefarian Rises!
     // co-op brawl) hands the client the other seat whenever the other player owes the next input (SwapSeat); everything the
     // plugin does "for the human" (options, choices, privacy, concede) follows localSeat.
@@ -2270,7 +2268,6 @@ public sealed class NativeMatch
 #endif
         copyCompletions.Clear();
         CopyTransportBridge.Enter(this, Game);
-        var lagWatch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             if (!Game.Process(task))
@@ -2279,8 +2276,6 @@ public sealed class NativeMatch
         finally
         {
             CopyTransportBridge.Exit();
-            if (lagWatch.ElapsedMilliseconds >= 30 || Game.State == SabberStoneCore.Enums.State.COMPLETE)
-                LagLog?.Invoke("LAG_PROBE engine.Process ms=" + lagWatch.ElapsedMilliseconds + " state=" + Game.State + " task=" + task.GetType().Name);
         }
 #if ENGINE_SOURCE
         // Rewind can erase the attempt's action fact. Count its committed play block, including a Hero Power.
