@@ -40,6 +40,19 @@ namespace SabberStoneCore.CardSets.Client
 
         internal static void Apply(Action<int, string, Action<Card>> register)
         {
+            Sets.Wild.UldQuests.Apply(register);
+            Sets.Wild.UldNeutralCards.Apply(register);
+            Sets.Wild.UldHunterCards.Apply(register);
+            Sets.Wild.UldWarriorCards.Apply(register);
+            Sets.Wild.UldPaladinCards.Apply(register);
+            Sets.Wild.UldPriestCards.Apply(register);
+            Sets.Wild.UldDruidCards.Apply(register);
+            Sets.Wild.UldShamanCards.Apply(register);
+            Sets.Wild.UldMageCards.Apply(register);
+            Sets.Wild.UldRogueCards.Apply(register);
+            Sets.Wild.UldWarlockCards.Apply(register);
+            Sets.Wild.UldNeutralSpecialCards.Apply(register);
+            Sets.Wild.UldNeutralMoreCards.Apply(register);
             register(Sets.ZephrysTheGreat.DbfId, "ULD_003", Sets.ZephrysTheGreat.Configure);
             Tasks.SpecificTask.ExtraUpgradedHeroPowers["HERO_10bp"] = "HERO_10bp2";
             Tasks.SpecificTask.ExtraUpgradedHeroPowers["HERO_11bp"] = "HERO_11bp2";

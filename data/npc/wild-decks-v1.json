@@ -5776,6 +5776,724 @@
      "count": 2
     }
    ]
+  },
+  {
+   "id": "npc-wild-uldum-druid",
+   "version": 1,
+   "name": "Uldum Quest Druid",
+   "hero": "HERO_06",
+   "class": "DRUID",
+   "origin": "recipe:wild-uldum-druid",
+   "admission": "admitted",
+   "tags": {
+    "archetype": "midrange",
+    "powerTier": 2,
+    "pilotDifficulty": 2,
+    "annoyance": 2,
+    "fun": 4,
+    "bands": [
+     "silver",
+     "legend"
+    ]
+   },
+   "cards": [
+    {
+     "id": "ULD_131",
+     "count": 1
+    },
+    {
+     "id": "CORE_OG_044",
+     "count": 1
+    },
+    {
+     "id": "ULD_133",
+     "count": 2
+    },
+    {
+     "id": "ULD_134",
+     "count": 2
+    },
+    {
+     "id": "ULD_135",
+     "count": 2
+    },
+    {
+     "id": "ULD_136",
+     "count": 2
+    },
+    {
+     "id": "ULD_137",
+     "count": 2
+    },
+    {
+     "id": "ULD_138",
+     "count": 2
+    },
+    {
+     "id": "ULD_157",
+     "count": 2
+    },
+    {
+     "id": "ULD_273",
+     "count": 2
+    },
+    {
+     "id": "ULD_292",
+     "count": 2
+    },
+    {
+     "id": "CORE_EX1_154",
+     "count": 2
+    },
+    {
+     "id": "CORE_AT_037",
+     "count": 2
+    },
+    {
+     "id": "CORE_OG_047",
+     "count": 2
+    },
+    {
+     "id": "CORE_EX1_160",
+     "count": 2
+    },
+    {
+     "id": "ICC_051",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "id": "npc-wild-uldum-hunter",
+   "version": 1,
+   "name": "Uldum Highlander Hunter",
+   "hero": "HERO_05",
+   "class": "HUNTER",
+   "origin": "recipe:wild-uldum-hunter",
+   "admission": "admitted",
+   "tags": {
+    "archetype": "midrange",
+    "powerTier": 2,
+    "pilotDifficulty": 2,
+    "annoyance": 2,
+    "fun": 4,
+    "bands": [
+     "silver",
+     "legend"
+    ]
+   },
+   "cards": [
+    {
+     "id": "ULD_003",
+     "count": 1
+    },
+    {
+     "id": "ULD_151",
+     "count": 1
+    },
+    {
+     "id": "ULD_152",
+     "count": 1
+    },
+    {
+     "id": "ULD_154",
+     "count": 1
+    },
+    {
+     "id": "ULD_156",
+     "count": 1
+    },
+    {
+     "id": "ULD_212",
+     "count": 1
+    },
+    {
+     "id": "ULD_410",
+     "count": 1
+    },
+    {
+     "id": "ULD_429",
+     "count": 1
+    },
+    {
+     "id": "ULD_430",
+     "count": 1
+    },
+    {
+     "id": "ULD_713",
+     "count": 1
+    },
+    {
+     "id": "CFM_315",
+     "count": 1
+    },
+    {
+     "id": "OG_179",
+     "count": 1
+    },
+    {
+     "id": "CORE_UNG_912",
+     "count": 1
+    },
+    {
+     "id": "FP1_002",
+     "count": 1
+    },
+    {
+     "id": "KAR_005",
+     "count": 1
+    },
+    {
+     "id": "UNG_915",
+     "count": 1
+    },
+    {
+     "id": "EX1_531",
+     "count": 1
+    },
+    {
+     "id": "CORE_BRM_013",
+     "count": 1
+    },
+    {
+     "id": "CORE_NEW1_031",
+     "count": 1
+    },
+    {
+     "id": "EX1_538",
+     "count": 1
+    },
+    {
+     "id": "CFM_316",
+     "count": 1
+    },
+    {
+     "id": "LOOT_077",
+     "count": 1
+    },
+    {
+     "id": "OG_216",
+     "count": 1
+    },
+    {
+     "id": "CORE_OG_211",
+     "count": 1
+    },
+    {
+     "id": "FP1_004",
+     "count": 1
+    },
+    {
+     "id": "CORE_DS1_184",
+     "count": 1
+    },
+    {
+     "id": "CORE_EX1_610",
+     "count": 1
+    },
+    {
+     "id": "CORE_EX1_611",
+     "count": 1
+    },
+    {
+     "id": "EX1_536",
+     "count": 1
+    },
+    {
+     "id": "FP1_030",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "npc-wild-uldum-paladin",
+   "version": 1,
+   "name": "Uldum Reborn Paladin",
+   "hero": "HERO_04",
+   "class": "PALADIN",
+   "origin": "recipe:wild-uldum-paladin",
+   "admission": "admitted",
+   "tags": {
+    "archetype": "midrange",
+    "powerTier": 2,
+    "pilotDifficulty": 2,
+    "annoyance": 2,
+    "fun": 4,
+    "bands": [
+     "silver",
+     "legend"
+    ]
+   },
+   "cards": [
+    {
+     "id": "ULD_431",
+     "count": 1
+    },
+    {
+     "id": "OG_133",
+     "count": 1
+    },
+    {
+     "id": "ULD_723",
+     "count": 2
+    },
+    {
+     "id": "ULD_217",
+     "count": 2
+    },
+    {
+     "id": "ULD_185",
+     "count": 2
+    },
+    {
+     "id": "ULD_205",
+     "count": 2
+    },
+    {
+     "id": "ULD_207",
+     "count": 2
+    },
+    {
+     "id": "ULD_208",
+     "count": 2
+    },
+    {
+     "id": "ULD_214",
+     "count": 2
+    },
+    {
+     "id": "ULD_275",
+     "count": 2
+    },
+    {
+     "id": "ULD_274",
+     "count": 2
+    },
+    {
+     "id": "ULD_157",
+     "count": 2
+    },
+    {
+     "id": "ULD_174",
+     "count": 2
+    },
+    {
+     "id": "BOT_537",
+     "count": 2
+    },
+    {
+     "id": "BOT_312",
+     "count": 2
+    },
+    {
+     "id": "CORE_CS2_093",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "id": "npc-wild-uldum-priest",
+   "version": 1,
+   "name": "Uldum Obelisk Priest",
+   "hero": "HERO_09",
+   "class": "PRIEST",
+   "origin": "recipe:wild-uldum-priest",
+   "admission": "admitted",
+   "tags": {
+    "archetype": "midrange",
+    "powerTier": 2,
+    "pilotDifficulty": 2,
+    "annoyance": 2,
+    "fun": 4,
+    "bands": [
+     "silver",
+     "legend"
+    ]
+   },
+   "cards": [
+    {
+     "id": "ULD_724",
+     "count": 1
+    },
+    {
+     "id": "ULD_262",
+     "count": 1
+    },
+    {
+     "id": "ULD_157",
+     "count": 2
+    },
+    {
+     "id": "ULD_265",
+     "count": 2
+    },
+    {
+     "id": "ULD_266",
+     "count": 2
+    },
+    {
+     "id": "ULD_268",
+     "count": 2
+    },
+    {
+     "id": "ULD_269",
+     "count": 2
+    },
+    {
+     "id": "ULD_270",
+     "count": 2
+    },
+    {
+     "id": "ULD_272",
+     "count": 2
+    },
+    {
+     "id": "ULD_714",
+     "count": 2
+    },
+    {
+     "id": "ULD_718",
+     "count": 2
+    },
+    {
+     "id": "ULD_208",
+     "count": 2
+    },
+    {
+     "id": "ULD_271",
+     "count": 2
+    },
+    {
+     "id": "ICC_802",
+     "count": 2
+    },
+    {
+     "id": "CORE_CFM_604",
+     "count": 2
+    },
+    {
+     "id": "CORE_CS2_004",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "id": "npc-wild-uldum-shaman",
+   "version": 1,
+   "name": "Uldum Battlecry Shaman",
+   "hero": "HERO_02",
+   "class": "SHAMAN",
+   "origin": "recipe:wild-uldum-shaman",
+   "admission": "admitted",
+   "tags": {
+    "archetype": "midrange",
+    "powerTier": 2,
+    "pilotDifficulty": 2,
+    "annoyance": 2,
+    "fun": 4,
+    "bands": [
+     "silver",
+     "legend"
+    ]
+   },
+   "cards": [
+    {
+     "id": "ULD_291",
+     "count": 1
+    },
+    {
+     "id": "GIL_820",
+     "count": 1
+    },
+    {
+     "id": "LOE_077",
+     "count": 1
+    },
+    {
+     "id": "LOOT_516",
+     "count": 1
+    },
+    {
+     "id": "ULD_157",
+     "count": 2
+    },
+    {
+     "id": "ULD_158",
+     "count": 2
+    },
+    {
+     "id": "ULD_170",
+     "count": 2
+    },
+    {
+     "id": "ULD_276",
+     "count": 2
+    },
+    {
+     "id": "ULD_209",
+     "count": 2
+    },
+    {
+     "id": "ULD_191",
+     "count": 2
+    },
+    {
+     "id": "ULD_188",
+     "count": 2
+    },
+    {
+     "id": "ULD_190",
+     "count": 2
+    },
+    {
+     "id": "CFM_717",
+     "count": 2
+    },
+    {
+     "id": "CFM_061",
+     "count": 2
+    },
+    {
+     "id": "CORE_CS2_042",
+     "count": 2
+    },
+    {
+     "id": "KAR_073",
+     "count": 2
+    },
+    {
+     "id": "CORE_EX1_246",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "id": "npc-wild-uldum-warlock",
+   "version": 1,
+   "name": "Uldum Lackey Zoo Warlock",
+   "hero": "HERO_07",
+   "class": "WARLOCK",
+   "origin": "recipe:wild-uldum-warlock",
+   "admission": "admitted",
+   "tags": {
+    "archetype": "aggro",
+    "powerTier": 2,
+    "pilotDifficulty": 2,
+    "annoyance": 2,
+    "fun": 4,
+    "bands": [
+     "silver",
+     "legend"
+    ]
+   },
+   "cards": [
+    {
+     "id": "ULD_168",
+     "count": 1
+    },
+    {
+     "id": "ULD_165",
+     "count": 1
+    },
+    {
+     "id": "ULD_160",
+     "count": 2
+    },
+    {
+     "id": "ULD_717",
+     "count": 2
+    },
+    {
+     "id": "ULD_163",
+     "count": 2
+    },
+    {
+     "id": "ULD_162",
+     "count": 2
+    },
+    {
+     "id": "ULD_161",
+     "count": 2
+    },
+    {
+     "id": "ULD_167",
+     "count": 2
+    },
+    {
+     "id": "ULD_191",
+     "count": 2
+    },
+    {
+     "id": "ULD_174",
+     "count": 2
+    },
+    {
+     "id": "DAL_606",
+     "count": 2
+    },
+    {
+     "id": "DAL_400",
+     "count": 2
+    },
+    {
+     "id": "CORE_EX1_319",
+     "count": 2
+    },
+    {
+     "id": "LOOT_014",
+     "count": 2
+    },
+    {
+     "id": "FP1_007",
+     "count": 2
+    },
+    {
+     "id": "CORE_EX1_310",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "id": "npc-wild-uldum-mage",
+   "version": 1,
+   "name": "Uldum Highlander Mage",
+   "hero": "HERO_08",
+   "class": "MAGE",
+   "origin": "recipe:wild-uldum-mage",
+   "admission": "admitted",
+   "tags": {
+    "archetype": "control",
+    "powerTier": 2,
+    "pilotDifficulty": 3,
+    "annoyance": 2,
+    "fun": 4,
+    "bands": [
+     "silver",
+     "legend"
+    ]
+   },
+   "cards": [
+    {
+     "id": "ULD_003",
+     "count": 1
+    },
+    {
+     "id": "ULD_238",
+     "count": 1
+    },
+    {
+     "id": "ULD_216",
+     "count": 1
+    },
+    {
+     "id": "ULD_236",
+     "count": 1
+    },
+    {
+     "id": "ULD_239",
+     "count": 1
+    },
+    {
+     "id": "ULD_240",
+     "count": 1
+    },
+    {
+     "id": "ULD_293",
+     "count": 1
+    },
+    {
+     "id": "ULD_329",
+     "count": 1
+    },
+    {
+     "id": "ULD_435",
+     "count": 1
+    },
+    {
+     "id": "ULD_726",
+     "count": 1
+    },
+    {
+     "id": "ULD_178",
+     "count": 1
+    },
+    {
+     "id": "ULD_209",
+     "count": 1
+    },
+    {
+     "id": "ULD_208",
+     "count": 1
+    },
+    {
+     "id": "ULD_271",
+     "count": 1
+    },
+    {
+     "id": "DAL_577",
+     "count": 1
+    },
+    {
+     "id": "CORE_CS2_024",
+     "count": 1
+    },
+    {
+     "id": "CORE_NEW1_021",
+     "count": 1
+    },
+    {
+     "id": "CORE_CS2_023",
+     "count": 1
+    },
+    {
+     "id": "CORE_EX1_287",
+     "count": 1
+    },
+    {
+     "id": "CORE_LOOT_101",
+     "count": 1
+    },
+    {
+     "id": "EX1_295",
+     "count": 1
+    },
+    {
+     "id": "CORE_CS2_029",
+     "count": 1
+    },
+    {
+     "id": "BOT_548",
+     "count": 1
+    },
+    {
+     "id": "FP1_030",
+     "count": 1
+    },
+    {
+     "id": "CORE_CS2_028",
+     "count": 1
+    },
+    {
+     "id": "LOE_011",
+     "count": 1
+    },
+    {
+     "id": "BOT_257",
+     "count": 1
+    },
+    {
+     "id": "CORE_CS2_032",
+     "count": 1
+    },
+    {
+     "id": "DAL_609",
+     "count": 1
+    },
+    {
+     "id": "ICC_833",
+     "count": 1
+    }
+   ]
   }
  ]
 }

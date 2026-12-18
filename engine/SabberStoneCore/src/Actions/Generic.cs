@@ -716,13 +716,9 @@ namespace SabberStoneCore.Actions
                     if (removeEnchantments && dormantCopy == null)
                     {
                         // Readiness must use the new form, not a granted Charge/Rush on the old body.
-                        m.ClearNativeKeywords();
-                        // Schema 2 replays preserve the original in-place transform state.
-                        if (!c.Game.LegacyPoolReplay)
-                        {
-                            if (m.IsFrozen) m.IsFrozen = false;
-                            if (m.IsSilenced) m.IsSilenced = false;
-                        }
+                        m.ClearNativeKeywords(clearTransformOverrides: !c.Game.LegacyPoolReplay);
+                        // Schema 2 replays preserve Freeze on in-place transforms.
+                        if (!c.Game.LegacyPoolReplay && m.IsFrozen) m.IsFrozen = false;
                         m.AttackableByRush = false;
                         c.Game.RushMinions.Remove(m.Id);
                     }

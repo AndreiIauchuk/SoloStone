@@ -5211,6 +5211,160 @@
       "RecipeId": "wild-outland-spell-mage",
       "Format": "Wild",
       "Description": "Recipe plus missing Wild cards: Wild Outland Spell Mage"
+    },
+    {
+      "Id": "recipe-wild-uldum-druid",
+      "Kind": "Recipe",
+      "NativeId": 128,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-druid",
+      "Format": "Wild",
+      "Description": "Leave one mana unspent on four turns for Untapped Potential."
+    },
+    {
+      "Id": "deck-wild-uldum-druid",
+      "Kind": "Deck",
+      "NativeId": 128,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-druid",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Uldum Quest Druid"
+    },
+    {
+      "Id": "recipe-wild-uldum-hunter",
+      "Kind": "Recipe",
+      "NativeId": 129,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-hunter",
+      "Format": "Wild",
+      "Description": "Use Desert Spear to set up trades and Pressure Plate to protect your lead."
+    },
+    {
+      "Id": "deck-wild-uldum-hunter",
+      "Kind": "Deck",
+      "NativeId": 129,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-hunter",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Uldum Highlander Hunter"
+    },
+    {
+      "Id": "recipe-wild-uldum-paladin",
+      "Kind": "Recipe",
+      "NativeId": 130,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-paladin",
+      "Format": "Wild",
+      "Description": "Play five Reborn minions for Making Mummies."
+    },
+    {
+      "Id": "deck-wild-uldum-paladin",
+      "Kind": "Deck",
+      "NativeId": 130,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-paladin",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Uldum Reborn Paladin"
+    },
+    {
+      "Id": "recipe-wild-uldum-priest",
+      "Kind": "Recipe",
+      "NativeId": 131,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-priest",
+      "Format": "Wild",
+      "Description": "Injured Tol'vir gives you a healing target for Activate the Obelisk."
+    },
+    {
+      "Id": "deck-wild-uldum-priest",
+      "Kind": "Deck",
+      "NativeId": 131,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-priest",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Uldum Obelisk Priest"
+    },
+    {
+      "Id": "recipe-wild-uldum-shaman",
+      "Kind": "Recipe",
+      "NativeId": 132,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-shaman",
+      "Format": "Wild",
+      "Description": "Play cheap Battlecry cards for Corrupt the Waters."
+    },
+    {
+      "Id": "deck-wild-uldum-shaman",
+      "Kind": "Deck",
+      "NativeId": 132,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-shaman",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Uldum Battlecry Shaman"
+    },
+    {
+      "Id": "recipe-wild-uldum-warlock",
+      "Kind": "Recipe",
+      "NativeId": 133,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-warlock",
+      "Format": "Wild",
+      "Description": "Flood the board with Lackeys and eggs, then swing with EVIL Recruiter and Dark Pharaoh Tekahn."
+    },
+    {
+      "Id": "deck-wild-uldum-warlock",
+      "Kind": "Deck",
+      "NativeId": 133,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-warlock",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Uldum Lackey Zoo Warlock"
+    },
+    {
+      "Id": "recipe-wild-uldum-mage",
+      "Kind": "Recipe",
+      "NativeId": 134,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-mage",
+      "Format": "Wild",
+      "Description": "Stabilize with Zephrys the Great and Reno the Relicologist, then take over with Tortollan Pilgrim and Puzzle Box of Yogg-Saron."
+    },
+    {
+      "Id": "deck-wild-uldum-mage",
+      "Kind": "Deck",
+      "NativeId": 134,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-uldum-mage",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Uldum Highlander Mage"
     }
   ],
   "CosmeticsSource": {

@@ -684,7 +684,7 @@ namespace SabberStoneCore.Kettle
 
         // Last index of an unflushed generated spawn scope into the same deck that this creation can join:
         // same block, and in between only the scope cards' own deck-side tag changes and enchantments attached to
-        // them (e.g. Academic Espionage's cost buff), Choose One options, or retirement of a replaced card from that deck.
+        // them (e.g. Academic Espionage's cost buff), stored snapshots, Choose One options, or retirement of a replaced card from that deck.
         // Any other row, such as a listener's effect, keeps its own scope.
         private int JoinableShuffleEnd(IPlayable card, int creation)
         {
@@ -709,9 +709,12 @@ namespace SabberStoneCore.Kettle
                 || scope.Source != card.Controller.Hero.Id || scope.Targets.Count != 0 || scope.RequirePublicOrigin) return -1;
             var attachments = new HashSet<int>();
             var retirements = new List<IPowerHistoryEntry>();
+            // A stored minion can have its own enchantments and payloads (Shadow of Death).
+            bool InBatch(int id) => cards.Contains(id) || attachments.Contains(id);
             bool Attached(int id) => game.IdEntityDic.TryGetValue(id, out var entity)
-                && (entity is Enchantment enchantment && enchantment.Target != null && cards.Contains(enchantment.Target.Id)
-                    || cards.Contains(entity[GameTag.PARENT_CARD])
+                && (entity is Enchantment enchantment && enchantment.Target != null && InBatch(enchantment.Target.Id)
+                    || entity[GameTag.ZONE] == (int)Zone.SETASIDE && InBatch(entity[Actions.PayloadRules.Owner])
+                    || InBatch(entity[GameTag.PARENT_CARD])
                     && game.IdEntityDic.TryGetValue(entity[GameTag.PARENT_CARD], out var parent)
                     && parent.ChooseOnePlayables?.Any(option => option.Id == id) == true);
             for (int i = end + 1; i < creation; i++)
