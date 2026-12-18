@@ -14598,6 +14598,657 @@
         "deckCode": "curated:npc-wild-casual-cagehead-deathrattle-dk",
         "changes": ""
       }
+    },
+    {
+      "id": "wild-outland-tempo-dh",
+      "name": "Wild Outland Tempo Demon Hunter",
+      "format": "Wild",
+      "class": "DEMONHUNTER",
+      "hero": "HERO_10",
+      "archetype": "Wild Outland Tempo Demon Hunter",
+      "role": "fun",
+      "difficulty": "medium",
+      "tag": "fan",
+      "style": "tempo",
+      "research": null,
+      "preview": "Aggressive Ashes of Outland Demon Hunter powered by Twin Slice, Altruis the Outcast, Skull of Gul'dan, Warglaives of Azzinoth, and Kayn Sunfury.",
+      "guide": {
+        "strategy": "Push early with Battlefiend and Umberwing, discount your hand via Skull of Gul'dan for Altruis the Outcast turns, and close with Kayn Sunfury.",
+        "strategyCards": [
+          "BT_351",
+          "BT_922",
+          "BT_601",
+          "BT_937",
+          "BT_187"
+        ],
+        "mulligan": "Keep Battlefiend, Twin Slice, Crimson Sigil Runner, and Umberwing.",
+        "keepCards": [
+          "BT_351",
+          "BT_175",
+          "BT_480",
+          "BT_922"
+        ]
+      },
+      "cards": [
+        {
+          "id": "BT_351",
+          "count": 2
+        },
+        {
+          "id": "BT_175",
+          "count": 2
+        },
+        {
+          "id": "BT_480",
+          "count": 2
+        },
+        {
+          "id": "BT_491",
+          "count": 2
+        },
+        {
+          "id": "BT_753",
+          "count": 2
+        },
+        {
+          "id": "BT_801",
+          "count": 2
+        },
+        {
+          "id": "BT_922",
+          "count": 2
+        },
+        {
+          "id": "BT_490",
+          "count": 2
+        },
+        {
+          "id": "BT_937",
+          "count": 1
+        },
+        {
+          "id": "BT_187",
+          "count": 1
+        },
+        {
+          "id": "BT_493",
+          "count": 2
+        },
+        {
+          "id": "BT_934",
+          "count": 1
+        },
+        {
+          "id": "BT_429",
+          "count": 1
+        },
+        {
+          "id": "BT_430",
+          "count": 2
+        },
+        {
+          "id": "BT_601",
+          "count": 2
+        },
+        {
+          "id": "BT_486",
+          "count": 2
+        },
+        {
+          "id": "BT_496",
+          "count": 2
+        }
+      ],
+      "sideboards": [],
+      "source": {
+        "site": "SoloStone Wild Curated",
+        "url": "https://github.com/KeyStarr/SoloStone/blob/main/data/npc/wild-decks-v1.json",
+        "accessed": "2026-12-14",
+        "patch": "37.2.0.258741 (Wild Wave 7 - Ashes of Outland)",
+        "deckCode": "curated:npc-wild-outland-tempo-dh",
+        "changes": ""
+      }
+    },
+    {
+      "id": "wild-pure-libram-paladin",
+      "name": "Wild Pure Libram Paladin",
+      "format": "Wild",
+      "class": "PALADIN",
+      "hero": "HERO_04",
+      "archetype": "Wild Pure Libram Paladin",
+      "role": "fun",
+      "difficulty": "medium",
+      "tag": "fan",
+      "style": "midrange",
+      "research": null,
+      "preview": "Discount Libram of Wisdom, Justice, and Hope with Aldor Attendant and Truthseeker, then refill your hand with Lady Liadrin and Murgurgle Prime.",
+      "guide": {
+        "strategy": "Discount Librams with Aldor Attendant and Aldor Truthseeker, stick recurring Libram of Wisdom buffs, stabilize with Libram of Hope, and reload with Lady Liadrin.",
+        "strategyCards": [
+          "BT_020",
+          "BT_026",
+          "BT_025",
+          "BT_024",
+          "BT_334"
+        ],
+        "mulligan": "Keep Aldor Attendant, Hand of A'dal, and Murgur Murgurgle.",
+        "keepCards": [
+          "BT_020",
+          "BT_292",
+          "BT_019"
+        ]
+      },
+      "cards": [
+        {
+          "id": "BT_020",
+          "count": 2
+        },
+        {
+          "id": "BT_292",
+          "count": 2
+        },
+        {
+          "id": "BT_019",
+          "count": 1
+        },
+        {
+          "id": "BT_025",
+          "count": 2
+        },
+        {
+          "id": "BT_026",
+          "count": 2
+        },
+        {
+          "id": "BT_011",
+          "count": 2
+        },
+        {
+          "id": "BT_024",
+          "count": 2
+        },
+        {
+          "id": "BT_334",
+          "count": 1
+        },
+        {
+          "id": "BT_018",
+          "count": 2
+        },
+        {
+          "id": "BT_009",
+          "count": 2
+        },
+        {
+          "id": "CORE_CS2_093",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_362",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_383",
+          "count": 1
+        },
+        {
+          "id": "CORE_GVG_061",
+          "count": 2
+        },
+        {
+          "id": "CORE_ICC_038",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_619",
+          "count": 2
+        },
+        {
+          "id": "CORE_UNG_952",
+          "count": 1
+        }
+      ],
+      "sideboards": [],
+      "source": {
+        "site": "SoloStone Wild Curated",
+        "url": "https://github.com/KeyStarr/SoloStone/blob/main/data/npc/wild-decks-v1.json",
+        "accessed": "2026-12-14",
+        "patch": "37.2.0.258741 (Wild Wave 7 - Ashes of Outland)",
+        "deckCode": "curated:npc-wild-pure-libram-paladin",
+        "changes": ""
+      }
+    },
+    {
+      "id": "wild-kaelthas-spell-druid",
+      "name": "Wild Kael'thas Spell Druid",
+      "format": "Wild",
+      "class": "DRUID",
+      "hero": "HERO_06",
+      "archetype": "Wild Kael'thas Spell Druid",
+      "role": "fun",
+      "difficulty": "medium",
+      "tag": "fan",
+      "style": "combo",
+      "research": null,
+      "preview": "Ramp with Overgrowth and Nourish, draw with Fungal Fortunes, flood with Glowfly Swarm, and chain massive spells via Kael'thas Sunstrider and Ysiel Windsinger.",
+      "guide": {
+        "strategy": "Ramp with Overgrowth, draw with Fungal Fortunes, flood with Glowfly Swarm, and chain huge spells with Kael'thas Sunstrider and Ysiel Windsinger.",
+        "strategyCards": [
+          "BT_255",
+          "BT_130",
+          "BT_135",
+          "BT_128",
+          "BT_131"
+        ],
+        "mulligan": "Keep Innervate, Fungal Fortunes, and Overgrowth.",
+        "keepCards": [
+          "CORE_EX1_169",
+          "BT_128",
+          "BT_130"
+        ]
+      },
+      "cards": [
+        {
+          "id": "BT_132",
+          "count": 2
+        },
+        {
+          "id": "BT_128",
+          "count": 2
+        },
+        {
+          "id": "BT_130",
+          "count": 2
+        },
+        {
+          "id": "BT_134",
+          "count": 2
+        },
+        {
+          "id": "BT_135",
+          "count": 2
+        },
+        {
+          "id": "BT_127",
+          "count": 2
+        },
+        {
+          "id": "BT_136",
+          "count": 1
+        },
+        {
+          "id": "BT_255",
+          "count": 1
+        },
+        {
+          "id": "BT_131",
+          "count": 1
+        },
+        {
+          "id": "CORE_EX1_169",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_154",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_160",
+          "count": 2
+        },
+        {
+          "id": "CORE_AT_037",
+          "count": 2
+        },
+        {
+          "id": "EX1_158",
+          "count": 2
+        },
+        {
+          "id": "EX1_164",
+          "count": 2
+        },
+        {
+          "id": "CORE_LOOT_309",
+          "count": 2
+        },
+        {
+          "id": "LOOT_054",
+          "count": 1
+        }
+      ],
+      "sideboards": [],
+      "source": {
+        "site": "SoloStone Wild Curated",
+        "url": "https://github.com/KeyStarr/SoloStone/blob/main/data/npc/wild-decks-v1.json",
+        "accessed": "2026-12-14",
+        "patch": "37.2.0.258741 (Wild Wave 7 - Ashes of Outland)",
+        "deckCode": "curated:npc-wild-kaelthas-spell-druid",
+        "changes": ""
+      }
+    },
+    {
+      "id": "wild-hanar-secret-rogue",
+      "name": "Wild Hanar Secret Tempo Rogue",
+      "format": "Wild",
+      "class": "ROGUE",
+      "hero": "HERO_03",
+      "archetype": "Wild Hanar Secret Tempo Rogue",
+      "role": "fun",
+      "difficulty": "medium",
+      "tag": "fan",
+      "style": "tempo",
+      "research": null,
+      "preview": "Chain cross-class Secrets with Shadowjeweler Hanar, bounce threats with Blackjack Stunner, and close games with Akama Prime and Maiev Shadowsong.",
+      "guide": {
+        "strategy": "Protect Shadowjeweler Hanar behind Bamboozle, Ambush, and Dirty Tricks to snowball cross-class Secrets, then swing tempo with Blackjack Stunner.",
+        "strategyCards": [
+          "BT_188",
+          "BT_042",
+          "BT_707",
+          "BT_709",
+          "BT_711"
+        ],
+        "mulligan": "Keep Blackjack Stunner, Shadowjeweler Hanar, and Dirty Tricks.",
+        "keepCards": [
+          "BT_711",
+          "BT_188",
+          "BT_709"
+        ]
+      },
+      "cards": [
+        {
+          "id": "BT_711",
+          "count": 2
+        },
+        {
+          "id": "BT_707",
+          "count": 2
+        },
+        {
+          "id": "BT_709",
+          "count": 2
+        },
+        {
+          "id": "BT_042",
+          "count": 2
+        },
+        {
+          "id": "BT_188",
+          "count": 1
+        },
+        {
+          "id": "BT_702",
+          "count": 2
+        },
+        {
+          "id": "BT_703",
+          "count": 2
+        },
+        {
+          "id": "BT_710",
+          "count": 2
+        },
+        {
+          "id": "BT_713",
+          "count": 1
+        },
+        {
+          "id": "BT_737",
+          "count": 1
+        },
+        {
+          "id": "CORE_CS2_072",
+          "count": 2
+        },
+        {
+          "id": "CS2_073",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_145",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_129",
+          "count": 2
+        },
+        {
+          "id": "EX1_124",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_134",
+          "count": 2
+        },
+        {
+          "id": "EX1_613",
+          "count": 1
+        }
+      ],
+      "sideboards": [],
+      "source": {
+        "site": "SoloStone Wild Curated",
+        "url": "https://github.com/KeyStarr/SoloStone/blob/main/data/npc/wild-decks-v1.json",
+        "accessed": "2026-12-14",
+        "patch": "37.2.0.258741 (Wild Wave 7 - Ashes of Outland)",
+        "deckCode": "curated:npc-wild-hanar-secret-rogue",
+        "changes": ""
+      }
+    },
+    {
+      "id": "wild-bomb-warrior",
+      "name": "Wild Bomb Warrior",
+      "format": "Wild",
+      "class": "WARRIOR",
+      "hero": "HERO_01",
+      "archetype": "Wild Bomb Warrior",
+      "role": "fun",
+      "difficulty": "medium",
+      "tag": "fan",
+      "style": "control",
+      "research": null,
+      "preview": "Shuffle explosive Bombs with Wrenchcalibur and Clockwork Goblin, tutor your weapon via Corsair Cache, survive with Bulwark and Bladestorm, and finish with Blastmaster Boom.",
+      "guide": {
+        "strategy": "Tutor Wrenchcalibur with Corsair Cache and shuffle Bombs with Clockwork Goblin. Control boards with Bladestorm and Brawl, then finish with Blastmaster Boom.",
+        "strategyCards": [
+          "DAL_063",
+          "BT_124",
+          "DAL_060",
+          "BT_117",
+          "DAL_064"
+        ],
+        "mulligan": "Keep Corsair Cache, Clockwork Goblin, and Wrenchcalibur.",
+        "keepCards": [
+          "BT_124",
+          "DAL_060",
+          "DAL_063"
+        ]
+      },
+      "cards": [
+        {
+          "id": "EX1_410",
+          "count": 2
+        },
+        {
+          "id": "BT_124",
+          "count": 2
+        },
+        {
+          "id": "CORE_CS2_108",
+          "count": 2
+        },
+        {
+          "id": "BT_117",
+          "count": 2
+        },
+        {
+          "id": "BT_120",
+          "count": 2
+        },
+        {
+          "id": "BT_781",
+          "count": 1
+        },
+        {
+          "id": "CORE_EX1_606",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_007",
+          "count": 2
+        },
+        {
+          "id": "DAL_060",
+          "count": 2
+        },
+        {
+          "id": "DAL_063",
+          "count": 2
+        },
+        {
+          "id": "BT_123",
+          "count": 1
+        },
+        {
+          "id": "EX1_407",
+          "count": 2
+        },
+        {
+          "id": "BOT_104",
+          "count": 2
+        },
+        {
+          "id": "BOT_218",
+          "count": 2
+        },
+        {
+          "id": "BT_138",
+          "count": 2
+        },
+        {
+          "id": "DAL_064",
+          "count": 1
+        },
+        {
+          "id": "BOT_238",
+          "count": 1
+        }
+      ],
+      "sideboards": [],
+      "source": {
+        "site": "SoloStone Wild Curated",
+        "url": "https://github.com/KeyStarr/SoloStone/blob/main/data/npc/wild-decks-v1.json",
+        "accessed": "2026-12-14",
+        "patch": "37.2.0.258741 (Wild Wave 7 - Ashes of Outland)",
+        "deckCode": "curated:npc-wild-bomb-warrior",
+        "changes": ""
+      }
+    },
+    {
+      "id": "wild-outland-spell-mage",
+      "name": "Wild Outland Spell Mage",
+      "format": "Wild",
+      "class": "MAGE",
+      "hero": "HERO_08",
+      "archetype": "Wild Outland Spell Mage",
+      "role": "fun",
+      "difficulty": "medium",
+      "tag": "fan",
+      "style": "combo",
+      "research": null,
+      "preview": "Zero-minion Ashes of Outland Spell Mage: discount your whole deck with Incanter's Flow, generate threats via Font of Power and Apexis Blast, and close with Deep Freeze.",
+      "guide": {
+        "strategy": "Discount your spell deck with Incanter's Flow, generate minions via Font of Power and Apexis Blast, reload with Evocation, and lock boards with Deep Freeze.",
+        "strategyCards": [
+          "BT_002",
+          "BT_021",
+          "BT_291",
+          "BT_006",
+          "BT_072"
+        ],
+        "mulligan": "Keep Incanter's Flow, Font of Power, and Arcane Intellect.",
+        "keepCards": [
+          "BT_002",
+          "BT_021",
+          "CORE_CS2_023"
+        ]
+      },
+      "cards": [
+        {
+          "id": "BT_006",
+          "count": 1
+        },
+        {
+          "id": "BT_021",
+          "count": 2
+        },
+        {
+          "id": "DAL_577",
+          "count": 2
+        },
+        {
+          "id": "BT_002",
+          "count": 2
+        },
+        {
+          "id": "CORE_CS2_024",
+          "count": 2
+        },
+        {
+          "id": "UNG_941",
+          "count": 2
+        },
+        {
+          "id": "BT_003",
+          "count": 2
+        },
+        {
+          "id": "CORE_CS2_023",
+          "count": 2
+        },
+        {
+          "id": "CORE_EX1_287",
+          "count": 2
+        },
+        {
+          "id": "CORE_LOOT_101",
+          "count": 2
+        },
+        {
+          "id": "EX1_295",
+          "count": 1
+        },
+        {
+          "id": "CORE_CS2_029",
+          "count": 2
+        },
+        {
+          "id": "BT_291",
+          "count": 2
+        },
+        {
+          "id": "CORE_CS2_028",
+          "count": 2
+        },
+        {
+          "id": "CORE_CS2_032",
+          "count": 2
+        },
+        {
+          "id": "BT_072",
+          "count": 2
+        }
+      ],
+      "sideboards": [],
+      "source": {
+        "site": "SoloStone Wild Curated",
+        "url": "https://github.com/KeyStarr/SoloStone/blob/main/data/npc/wild-decks-v1.json",
+        "accessed": "2026-12-14",
+        "patch": "37.2.0.258741 (Wild Wave 7 - Ashes of Outland)",
+        "deckCode": "curated:npc-wild-outland-spell-mage",
+        "changes": ""
+      }
     }
   ]
 }

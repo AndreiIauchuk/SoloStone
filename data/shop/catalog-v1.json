@@ -5079,6 +5079,138 @@
       "RecipeId": "wild-cagehead-deathrattle-dk",
       "Format": "Wild",
       "Description": "Recipe plus missing Wild cards: Wild Cage Head Deathrattle DK"
+    },
+    {
+      "Id": "recipe-wild-outland-tempo-dh",
+      "Kind": "Recipe",
+      "NativeId": 122,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-outland-tempo-dh",
+      "Format": "Wild",
+      "Description": "Aggressive Ashes of Outland Demon Hunter powered by Twin Slice, Altruis the Outcast, Skull of Gul'dan, Warglaives of Azzinoth, and Kayn Sunfury."
+    },
+    {
+      "Id": "deck-wild-outland-tempo-dh",
+      "Kind": "Deck",
+      "NativeId": 122,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-outland-tempo-dh",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Outland Tempo Demon Hunter"
+    },
+    {
+      "Id": "recipe-wild-pure-libram-paladin",
+      "Kind": "Recipe",
+      "NativeId": 123,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-pure-libram-paladin",
+      "Format": "Wild",
+      "Description": "Discount Libram of Wisdom, Justice, and Hope with Aldor Attendant and Truthseeker, then refill your hand with Lady Liadrin and Murgurgle Prime."
+    },
+    {
+      "Id": "deck-wild-pure-libram-paladin",
+      "Kind": "Deck",
+      "NativeId": 123,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-pure-libram-paladin",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Pure Libram Paladin"
+    },
+    {
+      "Id": "recipe-wild-kaelthas-spell-druid",
+      "Kind": "Recipe",
+      "NativeId": 124,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-kaelthas-spell-druid",
+      "Format": "Wild",
+      "Description": "Ramp with Overgrowth and Nourish, draw with Fungal Fortunes, flood with Glowfly Swarm, and chain massive spells via Kael'thas Sunstrider and Ysiel Windsinger."
+    },
+    {
+      "Id": "deck-wild-kaelthas-spell-druid",
+      "Kind": "Deck",
+      "NativeId": 124,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-kaelthas-spell-druid",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Kael'thas Spell Druid"
+    },
+    {
+      "Id": "recipe-wild-hanar-secret-rogue",
+      "Kind": "Recipe",
+      "NativeId": 125,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-hanar-secret-rogue",
+      "Format": "Wild",
+      "Description": "Chain cross-class Secrets with Shadowjeweler Hanar, bounce threats with Blackjack Stunner, and close games with Akama Prime and Maiev Shadowsong."
+    },
+    {
+      "Id": "deck-wild-hanar-secret-rogue",
+      "Kind": "Deck",
+      "NativeId": 125,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-hanar-secret-rogue",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Hanar Secret Tempo Rogue"
+    },
+    {
+      "Id": "recipe-wild-bomb-warrior",
+      "Kind": "Recipe",
+      "NativeId": 126,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-bomb-warrior",
+      "Format": "Wild",
+      "Description": "Shuffle explosive Bombs with Wrenchcalibur and Clockwork Goblin, tutor your weapon via Corsair Cache, survive with Bulwark and Bladestorm, and finish with Blastmaster Boom."
+    },
+    {
+      "Id": "deck-wild-bomb-warrior",
+      "Kind": "Deck",
+      "NativeId": 126,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-bomb-warrior",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Bomb Warrior"
+    },
+    {
+      "Id": "recipe-wild-outland-spell-mage",
+      "Kind": "Recipe",
+      "NativeId": 127,
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-outland-spell-mage",
+      "Format": "Wild",
+      "Description": "Zero-minion Ashes of Outland Spell Mage: discount your whole deck with Incanter's Flow, generate threats via Font of Power and Apexis Blast, and close with Deep Freeze."
+    },
+    {
+      "Id": "deck-wild-outland-spell-mage",
+      "Kind": "Deck",
+      "NativeId": 127,
+      "Price": 0,
+      "MinQuantity": 1,
+      "MaxQuantity": 1,
+      "RecipeId": "wild-outland-spell-mage",
+      "Format": "Wild",
+      "Description": "Recipe plus missing Wild cards: Wild Outland Spell Mage"
     }
   ],
   "CosmeticsSource": {

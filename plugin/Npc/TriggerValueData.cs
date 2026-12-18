@@ -24,6 +24,16 @@ BRM_016|SelfDamage|Priced|1|0,0,0,0,0,0,0,0,0,-2,0,0,0,0,0,0,0,0,0,0
 BRM_019|SelfDamage|Priced|1|1,3,3,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 BRM_022|SelfDamage|Priced|1|1,2,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 BRM_031|OwnDraw|Priced|1|0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0
+BT_022|OwnCard|NoEffect|0|
+BT_123t|SelfAttack|Priced|0.667|0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,0
+BT_133|SelfAttack|Priced|1|0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0
+BT_188|OwnCard|NoEffect|0|
+BT_254|OwnSpell|NoEffect|0|
+BT_351|HeroAttack|Priced|1|0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+BT_487|SelfAttack|NoEffect|0|
+BT_715|SelfDamage|Priced|1|0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+BT_716|SelfDamage|Priced|1|0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+BT_727|SelfDamage|Priced|1|0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0
 BT_937|OwnCard|Priced|1|0,0,0,0,0,0,0,0,0,-1,0,0,-1.5,0,0,0,0,0,0,0
 CAP_003|SelfAttack|Priced|1|0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0
 CATA_469|SelfAttack|NoEffect|0|
