@@ -15,6 +15,12 @@ internal static partial class NativeUIProbe
         // No contraband ownership prefix: retail CanCardBeAddedAsOwned owns sideboard cards only through the collection.
         InitializeSideboardSubset(harmony);
         InitializeWildFormat(harmony);
+        harmony.Patch(AccessTools.Method(typeof(CollectionManagerDisplay), "UpdateSetFilters",
+                new[] { typeof(FormatType), typeof(bool), typeof(bool), typeof(bool) }),
+            prefix: new HarmonyMethod(typeof(NativeUIProbe), nameof(LocalDeckSetFilters)));
+        harmony.Patch(AccessTools.Method(typeof(CollectionDeck), "SendDeckRenameChange",
+                new[] { typeof(CollectionDeck), typeof(bool), typeof(DeckType), typeof(DeckSourceType) }),
+            prefix: new HarmonyMethod(typeof(NativeUIProbe), nameof(LocalDeckRename)));
         Hook(harmony, typeof(DeckRule_CountCopiesOfEachCard), "GetCopiesInDeck", nameof(LocalDeckCopyCount),
             new[] { typeof(string), typeof(CollectionDeck), typeof(bool) });
         harmony.Patch(NativeClientApi.CanAddCardMethod,

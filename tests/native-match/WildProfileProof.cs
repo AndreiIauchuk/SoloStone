@@ -33,6 +33,16 @@ internal static partial class Program
             "Unadmitted Wild cards and Classic VAN_ cards are excluded from Wild legality");
         Check(LocalDecks.IsLegalWildCard("CORE_CS2_029") && LocalDecks.IsLegalWildCard("GVG_001"),
             "Standard Core and admitted Wild cards are legal in Wild");
+        Check(LocalCardCatalog.Current.All(card =>
+        {
+            bool usable = card.Collectible && LocalProfile.KnownLedgerCard(card.Id);
+            return NativeUIProjection.ForcesWildPlayability(true, card.Id) == usable
+                && NativeDeckCodeImport.WildUsable(card.Id) == usable
+                && (!usable || LocalDecks.IsLegalWildCard(card.Id));
+        }), "Wild admits the collectible, ledger-backed Legacy collection without expanding the pack pool");
+        Check(!LocalDecks.IsAdmittedWildCard("EX1_116") && !LocalCardCatalog.IsStandardId("EX1_116")
+            && !LocalDecks.IsLegalWildCard("VAN_EX1_116") && !LocalDecks.IsLegalWildCard("EX1_116t"),
+            "Legacy Leeroy does not admit his Classic printing, token or change Standard or pack rules");
         Check(LocalDecks.WildCards.Value.All(c => NativeUIProjection.ForcesWildPlayability(true, c.Id) && !NativeUIProjection.ForcesWildPlayability(false, c.Id))
             && NativeUIProjection.ForcesWildPlayability(true, "LOOT_161")
             && NativeUIProjection.ForcesWildPlayability(true, "ICC_831")
@@ -41,7 +51,7 @@ internal static partial class Program
             && !NativeUIProjection.ForcesWildPlayability(true, "GVG_054")
             && !NativeUIProjection.ForcesWildPlayability(true, "VAN_CS2_029")
             && !NativeUIProjection.ForcesWildPlayability(true, null),
-            "Native gameplay-event playability bypass covers exactly admitted Wild cards when active");
+            "Native gameplay-event playability bypass covers Wild admissions when active");
 
         // Mech Mage launch deck: 24 Wild (12 pairs) + 6 Core (3 pairs) = 30 cards.
         string[] mechMagePairs = {
@@ -213,6 +223,51 @@ internal static partial class Program
                 && upgraded.IsLoanerHidden("classic-mage"), "V21 upgrade preserves gold, pending Standard reveal and hidden Classic starter");
         }
         Check(File.ReadAllBytes(v21Path + ".v21.bak").SequenceEqual(v21Bytes), "V21 upgrade writes byte-exact backup");
+
+        using (var upgraded = new LocalProfile(v21Path, options))
+        {
+            upgraded.CompleteNativePackReveal(upgraded.PackSequence, upgraded.LastPack.Cards.Select(card => card.Key));
+            upgraded.SetPreferredPlayMode(false, LocalProfile.WildFormat);
+            Check(upgraded.IsWildPreferred && !upgraded.PackInventory.Any(p => p.PackType == FairPackRules.Wild)
+                && !upgraded.PackCounters.Any(p => p.PackType == FairPackRules.Wild)
+                && !LocalDecks.WildCards.Value.Any(card => upgraded.TotalOwnedCount(card.Id) > 0),
+                "migrated save has no Wild packs, counters or expansion cards");
+            foreach (var hero in LocalDecks.PlayerHeroes.OrderByDescending(hero => hero == "HERO_07"))
+            {
+                var draft = upgraded.CreateDraft("Custom " + LocalCoreProgression.ClassName(hero), hero, LocalProfile.WildFormat);
+                var deck = LocalProfile.LedgerDeck(draft.Name, hero, draft.Cards, draft.Sideboards, false, draft.Format);
+                var header = NativeUIProbe.ExpectedHeader(draft.Id, deck, draft.Name, draft.SortOrder);
+                var working = DeckCosmeticsSaveTests.FromHeader(header);
+                bool showUnowned = false;
+                NativeUIProbe.active = true;
+                try
+                {
+                    NativeUIProbe.LocalDeckSetFilters(PegasusShared.FormatType.FT_STANDARD, true, ref showUnowned);
+                    NativeUIProbe.LocalDeckSetFilters(working.FormatType, false, ref showUnowned);
+                    Check(!showUnowned, "ordinary collection and Standard retain native ownership filtering");
+                    NativeUIProbe.LocalDeckSetFilters(working.FormatType, true, ref showUnowned);
+                }
+                finally { NativeUIProbe.active = false; }
+                Check(showUnowned && !NativeUIProbe.CanFilterClassicDeck(working) && deck.IsWild && !draft.Cards.Any(),
+                    "empty Wild editor exposes unowned sets without Classic " + hero);
+                if (hero == "HERO_08")
+                {
+                    var legacyMage = new[] { "CS2_171", "CS2_173", "EX1_116", "EX1_016", "EX1_298", "CS2_029" };
+                    foreach (string id in legacyMage)
+                    {
+                        var slot = new CollectionDeckSlot { CardID = id, Owned = upgraded.TotalOwnedCount(id) > 0 };
+                        slot.SetSlotCount(1, TAG_PREMIUM.NORMAL);
+                        working.GetSlots().Add(slot);
+                    }
+                    var saved = NativeUIProbe.CommitLocalDraft(upgraded, working, DeckCosmeticsSaveTests.FromHeader(header));
+                    Check(saved.Format == LocalProfile.WildFormat && NativeUIProbe.SameDeckIds(saved.Cards, legacyMage),
+                        "Wild editor saves Legacy Mage cards before the first Wild pack");
+                }
+            }
+            Check(new LocalCraftingLedger(upgraded).CommitBatch("GVG_110", CraftDirection.Craft, 1, 0).Ok
+                && upgraded.OwnedCount("GVG_110") == 1 && !upgraded.PackCounters.Any(p => p.PackType == FairPackRules.Wild),
+                "first Wild card crafts without purchasing or opening a Wild pack");
+        }
 
         // 7. Tamper rejection: corrupt WildLadderState & invalid Wild PoolVersion.
         string corruptLadder = Path.Combine(Path.GetDirectoryName(path), "corrupt-wild-ladder.xml");

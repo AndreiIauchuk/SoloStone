@@ -9,6 +9,28 @@ internal static partial class NativeUIProbe
     // Current Play format. Each deck header retains the format of its own saved deck.
     internal static FormatType LocalDeckFormat { get; set; } = FormatType.FT_STANDARD;
 
+    internal static bool CanFilterClassicDeck(CollectionDeck deck) =>
+        deck?.FormatType == FormatType.FT_CLASSIC && LocalDecks.ClassicHeroes.Contains(NativeBaseHero(deck));
+
+    // The tray draws its rows from the collection's displayable sets. In the Wild editor, skip its
+    // per-class ownership gate so players can browse those sets before the first purchase or craft.
+    internal static void LocalDeckSetFilters(FormatType formatType, bool editingDeck, ref bool showUnownedSets)
+    {
+        if (active && editingDeck && formatType == FormatType.FT_WILD && LocalDecks.WildEnabled)
+            showUnownedSets = true;
+    }
+
+    // Some clients ask for name validation as soon as the text field loses focus.
+    // Keep that edit on the working copy for Done. Sending it would set IsSavingChanges
+    // and wait for a server acknowledgement that cannot arrive offline.
+    internal static bool LocalDeckRename(CollectionDeck __instance)
+    {
+        if (!active || !NativeUIProjection.IsPersonalId(__instance.ID) || Profile?.GetDraft(__instance.ID) == null)
+            return true;
+        __instance.OnNameChangeComplete();
+        return false;
+    }
+
     // Live 2026-10-30: offline the client has no server-delivered King of the Underbelly subset (ALLOWED_SIDEBOARD_SUBSET
     // 19499 is empty), so DeckRule_SideboardSubset refused every contraband pick ("invalid cards in your sideboard",
     // empty contraband pool). Where native has no subset data for an owner the engine models, the engine's deckbuilding

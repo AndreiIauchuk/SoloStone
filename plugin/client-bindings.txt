@@ -96,6 +96,7 @@ C	Assembly-CSharp	Reward+OnHideCallback	.ctor	System.Void(System.Object,System.I
 C	Assembly-CSharp	RuleInvalidReason	.ctor	System.Void(System.String,System.Int32,System.Boolean)
 C	Assembly-CSharp	SceneMgr+ScenePreLoadCallback	.ctor	System.Void(System.Object,System.IntPtr)
 C	Assembly-CSharp	ScreenEffectsHandle	.ctor	System.Void(System.Object)
+C	Assembly-CSharp	SetFilterItem+ItemSelectedCallback	.ctor	System.Void(System.Object,System.IntPtr)
 C	Assembly-CSharp	Shared.Scripts.Game.Shop.Product.AttributeSet	.ctor	System.Void()
 C	Assembly-CSharp	Transaction	.ctor	System.Void(System.Int64,System.Nullable`1<System.Int64>,System.Nullable`1<PegasusShared.BattlePayProvider>)
 C	Assembly-CSharp	UIEvent+Handler	.ctor	System.Void(System.Object,System.IntPtr)
@@ -1234,6 +1235,7 @@ M	Assembly-CSharp	CollectionDeck	NetworkContentsLoaded	System.Boolean()
 M	Assembly-CSharp	CollectionDeck	OnContentChangesComplete	System.Void()
 M	Assembly-CSharp	CollectionDeck	OnNameChangeComplete	System.Void()
 M	Assembly-CSharp	CollectionDeck	SendChanges	*
+M	Assembly-CSharp	CollectionDeck	SendDeckRenameChange	(CollectionDeck,System.Boolean,PegasusShared.DeckType,PegasusShared.DeckSourceType)
 M	Assembly-CSharp	CollectionDeck	SetRuneOrder	System.Void(PegasusShared.RuneType[])
 M	Assembly-CSharp	CollectionDeck	get_CreatedFromShareableDeck	ShareableDeck()
 M	Assembly-CSharp	CollectionDeck	get_FormatType	PegasusShared.FormatType()
@@ -1338,6 +1340,7 @@ M	Assembly-CSharp	CollectionManagerDisplay	OnDeckCreatedFromClipboard	*
 M	Assembly-CSharp	CollectionManagerDisplay	RejectDeckFromClipboard	*
 M	Assembly-CSharp	CollectionManagerDisplay	SetFilterCallback	*
 M	Assembly-CSharp	CollectionManagerDisplay	ShowDeck	*
+M	Assembly-CSharp	CollectionManagerDisplay	UpdateSetFilters	(PegasusShared.FormatType,System.Boolean,System.Boolean,System.Boolean)
 M	Assembly-CSharp	CollectionPageManager	GetDeckTemplatePicker	DeckTemplatePicker()
 M	Assembly-CSharp	CollectionPageManager	UpdateFiltersForDeck	*
 M	Assembly-CSharp	CollectionPageManager	UpdateFiltersForDeck	System.Void(CollectionDeck,System.Collections.Generic.List`1<TAG_CLASS>,System.Boolean,BookPageManager+DelOnPageTransitionComplete,System.Object)
@@ -2863,6 +2866,7 @@ M	Assembly-CSharp	SecretSpellController	ContinueWithSecretEvents	()
 M	Assembly-CSharp	SellableDeckProductPage	GetFirstVariantToDisplay	*
 M	Assembly-CSharp	SetFilterItem	get_FormatType	PegasusShared.FormatType()
 M	Assembly-CSharp	SetFilterItem	get_IconTexture	UnityEngine.Texture()
+M	Assembly-CSharp	SetFilterItem+ItemSelectedCallback	Invoke	System.Void(System.Collections.Generic.List`1<TAG_CARD_SET>,System.Collections.Generic.List`1<System.Int32>,PegasusShared.FormatType,SetFilterItem,System.Boolean)
 M	Assembly-CSharp	SetFilterTray	AddItem	SetFilterItem(System.String,System.String,System.Nullable`1<UnityEngine.Vector2>,SetFilterItem+ItemSelectedCallback,System.Collections.Generic.List`1<TAG_CARD_SET>,PegasusShared.FormatType,System.Boolean,System.Boolean)
 M	Assembly-CSharp	ShareableDeck	ParseDataFromDeckString	*
 M	Assembly-CSharp	ShareableDeck	Serialize	System.String(System.Boolean)
