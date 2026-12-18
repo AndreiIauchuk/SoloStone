@@ -1709,10 +1709,22 @@ public sealed partial class LocalProfile : IDisposable
         Commit(next);
     }
 
+    // Deterministic deck hero for native display audits: the deck's own owned skin, else the primary favourite.
     public string DeckHero(long? deckId, string baseHero)
     {
         var deck = data.CustomDecks.SingleOrDefault(d => d.Id == deckId);
         return ResolveHero(baseHero, deck?.Hero == baseHero ? deck.HeroSkin : null);
+    }
+
+    // Match hero (#188): the deck's own owned skin, else a seeded draw among the class's favourites
+    // (DeckCardBack's hero twin; classes with no favourites always resolve to the base hero).
+    public string DeckHero(long? deckId, string baseHero, Random random)
+    {
+        if (random == null) throw new ArgumentNullException(nameof(random));
+        var deck = data.CustomDecks.SingleOrDefault(d => d.Id == deckId);
+        string heroSkin = deck?.Hero == baseHero ? deck.HeroSkin : null;
+        return heroSkin != null && ValidFavorite(data, baseHero, heroSkin, profileOptions.AllCosmetics)
+            ? heroSkin : PickFavoriteHeroSkin(baseHero, random);
     }
 
     public void ReorderDrafts(IEnumerable<long> orderedIds)

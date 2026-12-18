@@ -748,10 +748,20 @@ public sealed partial class LocalProfile
     // Every concrete theme / board this profile may show (free ones included); never the random selectors.
     public IReadOnlyList<string> UsableHubThemes => new[] { LocalHubCosmetics.ClassicTheme }.Concat(OwnedHubThemes).Distinct(StringComparer.Ordinal).ToArray();
     public IReadOnlyList<int> UsableBoards => LocalHubCosmetics.DefaultBoards.Concat(OwnedBoards).Distinct().ToArray();
-    public IReadOnlyDictionary<string, string> FavoriteHeroSkins => data.FavoriteHeroSkins.ToDictionary(f => f.Class, f => f.HeroCardId);
+    // One row per (class, chosen portrait); a class may hold several favourites (#188), the first being the primary.
+    public IReadOnlyDictionary<string, string> FavoriteHeroSkins => data.FavoriteHeroSkins
+        .GroupBy(f => f.Class).ToDictionary(group => group.Key, group => group.First().HeroCardId);
     // The chosen portrait for a class; a stored favorite equal to the vanilla hero means "no skin".
     public string FavoriteHero(string baseHero) =>
         data.FavoriteHeroSkins.FirstOrDefault(f => f.Class == baseHero)?.HeroCardId ?? baseHero;
+    // Every favourite portrait of a class, primary first; the always-owned base hero stands in when none is set,
+    // exactly as card back 0 stands in for an empty favourite back set.
+    public IReadOnlyList<string> FavoriteHeroes(string baseHero) => HeroesOf(data.FavoriteHeroSkins, baseHero);
+    private static IReadOnlyList<string> HeroesOf(List<LocalHeroFavorite> favorites, string baseHero)
+    {
+        var skins = favorites.Where(f => f.Class == baseHero).Select(f => f.HeroCardId).ToArray();
+        return skins.Length == 0 ? new[] { baseHero } : (IReadOnlyList<string>)skins;
+    }
     // Both native deck display and match start use override, then class favourite, then base hero.
     internal string ResolveHero(string baseHero, string heroSkin) =>
         heroSkin != null && ValidFavorite(data, baseHero, heroSkin, profileOptions.AllCosmetics) ? heroSkin : FavoriteHero(baseHero);
@@ -1035,6 +1045,12 @@ public sealed partial class LocalProfile
         var backs = FavoriteCardBacks;
         return backs[random.Next(backs.Count)];
     }
+    // #188: one match, one seeded draw from the class's favourite portraits (the MatchCardBack hero twin).
+    public string PickFavoriteHeroSkin(string baseHero, Random random) {
+        if (random == null) throw new ArgumentNullException(nameof(random));
+        var skins = FavoriteHeroes(baseHero);
+        return skins[random.Next(skins.Count)];
+    }
     // Equip an owned theme (applies from the next launch; "random" re-rolls each launch) or board (each match).
     public void SelectHubTheme(string key) {
         if (key == null || !(LocalHubCosmetics.KnownTheme(key) || key == LocalHubCosmetics.RandomTheme) || !OwnsHubTheme(key))
@@ -1056,6 +1072,44 @@ public sealed partial class LocalProfile
         if (!ValidFavorite(data, heroClass, heroCardId, profileOptions.AllCosmetics)) throw new InvalidOperationException("Hero skin is not owned for that class.");
         var next = Snapshot(); next.FavoriteHeroSkins.RemoveAll(f => f.Class == heroClass);
         next.FavoriteHeroSkins.Add(new LocalHeroFavorite { Class = heroClass, HeroCardId = heroCardId }); Commit(next);
+    }
+    // #188: toggle one portrait of a class in or out of its favourite set, the hero twin of SetCardBackFavorite.
+    // Unfavouriting the last skin records an explicit choice of the always-owned base hero.
+    public void ToggleFavoriteHeroSkin(string heroClass, string heroCardId, bool favorite) {
+        if (!ValidFavorite(data, heroClass, heroCardId, profileOptions.AllCosmetics)) throw new InvalidOperationException("Hero skin is not owned for that class.");
+        if (data.FavoriteHeroSkins.Any(f => f.Class == heroClass && f.HeroCardId == heroCardId) == favorite) return;
+        var next = Snapshot();
+        var rows = next.FavoriteHeroSkins;
+        if (favorite) {
+            var lone = rows.Find(f => f.Class == heroClass);
+            // A lone base hero yields to the first starred skin.
+            if (heroCardId != heroClass && lone != null && lone.HeroCardId == heroClass
+                && rows.Count(f => f.Class == heroClass) == 1) rows.Remove(lone);
+            rows.Add(new LocalHeroFavorite { Class = heroClass, HeroCardId = heroCardId });
+        }
+        else {
+            rows.RemoveAll(f => f.Class == heroClass && f.HeroCardId == heroCardId);
+            if (!rows.Any(f => f.Class == heroClass)) {
+                if (heroCardId == heroClass) return;
+                rows.Add(new LocalHeroFavorite { Class = heroClass, HeroCardId = heroClass });
+            }
+        }
+        Commit(next);
+    }
+    // Quick Equip puts the portrait first in the class's favourites in one ledger write.
+    public void EquipFavoriteHero(string heroClass, string heroCardId) {
+        if (!ValidFavorite(data, heroClass, heroCardId, profileOptions.AllCosmetics)) throw new InvalidOperationException("Hero skin is not owned for that class.");
+        if (data.FavoriteHeroSkins.FirstOrDefault(f => f.Class == heroClass)?.HeroCardId == heroCardId) return;
+        var next = Snapshot();
+        var rows = next.FavoriteHeroSkins;
+        var lone = rows.Find(f => f.Class == heroClass);
+        if (heroCardId != heroClass && lone != null && lone.HeroCardId == heroClass
+            && rows.Count(f => f.Class == heroClass) == 1) rows.Remove(lone);
+        var moved = rows.Find(f => f.Class == heroClass && f.HeroCardId == heroCardId);
+        if (moved != null) rows.Remove(moved);
+        var index = rows.FindIndex(f => f.Class == heroClass);
+        rows.Insert(index < 0 ? rows.Count : index, moved ?? new LocalHeroFavorite { Class = heroClass, HeroCardId = heroCardId });
+        Commit(next);
     }
     private static bool ValidFavorite(LocalProfileData profile, string heroClass, string heroCardId, bool allCosmetics = false) =>
         LocalCoreProgression.Heroes.Contains(heroClass) && (heroClass == heroCardId || (profile.OwnedHeroSkins.Contains(heroCardId)
@@ -1380,7 +1434,8 @@ public sealed partial class LocalProfile
             || p.OwnedRecipes.Distinct().Count() != p.OwnedRecipes.Count || p.OwnedHeroSkins.Distinct().Count() != p.OwnedHeroSkins.Count
             || p.OwnedCardBacks.Distinct().Count() != p.OwnedCardBacks.Count
             || p.FavoriteHeroSkins.Any(f => f == null || !ValidFavorite(p, f.Class, f.HeroCardId, allCosmetics))
-            || p.FavoriteHeroSkins.Select(f => f.Class).Distinct().Count() != p.FavoriteHeroSkins.Count)
+            // #188: several favourites per class are valid; the same (class, portrait) pair only once.
+            || p.FavoriteHeroSkins.GroupBy(f => f.Class + "\n" + f.HeroCardId, StringComparer.Ordinal).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Invalid shop ownership ledger.");
         p.FavoriteCardBacks.Sort();
         p.FavoriteCoins.Sort();

@@ -81,6 +81,9 @@ if (args.Length == 0)
     TouchUiOptionChecks.Run();
     MasteryChecks.Run();
     CurrentV14ProgressionChecks.Run();
+    var favoriteHeroRoot = Path.Combine(Path.GetTempPath(), "hs-favorite-rotation-" + Guid.NewGuid());
+    Directory.CreateDirectory(favoriteHeroRoot);
+    try { FavoriteHeroRotationChecks.Run(favoriteHeroRoot); } finally { Directory.Delete(favoriteHeroRoot, true); }
     // The gate runs only this no-argument path; keep the save-catalog/cheat checks in it.
     var gateCatalogRoot = Path.Combine(Path.GetTempPath(), "hs-profile-catalog-" + Guid.NewGuid());
     Directory.CreateDirectory(gateCatalogRoot);

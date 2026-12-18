@@ -2004,6 +2004,8 @@ M	Assembly-CSharp	Hearthstone.Progression.JournalTrayDisplay	SetActiveTabForTrac
 M	Assembly-CSharp	Hearthstone.Progression.ProgressUtils	FormatAchievementCompletionDate	System.String(System.Int64)
 M	Assembly-CSharp	Hearthstone.Progression.ProgressUtils	FormatRewardsSummary	System.String(Hearthstone.DataModels.RewardListDataModel,System.Int32,System.Int32,System.Boolean)
 M	Assembly-CSharp	Hearthstone.Progression.RewardPresenter	Clear	System.Void()
+M	Assembly-CSharp	Hearthstone.Progression.RewardScroll	ApplyFavoriteRequest	()
+M	Assembly-CSharp	Hearthstone.Progression.RewardScroll	ApplyFavoriteRequest	*
 M	Assembly-CSharp	Hearthstone.Progression.RewardScroll	Hide	System.Void(System.Boolean)
 M	Assembly-CSharp	Hearthstone.Progression.RewardScroll	ShowFakeRewardWidget	Hearthstone.UI.Widget(Hearthstone.DataModels.RewardScrollDataModel,System.Action,System.Action`1<Hearthstone.Progression.RewardScroll>)
 M	Assembly-CSharp	Hearthstone.Progression.RewardXpNotificationManager	Get	Hearthstone.Progression.RewardXpNotificationManager()
@@ -2494,6 +2496,7 @@ M	Assembly-CSharp	Network	SetFavoriteCardBack	(System.Int32,System.Boolean)
 M	Assembly-CSharp	Network	SetFavoriteCardBack	*
 M	Assembly-CSharp	Network	SetFavoriteHero	(TAG_CLASS,NetCache+CardDefinition,System.Boolean)
 M	Assembly-CSharp	Network	SetFavoriteHero	*
+M	Assembly-CSharp	Network	SetFavoriteHero	System.Void(TAG_CLASS,NetCache+CardDefinition,System.Boolean)
 M	Assembly-CSharp	Network	SetFavoritePet	*
 M	Assembly-CSharp	Network	SetFavoritePetVariant	*
 M	Assembly-CSharp	Network	SetShouldBeConnectedToAurora	*

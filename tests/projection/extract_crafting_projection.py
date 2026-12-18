@@ -79,3 +79,8 @@ if any(method is None for method in coin_methods):
     raise ValueError('Missing native coin projection method')
 with Path(sys.argv[1]).open('a') as output:
     output.write('\ninternal static partial class NativeCoinsHarness {\n' + '\n'.join(coin_methods) + '\n}\n')
+    hero_methods = [block(cosmetics, r'    private static [^\n]+ ' + name + r'\(')
+                    for name in ('CosmeticFavorites', 'SetLocalHeroFavorite', 'QuickEquipHero', 'ApplyLocalHeroFavorite')]
+    if any(method is None for method in hero_methods):
+        raise ValueError('Missing native hero projection method')
+    output.write('\ninternal static partial class NativeHeroesHarness {\n' + '\n'.join(hero_methods) + '\n}\n')

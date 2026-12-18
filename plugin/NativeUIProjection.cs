@@ -68,18 +68,22 @@ internal static class NativeUIProjection
     // hero card; FavoritePremium derives the version back from ownership, as native GetHeroPremium does.
     internal static void SelectHeroVersion(LocalProfile profile, string heroClass, string id, bool favorite, int premium)
     {
-        if (premium != 0 && (premium != 1 || id != heroClass || profile.OwnedCount(id, 1) == 0))
-            throw new InvalidOperationException("Hero version is not owned for this class.");
-        SelectHeroSkin(profile, heroClass, id, favorite);
+        ValidateHeroVersion(profile, heroClass, id, premium);
+        // Reward Scroll Quick Equip stars the portrait and moves it to the front in one ledger write.
+        if (favorite) profile.EquipFavoriteHero(heroClass, id);
+        else profile.ToggleFavoriteHeroSkin(heroClass, id, false);
     }
 
-    internal static void SelectHeroSkin(LocalProfile profile, string heroClass, string id, bool favorite)
+    internal static void SetHeroVersionFavorite(LocalProfile profile, string heroClass, string id, bool favorite, int premium)
     {
-        if (!LocalDecks.PlayerHeroes.Contains(heroClass) || (id != heroClass
-            && (!profile.OwnedHeroSkins.Contains(id) || !LocalShop.Default.IsHeroSkinForClass(heroClass, id))))
-            throw new InvalidOperationException("Hero skin is not owned for this class.");
-        if (favorite || FavoriteHero(profile, heroClass) == id)
-            profile.SetFavoriteHeroSkin(heroClass, favorite ? id : heroClass);
+        ValidateHeroVersion(profile, heroClass, id, premium);
+        profile.ToggleFavoriteHeroSkin(heroClass, id, favorite);
+    }
+
+    private static void ValidateHeroVersion(LocalProfile profile, string heroClass, string id, int premium)
+    {
+        if (premium != 0 && (premium != 1 || id != heroClass || profile.OwnedCount(id, 1) == 0))
+            throw new InvalidOperationException("Hero version is not owned for this class.");
     }
 
     // InActiveMetaSet includes historical Wild sets and excludes unreleased expansions.
