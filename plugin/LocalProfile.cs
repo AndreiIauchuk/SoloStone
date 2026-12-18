@@ -395,6 +395,9 @@ public sealed class LocalProfileData
     [XmlArray("FavoriteCoins")] public int[] FavoriteCoinsXml { get => FavoriteCoins?.ToArray(); set { FavoriteCoins = value?.ToList(); } }
     public List<int> OwnedCardBacks = new List<int>();
     public List<string> OwnedHeroSkins = new List<string>();
+    // Recorded by the All Cosmetics Sandbox seed. Ranked and Feat ids only, independent of earned or purchase receipts.
+    public List<string> SandboxPortraitGrants = new List<string>();
+    public bool ShouldSerializeSandboxPortraitGrants() => SandboxPortraitGrants.Count != 0;
     public List<int> FavoriteCardBacks = new List<int>();
     public int? SelectedCardBack;
     [XmlIgnore] public bool SelectedCardBackSpecified { get => false; set { } }
@@ -817,7 +820,7 @@ public sealed partial class LocalProfile : IDisposable
         || profileOptions.AllCosmetics && LocalShop.SupportedCheatCardBacks.Contains(cardBack);
     public bool OwnsCoin(int coin) => data.OwnedCoins.Contains(coin)
         || profileOptions.AllCosmetics && LocalShop.SupportedCheatCoins.Contains(coin);
-    public bool OwnsHeroSkin(string heroSkin) => data.OwnedHeroSkins.Contains(heroSkin)
+    public bool OwnsHeroSkin(string heroSkin) => data.OwnedHeroSkins.Contains(heroSkin) || data.SandboxPortraitGrants.Contains(heroSkin)
         || profileOptions.AllCosmetics && LocalShop.SupportedCheatHeroSkins.Contains(heroSkin);
     public bool HasPendingMatch => data.Pending != null;
     public bool HasPendingRewardPresentation => data.PendingRewardPresentationId != null
@@ -1886,6 +1889,9 @@ public sealed partial class LocalProfile : IDisposable
             profile.ClassRewardGrants.Add(grant);
             profile.DustBalance = checked(profile.DustBalance + grant.Dust);
             if (grant.Copies > 0) AddPremium(profile, grant.CardId, grant.Premium, grant.Copies);
+            // A class reward can unlock the same higher-quality copy as mastery already awarded.
+            if (grant.CardId != null && grant.Premium > 1)
+                ReconcileProgressionDecks(profile, grant.CardId, grant.Premium);
             rewards.Add(Copy(grant));
         }
         // Settlement's record has not been appended yet. Reconciliation reads only committed history.
@@ -1913,6 +1919,16 @@ public sealed partial class LocalProfile : IDisposable
         if (card == null) { card = new LocalCardCount { Id = id, Premium = premium }; profile.PremiumCollection.Add(card); }
         card.Count = checked(card.Count + copies);
         card.Acquired = Math.Min(2, checked(card.Acquired + copies));
+    }
+
+    internal static void ReconcileProgressionDecks(LocalProfileData profile, string cardId, int premium)
+    {
+        int count = profile.PremiumCollection.SingleOrDefault(row => row.Id == cardId && row.Premium == premium)?.Count ?? 0;
+        if (count == 0) return;
+        var decks = profile.CustomDecks.AsEnumerable();
+        if (profile.CustomDeck != null && !profile.CustomDecks.Contains(profile.CustomDeck)) decks = decks.Append(profile.CustomDeck);
+        foreach (var deck in decks)
+            LocalCrafting.ReconcileUpgradeDeck(deck, cardId, 0, count, premium);
     }
 
     private static void ValidateDeckEntries(IEnumerable<LocalDeckCard> entries, int version)
@@ -2280,6 +2296,7 @@ public sealed partial class LocalProfile : IDisposable
         OwnedCoins = data.OwnedCoins.ToList(), FavoriteCoins = data.FavoriteCoins.ToList(),
         OwnedRecipes = data.OwnedRecipes.ToList(), OwnedCardBacks = data.OwnedCardBacks.ToList(),
         OwnedHeroSkins = data.OwnedHeroSkins.ToList(), FavoriteCardBacks = data.FavoriteCardBacks.ToList(),
+        SandboxPortraitGrants = data.SandboxPortraitGrants.ToList(),
         FavoriteHeroSkins = data.FavoriteHeroSkins.Select(Copy).ToList(),
         OwnedHubThemes = data.OwnedHubThemes.ToList(), SelectedHubTheme = data.SelectedHubTheme,
         OwnedBoards = data.OwnedBoards.ToList(), SelectedBoard = data.SelectedBoard,

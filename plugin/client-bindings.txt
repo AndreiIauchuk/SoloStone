@@ -357,6 +357,7 @@ F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_preTaskList	PowerTaskList
 F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_waitingToStart	System.Boolean
 F	Assembly-CSharp	CollectibleDisplay	m_setFilterTray	*
 F	Assembly-CSharp	CollectibleDisplay	m_setFilterTray	SetFilterTray
+F	Assembly-CSharp	CollectionCardVisual	m_cardLock	CollectionCardLock
 F	Assembly-CSharp	CollectionDeck	BrawlLibraryItemId	System.Int32
 F	Assembly-CSharp	CollectionDeck	CardBackID	System.Nullable`1<System.Int32>
 F	Assembly-CSharp	CollectionDeck	CosmeticCoinID	System.Nullable`1<System.Int32>
@@ -1190,13 +1191,21 @@ M	Assembly-CSharp	CollectibleCard	get_DisenchantCount	*
 M	Assembly-CSharp	CollectibleCard	get_IsCraftableDisenchantCount	System.Int32()
 M	Assembly-CSharp	CollectibleCard	get_OwnedCount	System.Int32()
 M	Assembly-CSharp	CollectibleCard	get_PremiumType	TAG_PREMIUM()
+M	Assembly-CSharp	CollectibleCard	get_TrialCount	System.Int32()
 M	Assembly-CSharp	CollectibleCard	set_OwnedCount	System.Void(System.Int32)
 M	Assembly-CSharp	CollectibleDisplay	GetPageManager	CollectiblePageManager()
 M	Assembly-CSharp	CollectibleDisplay	GetViewMode	CollectionUtils+ViewMode()
 M	Assembly-CSharp	CollectibleDisplay	UpdateCurrentPageCardLocks	System.Void(System.Boolean)
 M	Assembly-CSharp	CollectiblePageManager	FilterByCardSets	System.Void(System.Collections.Generic.List`1<TAG_CARD_SET>,System.Boolean)
 M	Assembly-CSharp	CollectiblePageManager	RefreshCurrentPageContents	System.Void()
+M	Assembly-CSharp	CollectionCardLock	UpdateLockVisual	System.Void(Actor,CollectionCardVisual+LockType,System.String,CollectionDeck)
+M	Assembly-CSharp	CollectionCardVisual	GetActor	Actor()
+M	Assembly-CSharp	CollectionCardVisual	GetVisualType	CollectionUtils+ViewMode()
+M	Assembly-CSharp	CollectionCardVisual	IsShown	System.Boolean()
+M	Assembly-CSharp	CollectionCardVisual	ShowLock	(CollectionCardVisual+LockType,System.String,System.Boolean,CollectionDeck)
+M	Assembly-CSharp	CollectionCardVisual	ShowLock	*
 M	Assembly-CSharp	CollectionDeck	AddCard	System.Boolean(System.String,TAG_PREMIUM,System.Boolean,EntityDef,DeckRule+RuleType[]) | M	Assembly-CSharp	CollectionDeck	AddCard	System.Boolean(System.String,TAG_PREMIUM,System.Int32,System.Boolean,EntityDef,DeckRule+RuleType[])
+M	Assembly-CSharp	CollectionDeck	CanAddCard	System.Boolean(EntityDef,TAG_PREMIUM,DeckRule+RuleType[]) | M	Assembly-CSharp	CollectionDeck	CanAddCard	System.Boolean(EntityDef,TAG_PREMIUM,System.Int32,DeckRule+RuleType[])
 M	Assembly-CSharp	CollectionDeck	CanCardBeAddedAsOwned	System.Boolean(System.String,TAG_PREMIUM) | M	Assembly-CSharp	CollectionDeck	CanCardBeAddedAsOwned	System.Boolean(System.String,TAG_PREMIUM,System.Int32)
 M	Assembly-CSharp	CollectionDeck	ClearSideboards	System.Void()
 M	Assembly-CSharp	CollectionDeck	CopyFrom	System.Void(CollectionDeck)
@@ -1235,6 +1244,7 @@ M	Assembly-CSharp	CollectionDeck	get_IsValidForRuleset	*
 M	Assembly-CSharp	CollectionDeck	get_Name	System.String()
 M	Assembly-CSharp	CollectionDeck	get_Type	PegasusShared.DeckType()
 M	Assembly-CSharp	CollectionDeck	set_HeroCardID	System.Void(System.String)
+M	Assembly-CSharp	CollectionDeck	set_Name	System.Void(System.String)
 M	Assembly-CSharp	CollectionDeckBoxVisual	GetDeckID	System.Int64()
 M	Assembly-CSharp	CollectionDeckBoxVisual	IsLocked	System.Boolean()
 M	Assembly-CSharp	CollectionDeckBoxVisual	OnDeleteButtonConfirmationResponse	(AlertPopup+Response,System.Object)
@@ -1251,6 +1261,7 @@ M	Assembly-CSharp	CollectionDeckSlot	get_CardID	System.String()
 M	Assembly-CSharp	CollectionDeckSlot	get_Count	System.Int32()
 M	Assembly-CSharp	CollectionDeckSlot	get_NumSubCards	System.Int32()
 M	Assembly-CSharp	CollectionDeckSlot	get_Owned	System.Boolean()
+M	Assembly-CSharp	CollectionDeckSlot	set_Index	System.Void(System.Int32)
 M	Assembly-CSharp	CollectionDeckSlot	set_NumSubCards	System.Void(System.Int32)
 M	Assembly-CSharp	CollectionDeckSlot	set_Owned	System.Void(System.Boolean)
 M	Assembly-CSharp	CollectionDeckTileActor	GetSlot	CollectionDeckSlot()
@@ -2127,6 +2138,8 @@ M	Assembly-CSharp	HeraldCardTextBuilder	GetHeraldColossalName	*
 M	Assembly-CSharp	HeroPickerButton	SetClassIcon	*
 M	Assembly-CSharp	HeroSkinInfoManager	Get	HeroSkinInfoManager()
 M	Assembly-CSharp	HeroSkinUtils	GetCollectionManagerHeroSkinPurchaseProductData	(System.String)
+M	Assembly-CSharp	HeroSkinUtils	IsHeroSkinOwned	(System.String)
+M	Assembly-CSharp	HeroSkinUtils	IsHeroSkinOwned	*
 M	Assembly-CSharp	HeroSkinUtils+HeroSkinProductData	set_CurrencyType	System.Void(Assets.CardHero+PortraitCurrency)
 M	Assembly-CSharp	HeroSkinUtils+HeroSkinProductData	set_IsDelayedRelease	System.Void(System.Boolean)
 M	Assembly-CSharp	HeroSkinUtils+HeroSkinProductData	set_ProductId	System.Void(System.Int32)
@@ -2193,6 +2206,9 @@ M	Assembly-CSharp	LeagueRankDbfRecord	get_Stars	System.Int32()
 M	Assembly-CSharp	LeagueRankDbfRecord	get_WinStreakThreshold	System.Int32()
 M	Assembly-CSharp	LoadingScreen	IsTransitioning	()
 M	Assembly-CSharp	LocalOptions	Get	LocalOptions()
+M	Assembly-CSharp	LocalOptions	LoadAllLines	*
+M	Assembly-CSharp	LocalOptions	LoadAllLines	System.Boolean(System.String[],System.Boolean&)
+M	Assembly-CSharp	LocalOptions	SetByLine	(System.String,System.Boolean)
 M	Assembly-CSharp	LoginManager	Get	*
 M	Assembly-CSharp	LuckyDrawButton	Awake	*
 M	Assembly-CSharp	LuckyDrawButton	OnEnable	System.Void() | M	Assembly-CSharp	LuckyDrawButton	RefreshData	System.Boolean()
@@ -3189,6 +3205,7 @@ M	UnityEngine.CoreModule	UnityEngine.Material	set_shader	System.Void(UnityEngine
 M	UnityEngine.CoreModule	UnityEngine.MaterialPropertyBlock	SetColor	System.Void(System.String,UnityEngine.Color)
 M	UnityEngine.CoreModule	UnityEngine.MaterialPropertyBlock	SetFloat	System.Void(System.String,System.Single)
 M	UnityEngine.CoreModule	UnityEngine.Mathf	Abs	System.Single(System.Single)
+M	UnityEngine.CoreModule	UnityEngine.Mathf	Approximately	System.Boolean(System.Single,System.Single)
 M	UnityEngine.CoreModule	UnityEngine.Mathf	CeilToInt	System.Int32(System.Single)
 M	UnityEngine.CoreModule	UnityEngine.Mathf	Clamp	System.Int32(System.Int32,System.Int32,System.Int32)
 M	UnityEngine.CoreModule	UnityEngine.Mathf	Clamp	System.Single(System.Single,System.Single,System.Single)
@@ -3816,7 +3833,9 @@ T	Assembly-CSharp	ChoiceCardMgr+ChoiceState+ChoiceDisplayType
 T	Assembly-CSharp	CollectibleCard		
 T	Assembly-CSharp	CollectibleDisplay		
 T	Assembly-CSharp	CollectiblePageManager		
+T	Assembly-CSharp	CollectionCardLock		
 T	Assembly-CSharp	CollectionCardVisual		
+T	Assembly-CSharp	CollectionCardVisual+LockType		
 T	Assembly-CSharp	CollectionDeck		
 T	Assembly-CSharp	CollectionDeck+ChangeSource		
 T	Assembly-CSharp	CollectionDeckBoxVisual		

@@ -210,6 +210,16 @@ internal static class NativeUIProjection
     internal static bool ForcesHeroPlayability(bool active, string cardId) =>
         active && cardId != null && LocalDecks.PlayerHeroes.Contains(cardId);
 
+    internal static bool OwnsEarnedPortrait(LocalProfile profile, string cardId) =>
+        profile != null && (LocalClassRewards.IsEarnOnlySkin(cardId) || AchievementExclusiveCosmetics.ContainsHeroSkin(cardId))
+            && profile.OwnsHeroSkin(cardId);
+
+    internal static CoreUnlock LockedCoreUnlock(string cardId, int premium, int owned)
+    {
+        return premium == 0 && owned == 0 && LocalCoreProgression.IsAvailable(cardId)
+            ? LocalCoreProgression.ById[cardId] : null;
+    }
+
     internal static bool AcknowledgeAndRefreshCore(LocalProfile profile, string matchId, Action refresh, out Exception refreshError)
     {
         refreshError = null;
@@ -221,6 +231,9 @@ internal static class NativeUIProjection
 
     internal static int DeckCopyCount(IEnumerable<string> ids, string cardId) =>
         ids.Count(id => LocalCardCatalog.CopyGroup(id) == LocalCardCatalog.CopyGroup(cardId));
+
+    internal static bool DeckCopyLimitReached(IEnumerable<string> ids, string cardId) =>
+        DeckCopyCount(ids, cardId) >= LocalCrafting.Playset(cardId);
 
     // #184: offline the client's Core set tag reads INVALID without server timings, so its counterpart filter misses
     // Classic reprints. Use the filtered tile count for the same premium, or -1 when that tile is absent.

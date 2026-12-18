@@ -17,6 +17,8 @@ internal static partial class NativeUIProbe
         InitializeWildFormat(harmony);
         Hook(harmony, typeof(DeckRule_CountCopiesOfEachCard), "GetCopiesInDeck", nameof(LocalDeckCopyCount),
             new[] { typeof(string), typeof(CollectionDeck), typeof(bool) });
+        harmony.Patch(NativeClientApi.CanAddCardMethod,
+            prefix: new HarmonyMethod(typeof(NativeUIProbe), nameof(EnforcePersonalCopyLimit)));
     }
 
     // Use the same counterpart groups for the native editor and its invalid-deck UI.
@@ -26,6 +28,16 @@ internal static partial class NativeUIProbe
             || Profile.GetDraft(__1.ID) == null
             || !(LocalDecks.CustomCards.Any(card => card.Id == __0) || LocalDecks.IsLegalWildCard(__0))) return true;
         __result = NativeUIProjection.DeckCopyCount(__1.GetCardsWithCardID(), __0);
+        return false;
+    }
+
+    private static bool EnforcePersonalCopyLimit(CollectionDeck __instance, EntityDef __0, ref bool __result)
+    {
+        if (!active || __instance is SideboardDeck || !NativeUIProjection.IsPersonalId(__instance.ID)
+            || Profile.GetDraft(__instance.ID) == null) return true;
+        string id = __0?.GetCardId();
+        if (id == null || !NativeUIProjection.DeckCopyLimitReached(__instance.GetCardsWithCardID(), id)) return true;
+        __result = false;
         return false;
     }
 
@@ -222,6 +234,12 @@ internal static partial class NativeUIProbe
             CollectionDeck prior = CollectionManager.Get().GetBaseDeck(id);
             if (!ExactProjectedDeck(prior, id) || !ExactProjectedHeader(id))
                 throw new InvalidOperationException("Unsupported local deck variant or sideboard.");
+            if ((__0 == CollectionDeck.ChangeSource.SaveCurrentDeck || __0 == CollectionDeck.ChangeSource.PocoSetDeckName
+                || __0 == CollectionDeck.ChangeSource.OnScenePreUnload) && IsNameOnlyDraftSave(__instance, prior))
+            {
+                SaveLocalDraftName(__instance, persisted);
+                return false;
+            }
             if (IsUnrestoredCraftingRecipe(__instance, persisted))
                 throw new InvalidOperationException("Crafting reconciliation is incomplete. Reopen the collection before saving this deck.");
             CommitLocalDraft(Profile, __instance, prior);
@@ -255,9 +273,28 @@ internal static partial class NativeUIProbe
         return false;
     }
 
+    private static void SaveLocalDraftName(CollectionDeck edited, LocalCustomDeck draft)
+    {
+        string name = draft.Name;
+        try { name = CommitLocalDraftName(Profile, draft, edited.Name); }
+        catch (Exception error) { ReportDeckError("rename", draft.Id, error); }
+
+        try
+        {
+            if (edited.Name != name) edited.Name = name;
+            CollectionDeck baseDeck = CollectionManager.Get().GetBaseDeck(draft.Id);
+            if (baseDeck != null && baseDeck.Name != name) baseDeck.Name = name;
+            DeckHeaders().Decks.Single(header => header.ID == draft.Id).Name = name;
+            if (name != draft.Name)
+                decks[draft.Id] = LocalProfile.LedgerDeck(name, draft.Hero, draft.Cards, draft.Sideboards, false, draft.Format);
+            edited.OnNameChangeComplete();
+        }
+        catch (Exception error) { ReportSaveRefreshError(draft.Id, error); }
+    }
+
     internal static bool IsUnrestoredCraftingRecipe(CollectionDeck native, LocalCustomDeck saved)
     {
-        return saved != null && native.Name == saved.Name && NativeBaseHero(native) == saved.Hero
+        return saved != null && NativeBaseHero(native) == saved.Hero
             && unrestoredCraftingRecipes.TryGetValue(saved.Id, out string reduced)
             && CraftingRecipeSignature(native) == reduced;
     }
@@ -641,23 +678,6 @@ internal static partial class NativeUIProbe
         }
         finally { first.SortOrder = sort; }
     }
-
-    private static bool SameNativeEnvelope(CollectionDeck first, CollectionDeck second) =>
-        first.ID == second.ID && first.Type == second.Type && first.Name == second.Name
-        && first.HeroCardID == second.HeroCardID && first.HeroOverridden == second.HeroOverridden
-        && first.CosmeticCoinID == second.CosmeticCoinID && first.RandomCoinUseFavorite == second.RandomCoinUseFavorite
-        && first.CardBackID == second.CardBackID && first.NeedsName == second.NeedsName
-        && first.SeasonId == second.SeasonId && first.BrawlLibraryItemId == second.BrawlLibraryItemId
-        && first.FormatType == second.FormatType && first.SortOrder == second.SortOrder
-        && first.SourceType == second.SourceType && first.UIHeroOverrideCardID == second.UIHeroOverrideCardID
-        && first.UIHeroOverridePremium == second.UIHeroOverridePremium && first.PetID == second.PetID
-        && first.PetVariantID == second.PetVariantID && first.RandomPetUseFavorite == second.RandomPetUseFavorite
-        && first.RandomHeroUseFavorite == second.RandomHeroUseFavorite && first.Locked == second.Locked
-        && first.GetRuneOrder().SequenceEqual(second.GetRuneOrder())
-        && first.GetCardsWithCardID().OrderBy(card => card, StringComparer.Ordinal)
-            .SequenceEqual(second.GetCardsWithCardID().OrderBy(card => card, StringComparer.Ordinal))
-        && SameSideboards(first, second)
-        && first.GetSlots().All(slot => slot != null) && second.GetSlots().All(slot => slot != null);
 
     private static bool ReorderLocalDrafts(DeckTrayReorderableContent __instance, out bool __state)
     {

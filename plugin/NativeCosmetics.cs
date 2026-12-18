@@ -9,6 +9,7 @@ internal static partial class NativeUIProbe
 {
     private static void InitializeCosmetics(Harmony harmony)
     {
+        Hook(harmony, typeof(HeroSkinUtils), "IsHeroSkinOwned", nameof(ProjectEarnedPortraitOwnership), new[] { typeof(string) });
         Hook(harmony, typeof(CollectionDeck), "GetDisplayHeroCardID", nameof(LocalDeckDisplayHero), new[] { typeof(bool) });
         Hook(harmony, typeof(Network), "SetFavoritePet", nameof(SelectLocalPet), new[] { typeof(int), typeof(bool?), typeof(bool?) });
         Hook(harmony, typeof(Network), "SetFavoritePetVariant", nameof(SelectLocalPetVariant), new[] { typeof(int), typeof(bool?), typeof(bool?) });
@@ -20,6 +21,13 @@ internal static partial class NativeUIProbe
         Hook(harmony, typeof(Network), "SetFavoriteCardBack", nameof(SelectLocalCardBack), new[] { typeof(int), typeof(bool) });
         Hook(harmony, typeof(Network), "SetFavoriteHero", nameof(SelectLocalHero),
             new[] { typeof(TAG_CLASS), typeof(NetCache.CardDefinition), typeof(bool) });
+    }
+
+    private static bool ProjectEarnedPortraitOwnership(string __0, ref bool __result)
+    {
+        if (!active || !NativeUIProjection.OwnsEarnedPortrait(Profile, __0)) return true;
+        __result = true;
+        return false;
     }
 
     private static bool LocalDeckDisplayHero(CollectionDeck __instance, ref string __result)

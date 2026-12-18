@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Threading;
+using System.Xml.Linq;
 using SoloStone;
 
 static class Program
@@ -1100,6 +1101,22 @@ static class Program
             "a linked settings.json blocks setup instead of throwing");
     }
 
+    static void FreeNoticeFooter() {
+        var window = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "LauncherWindow.axaml")).Root;
+        XNamespace ui = window.Name.Namespace;
+        var footer = window.Element(ui + "DockPanel").Elements(ui + "TextBlock")
+            .Single(e => (string)e.Attribute("DockPanel.Dock") == "Bottom");
+        Check(footer.Elements(ui + "Run").Select(e => (string)e.Attribute("Text"))
+            .SequenceEqual(new[] { "{x:Static local:Texts.FreeNoticePrefix}", "{x:Static local:Texts.FreeNoticeSuffix}" }),
+            "launcher footer renders the anti-scam notice around the link");
+        Check((string)footer.Attribute("AutomationProperties.Name") == "{x:Static local:Texts.FreeNotice}",
+            "screen readers get the full anti-scam notice");
+        var link = footer.Element(ui + "InlineUIContainer").Element(ui + "HyperlinkButton");
+        Check((string)link.Attribute("Content") == "{x:Static local:Texts.ProjectLinkText}"
+            && (string)link.Attribute("Click") == "OnOpenProject" && (string)link.Attribute("Focusable") == "True",
+            "footer GitHub link is keyboard focusable and wired to OnOpenProject");
+    }
+
     static int Main() {
         string temp = Path.Combine(OperatingSystem.IsMacOS() ? "/private/tmp" : Path.GetTempPath(), "solostone-mac-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -1107,6 +1124,7 @@ static class Program
         Action traces = MacInstaller.RemoveTraces;
         Func<string, long> freeBytes = MacInstaller.FreeBytes;
         try {
+            FreeNoticeFooter();
             // Fast fixtures build two Data/OSX bundles; the release keeps its own thousands.
             MacHost.RequiredMacDataBundles = 2;
             // Uninstall would otherwise clean this machine's real game settings; the tests have none of those.
