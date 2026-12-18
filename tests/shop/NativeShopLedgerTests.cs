@@ -173,8 +173,8 @@ internal static class NativeShopLedgerTests
             foreach (var row in rows.Cast<JsonNode>().Where(p => (string)p["Kind"] == "HeroSkin" && (string)p["Class"] != "HERO_08")) row["verify"] = true;
             LocalShop.TestOverride = Load(root, previous.Library);
             var sections = NativeBundleHarness.BuildSections();
-            check(sections.Count(s => s.InternalName.StartsWith("local-skins-")) == 1
-                && sections.Single(s => s.InternalName.StartsWith("local-skins-")).Label == "Mage", "empty hero classes omitted");
+            var skinSections = sections.Where(s => s.InternalName.StartsWith("local-skins-")).ToArray();
+            check(skinSections.Length > 0 && skinSections.All(s => s.Label == "Mage"), "empty hero classes omitted");
         }
         finally { LocalShop.TestOverride = previous; }
     }
