@@ -147,7 +147,7 @@ internal static class HubTheme
     // Drawer renderer and its materials as the classic box built them, captured before the first dressing is applied.
     private static Renderer drawerMesh;
     private static Material[] drawerOriginal;
-    private static bool drawerLogged;
+    private static string drawerLoggedState = "";
 
     private static Renderer DrawerMesh(Box box)
     {
@@ -195,8 +195,9 @@ internal static class HubTheme
             if (mesh == null || drawerOriginal == null || drawerMesh != mesh || drawerOriginal.Any(material => material == null)) return;
             var materials = ThemedDrawer(__instance) ?? drawerOriginal;
             mesh.sharedMaterials = materials;
-            if (drawerLogged) return;
-            drawerLogged = true;
+            string state = materials == drawerOriginal ? "classic" : drawerThemeKey;
+            if (state == drawerLoggedState) return;
+            drawerLoggedState = state;
             log.LogInfo("HUB_THEME drawer " + (materials == drawerOriginal ? "keeps classic" : "recoloured for " + drawerThemeKey) + " materials count=" + materials.Length);
         }
         catch (Exception error) { log?.LogWarning("HUB_THEME drawer restore failed " + error); }
@@ -221,16 +222,28 @@ internal static class HubTheme
                 var renderer = entry.Key;
                 if (renderer == null || renderer == drawer) continue;
                 var now = renderer.sharedMaterials;
+                if (now == null || entry.Value == null) continue;
                 for (int i = 0; i < now.Length && i < entry.Value.Length; i++)
-                    if (now[i] != null && now[i] != entry.Value[i] && now[i].mainTexture != null && !textures.Contains(now[i].mainTexture)
-                        && !now[i].shader.name.Contains("Additive") && !now[i].shader.name.Contains("Particle")) textures.Add(now[i].mainTexture);
+                {
+                    var material = now[i];
+                    if (material == null || material == entry.Value[i]) continue;
+                    var texture = material.mainTexture;
+                    var shader = material.shader;
+                    string shaderName = shader != null ? shader.name ?? "" : "";
+                    if (texture != null && !textures.Contains(texture) && !shaderName.Contains("Additive") && !shaderName.Contains("Particle"))
+                        textures.Add(texture);
+                }
             }
         if (textures.Count == 0 && box?.m_eventBoxDressingWidget != null)
             foreach (var renderer in box.m_eventBoxDressingWidget.GetComponentsInChildren<UnityEngine.MeshRenderer>(true))
             {
                 var material = renderer.sharedMaterial;
-                if (material != null && material.mainTexture != null && !textures.Contains(material.mainTexture)
-                    && !material.shader.name.Contains("Additive") && !material.shader.name.Contains("Particle")) textures.Add(material.mainTexture);
+                if (material == null) continue;
+                var texture = material.mainTexture;
+                var shader = material.shader;
+                string shaderName = shader != null ? shader.name ?? "" : "";
+                if (texture != null && !textures.Contains(texture) && !shaderName.Contains("Additive") && !shaderName.Contains("Particle"))
+                    textures.Add(texture);
             }
         double x = 0, y = 0, sum = 0, value = 0;
         int count = 0;
@@ -344,12 +357,14 @@ internal static class HubTheme
             if (s < 0.25f || max != b) continue; // blue-dominant pixels only
             float h = (4f + (r - g) / (max - min)) / 6f;
             if (h < 0.5f || h > 0.72f) continue;
-            h = palette[0] + (h - 0.6f) * 0.25f;
+            h = ((palette[0] + (h - 0.6f) * 0.25f) % 1f + 1f) % 1f;
             s = UnityEngine.Mathf.Clamp01(s * palette[1]);
             v = UnityEngine.Mathf.Clamp01(v * palette[2]);
-            float k = h * 6f, f = k - UnityEngine.Mathf.Floor(k), lo = v * (1f - s), fall = v * (1f - s * f), rise = v * (1f - s * (1f - f));
+            float k = h * 6f;
+            int sector = (int)k;
+            float f = k - sector, lo = v * (1f - s), fall = v * (1f - s * f), rise = v * (1f - s * (1f - f));
             float nr, ng, nb;
-            switch ((int)k % 6)
+            switch (sector % 6)
             {
                 case 0: nr = v; ng = rise; nb = lo; break;
                 case 1: nr = fall; ng = v; nb = lo; break;
