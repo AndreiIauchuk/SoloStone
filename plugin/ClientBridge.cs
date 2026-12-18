@@ -537,6 +537,10 @@ internal static partial class ClientBridge
 
     public static void Update()
     {
+        if (NativeMatch.LagLog == null) NativeMatch.LagLog = message => log?.LogWarning(message);
+        float frameDelta = Time.unscaledDeltaTime;
+        if (frameDelta > 0.12f)
+            log?.LogWarning("LAG_PROBE frame hitch ms=" + (int)(frameDelta * 1000) + " gameState=" + match?.Game?.State + " screen=" + LocalLadder.Screen + " t=" + Time.realtimeSinceStartup);
         ConfirmStartupAtHome();
         NativeMatchmaking.Update();
         bool gameplay = SceneMgr.IsInitialized() && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.GAMEPLAY;

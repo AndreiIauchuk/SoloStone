@@ -17,8 +17,6 @@ internal static class LocalLadder
     private static LocalAchievementMatchEvidence terminalAchievementEvidence;
     private static int terminalTurns;
     private static bool conceded, nativeFinished;
-    private const float SettleWaitLimit = 20f;
-    private static float terminalAt = -1;
     private static PlaytestQueue playtest;
     private static string opponentLabel;   // world encounters: "<NPC name> (3-1)"; null = the legacy deck label
     public static string Screen => screen;
@@ -74,7 +72,7 @@ internal static class LocalLadder
     {
         screen = "Menu"; active = null; result = null; terminalFacts = null; terminalPetXp = null; terminalOutcome = null; terminalCardStats = null;
         terminalAchievementEvidence = null;
-        terminalTurns = 0; conceded = false; nativeFinished = false; terminalAt = -1; error = null;
+        terminalTurns = 0; conceded = false; nativeFinished = false; error = null;
         opponentLabel = null; NpcWorldRuntime.End();
     }
 
@@ -83,6 +81,8 @@ internal static class LocalLadder
         if (match?.Game == null || match.Game.State != State.COMPLETE || active == null) return;
         if (terminalFacts == null)
         {
+            NativeMatch.LagLog?.Invoke("LAG_PROBE terminal first observed t=" + Time.realtimeSinceStartup);
+            var terminalWatch = System.Diagnostics.Stopwatch.StartNew();
             var outcome = MatchOutcome.From(match.Game, conceded);
             terminalOutcome = outcome.Result;
             terminalTurns = outcome.Turns;
@@ -102,17 +102,14 @@ internal static class LocalLadder
             try { terminalCardStats = match.CardStats; }
             catch (Exception failure) { terminalCardStats = null; try { diagnostic?.Invoke("WARNING DECK_STATS not recorded: " + failure.Message); } catch { } }
             terminalFacts = facts;
+            NativeMatch.LagLog?.Invoke("LAG_PROBE terminal facts ms=" + terminalWatch.ElapsedMilliseconds);
         }
         if (active.DebugScenario)
         {
             FinishDebugScenario();
             return;
         }
-        // Settlement saves the whole profile synchronously: wait for the native end-of-game screen (after the hero death
-        // animation) instead of freezing the lethal blow. The bounded wait covers matches that never ask for that screen.
-        if (terminalAt < 0) terminalAt = Time.realtimeSinceStartup;
-        bool settleNow = nativeFinished || Time.realtimeSinceStartup - terminalAt >= SettleWaitLimit;
-        if (result == null && error == null && settleNow)
+        if (result == null && error == null)
         {
             try
             {
@@ -120,15 +117,19 @@ internal static class LocalLadder
                 // World encounters settle against the NPC's drifted rating stored on the pending record (null for legacy
                 // opponents: the player's own rating). An NPC concession is recorded only on a win the player did not concede.
                 bool? npcConceded = terminalOutcome == "Won" && !conceded && match.OpponentConceded ? true : (bool?)null;
+                var lagWatch = System.Diagnostics.Stopwatch.StartNew();
                 if (active.AchievementContext != null && terminalAchievementEvidence == null)
                 {
                     terminalAchievementEvidence = match.AchievementEvidence(active.AchievementContext);
+                    NativeMatch.LagLog?.Invoke("LAG_PROBE AchievementEvidence ms=" + lagWatch.ElapsedMilliseconds);
+                    lagWatch.Restart();
                     if (terminalAchievementEvidence?.EvidenceInvalid == true)
                         try { diagnostic?.Invoke("WARNING LOCAL_ACHIEVEMENT_EVIDENCE_INVALID match=" + active.Id
                             + " (no achievements this match): " + terminalAchievementEvidence.InvalidReason); } catch { }
                 }
                 result = profile.Settle(active.Id, terminalOutcome, terminalTurns, conceded, terminalFacts, active.NpcRating,
                     npcConceded, terminalAchievementEvidence, terminalPetXp, terminalCardStats);
+                NativeMatch.LagLog?.Invoke("LAG_PROBE Settle ms=" + lagWatch.ElapsedMilliseconds + " nativeFinished=" + nativeFinished);
             }
             catch (Exception failure) { error = "Result could not be saved: " + failure.Message; try { diagnostic?.Invoke("LOCAL_SETTLEMENT_FAILED " + failure.GetType().Name + "\n" + failure.StackTrace); } catch { } }
         }
@@ -317,7 +318,6 @@ internal static class LocalLadder
                 terminalOutcome = null;
                 conceded = false;
                 nativeFinished = false;
-                terminalAt = -1;
                 error = null;
                 collectionUi.ClearError();
                 screen = "Starting";
