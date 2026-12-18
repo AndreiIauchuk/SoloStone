@@ -771,6 +771,8 @@ public sealed class NativeMatch
     // The back draws from its own stream; DeckPet seeds Random with the raw match seed, so sharing it would pair pet and back.
     internal static int CoinSeed(int seed) => StableSeed.Derive(seed, 0x434F494E /* COIN */);
     internal static int CardBackSeed(int seed) => StableSeed.Derive(seed, 0x4241434B /* BACK */);
+    // #188: the favourite-hero draw gets its own stream too, so it never pairs with the coin or back pick.
+    internal static int HeroSeed(int seed) => StableSeed.Derive(seed, 0x4845524F /* HERO */);
     public int HumanOptionsId => humanOptions?.Index ?? -1;
     internal bool HasPublishedHumanOption(int entityId) => humanOptions?.PowerOptionList
         .Any(option => option.MainOption?.EntityId == entityId) == true;
@@ -939,8 +941,9 @@ public sealed class NativeMatch
             if (string.IsNullOrEmpty(cosmeticCoinCardId) || cosmeticCoinCardId == "GAME_005") cosmeticCoinCardId = null;
             if (pendingCosmetics != null) cosmetics.SnapshotMatchCoin(cosmeticCoin, cosmeticCoinCardId);
             cosmeticBaseHero = activeEncounter?.PlayerHero ?? playerDeck.Hero;
+            // #188: a deck's explicit skin wins; favourites rotate per match from the hero seed's own stream.
             cosmeticHero = activeEncounter?.Coop == true ? activeEncounter.PlayerHeroSkin ?? cosmeticBaseHero
-                : cosmetics.DeckHero(CosmeticDeckId, cosmeticBaseHero);
+                : cosmetics.DeckHero(CosmeticDeckId, cosmeticBaseHero, new Random(HeroSeed(seed)));
             if (CosmeticDeckId is long deckId)
             {
                 cosmeticCardBack = cosmetics.DeckCardBack(deckId, new Random(CardBackSeed(seed)));
