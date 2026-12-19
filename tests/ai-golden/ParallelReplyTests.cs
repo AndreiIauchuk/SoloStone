@@ -73,8 +73,16 @@ public static class ParallelReplyTests
             foreach (int seed in new[] { 5, 89 })
                 foreach (bool corrupt in new[] { false, true }) {
                     string serial = Describe(fixture(), seed, false, corrupt);
-                    Check(serial == Describe(fixture(), seed, true, corrupt),
-                        "parallel reply differs from serial (seed " + seed + ", corrupt " + corrupt + ")");
+                    int workers = GoldenPilot.ReplyWorkers;
+                    try {
+                        foreach (int count in new[] { 1, 2, workers })
+                        {
+                            GoldenPilot.ReplyWorkers = count;
+                            Check(serial == Describe(fixture(), seed, true, corrupt),
+                                "parallel reply differs from serial (seed " + seed + ", corrupt " + corrupt + ", workers " + count + ")");
+                        }
+                    }
+                    finally { GoldenPilot.ReplyWorkers = workers; }
                 }
     }
 }

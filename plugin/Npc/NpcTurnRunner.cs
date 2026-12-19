@@ -162,7 +162,8 @@ public sealed class NpcTurnRunner
     public int Decisions { get; private set; }
     public int CappedDecisions { get; private set; }
     public int TurnSearchNodes { get; private set; }
-    private double turnBeamMs, turnReplyMs;
+    private double turnBeamMs, turnReplyMs, turnMaxGap;
+    private int turnHitches;
     public double NodeRate => nodeRate;
     internal void SeedNodeRate(double rate) { nodeRate = rate; }
     // Owner-thread search nodes this turn, finished and running decisions, lethal excluded (workers on the Deck): the
@@ -221,7 +222,7 @@ public sealed class NpcTurnRunner
         actions = pauseIndex = 0;
         SearchMilliseconds = FreezeSearchMilliseconds = CoveredSearchMilliseconds = ArtificialDelayMilliseconds = MaxSliceMilliseconds = 0;
         ClockCut = IdleTimedOut = false; job = null; decision = null;
-        ClockCuts = Decisions = CappedDecisions = TurnSearchNodes = ownerNodes = SearchFrames = LateExtendedDecisions = 0; ThinkWallMilliseconds = 0; turnBeamMs = turnReplyMs = 0;
+        ClockCuts = Decisions = CappedDecisions = TurnSearchNodes = ownerNodes = SearchFrames = LateExtendedDecisions = 0; ThinkWallMilliseconds = 0; turnBeamMs = turnReplyMs = turnMaxGap = 0; turnHitches = 0;
         latePoolSpent = 0; workersSince = -1;
         IdleWaits = IdleTimeouts = 0; IdleWaitedMilliseconds = 0;
         turnStarted = clock(); pausedMilliseconds = 0; pausedAt = -1;
@@ -339,6 +340,10 @@ public sealed class NpcTurnRunner
         if (!synchronous)
         {
             // Consecutive search frames measure the rest of the frame (render, native work); a gap means other states ran.
+            if (lastThinkEnd >= turnStarted && start - lastThinkEnd >= 0 && start - lastThinkEnd < 1000) {
+                double gap = start - lastThinkEnd;
+                turnMaxGap = Math.Max(turnMaxGap, gap); if (gap > 50) turnHitches++;
+            }
             if (lastThinkEnd >= 0 && start - lastThinkEnd >= 0 && start - lastThinkEnd < 250)
                 frameOther = frameOther < 0 ? start - lastThinkEnd : .7 * frameOther + .3 * (start - lastThinkEnd);
             if (freeze) slice = Math.Max(IdleSliceMilliseconds, frameOther < 0 ? IdleSliceMilliseconds
@@ -561,12 +566,13 @@ public sealed class NpcTurnRunner
         log?.Invoke(string.Format(CultureInfo.InvariantCulture,
             "npc={0} turn-summary turn={1} actions={2} wallMs={3:F0} searchMs={4:F0} pauseMs={5:F0} idleWaits={6} idleTimeouts={7} idleWaitMs={8:F0}"
             + " freezeMs={9:F0} nodes={10} decisions={11} clockCut={12} clockCuts={13} cappedDecisions={14} nodeRate={15:F2} thinkWallMs={16:F0}"
-            + " searchFrames={17} msPerFrame={18:F1} frameOtherMs={19:F1} pausedMs={20:F0} searchShare={21:F2} gcBytes={22} gcCollections={23} gcFullCollections={24} beamMs={25:F0} replyMs={26:F0}",
+            + " searchFrames={17} msPerFrame={18:F1} frameOtherMs={19:F1} pausedMs={20:F0} searchShare={21:F2} gcBytes={22} gcCollections={23} gcFullCollections={24} beamMs={25:F0} replyMs={26:F0} maxFrameGapMs={27:F0} frameHitches={28} replyWorkers={29}",
             profile.Id, current?.Turn ?? -1, actions, Math.Max(0, clock() - turnStarted), SearchMilliseconds, ArtificialDelayMilliseconds,
             IdleWaits, IdleTimeouts, IdleWaitedMilliseconds, FreezeSearchMilliseconds, TurnSearchNodes, Decisions, ClockCut ? 1 : 0,
             ClockCuts, CappedDecisions, nodeRate, ThinkWallMilliseconds,
             SearchFrames, SearchFrames == 0 ? 0 : SearchMilliseconds / SearchFrames, frameOther, pausedMilliseconds, SearchShare,
-            GC.GetTotalMemory(false), GC.CollectionCount(0) - gcTurnStart, GC.CollectionCount(GC.MaxGeneration) - gcFullTurnStart, turnBeamMs, turnReplyMs));
+            GC.GetTotalMemory(false), GC.CollectionCount(0) - gcTurnStart, GC.CollectionCount(GC.MaxGeneration) - gcFullTurnStart, turnBeamMs, turnReplyMs, turnMaxGap, turnHitches,
+            GoldenPilot.ParallelReplyEnabled ? GoldenPilot.ReplyWorkers : 0));
     }
     // Reserve belongs inside the one decision budget and is shared with the background deadline.
     private double SearchWindow(bool reserveFallback) => decisionLimit

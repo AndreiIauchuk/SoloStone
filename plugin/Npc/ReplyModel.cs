@@ -169,8 +169,14 @@ public sealed class ReplyJob : INodeJob
             var seen = observed[i] = new List<(FairBotState, IReadOnlyList<BotAction>, double)>();
             running[i] = NewSample(i, ended.ForkForSearch(fault.Add), (root, line, score) => seen.Add((root, line, score)));
         }
-        tasks = running.Select(s => Task.Run(() => {
-            while (!s.IsDone && Volatile.Read(ref cancelled) == 0) s.Step();
+        // Workers claim samples in index order; each sample's result is independent of which worker runs it.
+        int next = -1;
+        tasks = Enumerable.Range(0, Math.Max(1, Math.Min(n, GoldenPilot.ReplyWorkers))).Select(_ => Task.Run(() => {
+            int i;
+            while (Volatile.Read(ref cancelled) == 0 && (i = Interlocked.Increment(ref next)) < n) {
+                var s = running[i];
+                while (!s.IsDone && Volatile.Read(ref cancelled) == 0) s.Step();
+            }
         })).ToArray();
     }
     // Reduces in sample index order and then pays the samples' node count one step per call, so budgets match the serial
