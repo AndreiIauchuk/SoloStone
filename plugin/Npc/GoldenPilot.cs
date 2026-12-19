@@ -12,9 +12,9 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
     // Scores a reply's hand samples on worker tasks (results equal serial). Off by default; any host opts in with
     // SOLOSTONE_PARALLEL_REPLY=1 (read at startup), or set this property directly.
     public static bool ParallelReplyEnabled { get; set; }
-    // Reply worker tasks: half the logical cores by default (at least 1); the result does not depend on the count.
+    // Reply worker tasks: 4 by default (live tests: 2 and 4 felt best, more was worse); the result does not depend on the count.
     // SOLOSTONE_REPLY_WORKERS=N overrides at startup. The result does not depend on this count.
-    internal static int ReplyWorkers { get; set; } = Math.Max(1, Environment.ProcessorCount / 2);
+    internal static int ReplyWorkers { get; set; } = Math.Max(1, Math.Min(4, Environment.ProcessorCount - 2));
     internal static void ConfigureLethalHost(bool deck)
     {
 #if ENGINE_SOURCE
