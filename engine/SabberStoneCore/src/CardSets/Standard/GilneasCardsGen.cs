@@ -385,10 +385,10 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("GIL_607", new CardDef(new Power
 			{
-				Trigger = new Trigger(TriggerType.PLAY_CARD)
+				Trigger = new Trigger(TriggerType.PLAY_MINION)
 				{
 					TriggerSource = TriggerSource.FRIENDLY,
-					Condition = SelfCondition.IsBaseTagValue(GameTag.COST, 1),
+					Condition = SelfCondition.IsPaidCost(1),
 					SingleTask = new AddEnchantmentTask("GIL_607e", EntityType.TARGET)
 				}
 			}));

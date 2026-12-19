@@ -327,13 +327,9 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("DAL_372", new CardDef(new Power
 			{
 				Trigger = TriggerBuilder.Type(TriggerType.PLAY_MINION)
-					.SetTask(ComplexTask.Create(
-						new IncludeTask(EntityType.DECK),
-						new FilterStackTask(SelfCondition.IsSpell),
-						new RandomTask(1, EntityType.STACK),
-						new DrawStackTask()))
+					.SetTask(ComplexTask.DrawFromDeck(1, SelfCondition.IsSpell))
 					.SetSource(TriggerSource.FRIENDLY)
-					.SetCondition(SelfCondition.IsCost(1))
+					.SetCondition(SelfCondition.IsPaidCost(1))
 					.GetTrigger()
 			}));
 
@@ -430,7 +426,7 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("DAL_371", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
 			{
 				PowerTask = ComplexTask.Create(
-					new DamageTask(4, EntityType.TARGET),
+					new DamageTask(4, EntityType.TARGET, spellDmg: true),
 					new DiscoverTask(DiscoverType.SPELL))
 			}));
 
@@ -1471,7 +1467,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_716", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
 			{
-				PowerTask = new DamageTask(4, EntityType.TARGET),
+				PowerTask = new DamageTask(4, EntityType.TARGET, spellDmg: true),
 				Aura = new AdaptiveCostEffect(
 					p => 0,
 					@operator: EffectOperator.SET,
@@ -1611,6 +1607,7 @@ namespace SabberStoneCore.CardSets.Standard
 					.SetTask(ComplexTask.Create(
 						new RandomCardTask(CardType.MINION, CardClass.INVALID, Race.MURLOC),
 						new AddStackTo(EntityType.HAND)))
+					.SetSource(TriggerSource.FRIENDLY)
 					.SetCondition(SelfCondition.IsRace(Race.MURLOC))
 			}));
 
@@ -2621,7 +2618,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_554", new CardDef(new Power
 			{
-				PowerTask = ComplexTask.Conditional(SelfCondition.IsHandEmpty,
+				PowerTask = ComplexTask.Conditional(SelfCondition.IsDeckEmpty,
 					new SummonTask("DAL_554t", 6, SummonSide.ALTERNATE))
 			}));
 

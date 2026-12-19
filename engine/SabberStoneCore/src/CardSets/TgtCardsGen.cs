@@ -2829,7 +2829,7 @@ namespace SabberStoneCore.CardSets
 					{
 						EventMetaData data = p.Game.CurrentEventData;
 
-						((Character)p).TakeDamage(data.EventSource, data.EventNumber, combat: false, outgoingApplied: true);
+						((Character)p).TakeDamage(data.EventSource, data.EventNumber, combat: false, outgoingApplied: true, fatigue: data.IsFatigue);
 
 						data.EventNumber = 0;
 

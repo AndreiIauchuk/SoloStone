@@ -148,14 +148,20 @@ namespace SabberStoneCore.Actions
         private static bool PreDrawPhase(Controller controller, bool emptySource = false)
         {
             if (!emptySource && !controller.DeckZone.IsEmpty) return true;
-            int fatigueDamage = controller.Hero.Fatigue == 0 ? 1 : controller.Hero.Fatigue + 1;
-            if (controller.Game.History)
-                controller.Game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.FATIGUE, controller.Hero.Id, "", -1, 0));
-            // Advance on the draw attempt, including prevented or redirected damage.
-            controller.Hero.Fatigue = fatigueDamage;
-            using (controller.Game.Facts.Fatigue()) DamageCharFunc(controller.Hero, controller.Hero, fatigueDamage, false);
-            if (controller.Game.History) controller.Game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
+            ApplyFatigue(controller.Hero);
             return false;
+        }
+
+        internal static void ApplyFatigue(Hero hero)
+        {
+            var game = hero.Game;
+            if (game.History)
+                game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.FATIGUE, hero.Id, "", -1, 0));
+            // Advance even when damage is prevented or redirected. The hero identifies the
+            // victim in history, but its outgoing modifiers and weapon keywords do not apply.
+            hero.Fatigue++;
+            hero.TakeDamage(hero, hero.Fatigue, fatigue: true);
+            if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
         }
     }
 #pragma warning restore CS1591

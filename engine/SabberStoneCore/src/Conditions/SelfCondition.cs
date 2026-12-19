@@ -227,6 +227,10 @@ namespace SabberStoneCore.Conditions
 				    || me.Controller.Opponent.Hero[tag] <= amount));
 
 
+		// CommitPayment snapshots the amount before hand auras and one-use discounts expire.
+		public static SelfCondition IsPaidCost(int value, RelaSign relaSign = RelaSign.EQ)
+			=> IsTagValue(GameTag.TAG_LAST_KNOWN_COST_IN_HAND, value, relaSign);
+
 		public static SelfCondition IsCost(int value, RelaSign relaSign = RelaSign.EQ)
 		{
 			return new SelfCondition(me =>
