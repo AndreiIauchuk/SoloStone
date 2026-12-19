@@ -307,7 +307,9 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("FP1_001", new CardDef(new Power
 			{
-				DeathrattleTask = new HealTask(5, EntityType.OP_HERO)
+				// Supply the hero to the native Deathrattle's impact instead of relying on target inference.
+				DeathrattleTask = new CustomTask((game, controller, source, target, stack) =>
+					new HealTask(5, EntityType.TARGET).Process(game, controller, source, controller.Opponent.Hero, stack))
 			}) { Configure = card => card.SetPrintedRaces(Race.UNDEAD) });
 
 			// --------------------------------------- MINION - NEUTRAL

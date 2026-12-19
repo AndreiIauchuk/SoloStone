@@ -127,6 +127,7 @@ namespace SabberStoneCore.Model
 		internal bool LegacyPoolReplay => _gameConfig.LegacyPoolReplay;
 		internal bool UnversionedRandomPoolReplay => _gameConfig.UnversionedRandomPoolReplay;
 		internal bool LegacyChoiceResolution => _gameConfig.LegacyChoiceResolution;
+		internal bool LegacyMulliganOrder => _gameConfig.LegacyMulliganOrder;
 		internal bool LegacyTwoBranchReplay => _gameConfig.LegacyTransformedOptionTags;
         internal bool HistoricalCardReplay => LegacyPoolReplay || UnversionedRandomPoolReplay;
         internal bool MonsterHunt => IsMonsterHuntHero(_gameConfig.Player1HeroCard) || IsMonsterHuntHero(_gameConfig.Player2HeroCard);

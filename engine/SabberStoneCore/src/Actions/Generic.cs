@@ -311,6 +311,11 @@ namespace SabberStoneCore.Actions
 		}
 
 		public static bool ShuffleIntoDeck(Controller c, IEntity sender, IPlayable playable, bool revealGenerated = false, bool alreadyHidden = false, string shufflePrefab = null, int? shuffleSourceId = null)
+            => ShuffleIntoDeck(c, sender, playable, animateGenerated: true, revealGenerated: revealGenerated,
+                alreadyHidden: alreadyHidden, shufflePrefab: shufflePrefab, shuffleSourceId: shuffleSourceId);
+
+        internal static bool ShuffleIntoDeck(Controller c, IEntity sender, IPlayable playable, bool animateGenerated,
+            bool revealGenerated, bool alreadyHidden, string shufflePrefab = null, int? shuffleSourceId = null)
 			{
 				using var operation = c.Game.Facts.EnsureShuffle(sender?.Controller.Id ?? 0);
 				if (c.DeckZone.IsFull)
@@ -325,7 +330,7 @@ namespace SabberStoneCore.Actions
 				// don't activate powers when shuffling cards back into the deck
 				//c.DeckZone.Add(playable, c.DeckZone.Count == 0 ? -1 : Util.Random.Next(c.DeckZone.Count + 1));
 				c.DeckZone.AddAtRandomPosition(playable);
-				bool presented = c.Game.History && c.Game.PowerHistory.GeneratedShuffle(playable, revealGenerated, shufflePrefab, shuffleSourceId);
+				bool presented = c.Game.History && animateGenerated && c.Game.PowerHistory.GeneratedShuffle(playable, revealGenerated, shufflePrefab, shuffleSourceId);
 
 				if (sender is IPlayable p && c.Game.TriggerManager.HasShuffleIntoDeckTrigger)
 				{
@@ -395,6 +400,10 @@ namespace SabberStoneCore.Actions
 		/// <param name="num2">ScriptTag2</param>
 		/// <param name="entityId">The entity ID to be stored in the enchantment. (e.g. carnivorous Cube)</param>
 		public static void AddEnchantmentBlock(in Game g, in Card definition, in IPlayable creator, IEntity target, int num1 = -1, int num2 = -1, int entityId = 0, Card capturedCard = null)
+            => AddEnchantment(g, definition, creator, target, showHandBuff: true, num1, num2, entityId, capturedCard);
+
+        internal static void AddEnchantment(in Game g, in Card definition, in IPlayable creator, IEntity target, bool showHandBuff,
+            int num1 = -1, int num2 = -1, int entityId = 0, Card capturedCard = null)
 		{
 			var enchantmentCard = Loader.ClassicMatchCatalog.Resolve(g, definition);
 			Power power = enchantmentCard.Power;
@@ -417,7 +426,7 @@ namespace SabberStoneCore.Actions
             bool spellPower = target is Spell && power.Enchant != null && Array.Exists(power.Enchant.Effects, effect => effect.Tag == GameTag.SPELLPOWER);
             int previousSpellPower = target[GameTag.SPELLPOWER];
             if (spellPower) CardStateBoundary.EnrollAttachments(target);
-            using var handBuff = g.History ? g.PowerHistory.HandBuff(target) : null;
+            using var handBuff = g.History && showHandBuff ? g.PowerHistory.HandBuff(target) : null;
             using var boardBuff = g.History && (target.Zone?.Type == Zone.PLAY
                 || target is Hero hero && hero == hero.Controller.Hero)
                 ? g.PowerHistory.Visual(g, Presentation.VisualPhase.BoardBuff, creator, target) : null;

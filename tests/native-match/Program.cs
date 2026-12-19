@@ -82,6 +82,14 @@ internal static partial class Program
         foreach (string moved in new[] { "--rematch-only", "--canonical-privacy-assertions-only" })
             if (args.Contains(moved)) throw new ArgumentException(moved + " moved to the native-match-logic suite");
         ControllerAdmissionInvariant.Install();
+        if (args.Contains("--batch5-presentation-only"))
+        {
+            NativeMatch.ClockFreeBot = true;
+            Batch5CardPresentation();
+            FoodChainNative();
+            FreshDeckShuffleHistory();
+            return;
+        }
         if (args.Contains("--dungeon-run-presentation-only"))
         {
             NativeMatch.ClockFreeBot = true;

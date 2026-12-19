@@ -367,7 +367,8 @@ namespace SabberStoneCore.Actions
 
 							// removing old one; it goes back into the deck after the last replacement
 							RemoveFromZone(c, p);
-							returned.Add(p);
+							if (c.Game.LegacyMulliganOrder) ShuffleIntoDeck(c, null, p);
+							else returned.Add(p);
 						}
 						foreach (IPlayable p in returned)
 							ShuffleIntoDeck(c, null, p);
