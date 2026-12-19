@@ -178,6 +178,8 @@ namespace SabberStoneCore.Model.Entities
             in IEntity target, Enchantment original, int num1 = 0, int num2 = 0)
         {
             var copy = GetInstance(controller, creator, target, original.Card, num1, num2, original[Actions.PayloadRules.ReferenceEntity]);
+            if (original[Actions.PayloadRules.Link] != 0)
+                copy[Actions.PayloadRules.Link] = original[Actions.PayloadRules.Link];
             if (original[Actions.BonusEffects.State] != 0)
                 copy[Actions.BonusEffects.State] = original[Actions.BonusEffects.State];
             // A copied Herald capture (Ascendance, Slime 'em!) keeps the tier its resummon must restore (#192).

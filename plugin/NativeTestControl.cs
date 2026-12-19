@@ -953,9 +953,10 @@ internal sealed partial class NativeTestControl
         if (view.ActionBlockers.Count != 0 || view.Differences.Count != 0 || stableFrames < 2) throw new InvalidOperationException("Not ready: " + string.Join(",", view.ActionBlockers));
         var options = front.GetOptionsPacket();
         if (options == null || options.ID != view.OptionsId) throw new InvalidOperationException("Client options stale");
+        int dragKeyword = request.Command == "entity-drag" && request.Has("opposing") ? 4690 : 0;
         int index = request.Command == "entity-drag"
             ? options.List.FindIndex(row => row.Type == Network.Options.Option.OptionType.POWER
-                && row.Main?.ID == request.Integer("entityId") && (int)row.Main.PowerKeyword == 0)
+                && row.Main?.ID == request.Integer("entityId") && (int)row.Main.PowerKeyword == dragKeyword)
             : request.Command == "end-turn" ? options.List.FindIndex(row => row.Type == Network.Options.Option.OptionType.END_TURN) : request.Integer("index");
         int target = request.Command == "act" || (request.Command == "entity-drag" && request.Has("target")) ? request.Integer("target") : 0;
         int sub = request.Command == "act" ? request.Integer("sub") : -1;
@@ -976,15 +977,20 @@ internal sealed partial class NativeTestControl
             if (blocker != null || !view.EndTurnReady) throw new InvalidOperationException("End-turn button blocked: " + (blocker ?? view.State["endTurnBlocker"] ?? "endTurnSettling"));
         }
         PlayerTask task = ClientBridge.ValidateTestControlOption(options.ID, index, target, sub, position);
-        // Advanced semantic classes are enabled once qualified live: Trade (untargeted, keyword 1720), Choose One and
-        // targeted Battlecries (the constants above); other power keywords stay refused.
+        // Trade and either-side placement use distinct top-level power keywords.
 #if STANDARD_PROOF || ENGINE_SOURCE
         bool trade = (int)option.Main.PowerKeyword == TradeKeyword && target == 0 && sub == -1 && position == 0
             && task.PlayerTaskType == PlayerTaskType.TRADE_CARD;
 #else
         const bool trade = false;
 #endif
-        if ((sub != -1 && !ChooseOneQualified) || ((int)option.Main.PowerKeyword != 0 && !trade)
+#if ENGINE_SOURCE
+        bool opposing = (int)option.Main.PowerKeyword == SabberStoneCore.Actions.EitherSideRules.OpposingPowerKeyword
+            && task is PlayCardTask playOnOpposingBoard && SabberStoneCore.Actions.EitherSideRules.Supports(playOnOpposingBoard.Source.Card);
+#else
+        const bool opposing = false;
+#endif
+        if ((sub != -1 && !ChooseOneQualified) || ((int)option.Main.PowerKeyword != 0 && !trade && !opposing)
             || (!TargetedBattlecryQualified && target != 0 && task is PlayCardTask play && play.Source is SabberStoneCore.Model.Entities.Minion))
             throw new InvalidOperationException("Unqualified semantic action class (choose-one/targeted battlecry)");
         expectedSend = "option"; expectedOptions = options.ID; expectedIndex = index;
@@ -2591,7 +2597,11 @@ internal sealed partial class NativeTestControl
                     {
                         var positions = new JsonList();
                         int keyword = (int)(sub?.PowerKeyword ?? 0);
-                        bool enabled = (subIndex == -1 || ChooseOneQualified) && (keyword == 0 || keyword == TradeKeyword);
+                        bool enabled = (subIndex == -1 || ChooseOneQualified) && (keyword == 0 || keyword == TradeKeyword
+#if ENGINE_SOURCE
+                            || keyword == SabberStoneCore.Actions.EitherSideRules.OpposingPowerKeyword
+#endif
+                            );
                         for (int position = 0; position <= 7; position++)
                             try
                             {

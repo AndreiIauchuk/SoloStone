@@ -404,6 +404,13 @@ namespace SabberStoneCore.Actions
 						 $"{(zonePosition > -1 ? "position " + zonePosition : "")}.");
 
 				c.NumMinionsPlayedThisTurn++;
+                if (playedFromHand)
+                {
+                    // Fresh Soldiers use printed tier. Realized Soldiers recover the tier Cost cleared on hand exit.
+                    HeraldRules.ConfigureSummon(minion, 0);
+                    if (HeraldRules.SoldierFactor(minion) > 1)
+                        minion.SetCostValue(HeraldRules.TierCost(minion), persistent: false);
+                }
 				if (EitherSideRules.Supports(minion.Card)) EitherSideRules.Place(c, minion, zonePosition, chooseOne);
                 else c.BoardZone.Add(minion, zonePosition, applyEntrySetters: true);
 				ColossalRules.OnBodyEntered(minion);

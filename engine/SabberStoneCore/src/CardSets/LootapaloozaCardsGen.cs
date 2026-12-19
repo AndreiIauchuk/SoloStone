@@ -3523,7 +3523,7 @@ namespace SabberStoneCore.CardSets
 			{
 				PowerTask = ComplexTask.Create(
 					SpecificTask.SwapDecks,
-					new AddCardTo("LOOT_541t", EntityType.OP_DECK))
+					new AddCardTo("LOOT_541t", EntityType.OP_HAND))
 			}));
 
 		}

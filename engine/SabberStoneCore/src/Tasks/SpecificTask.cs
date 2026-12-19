@@ -1236,42 +1236,30 @@ namespace SabberStoneCore.Tasks
 				var cards = (renouncePool.Legacy ? Cards.FormatTypeClassCards(game.FormatType)[randClass].Where(p => p.Class == randClass && !p.IsQuest)
 					: renouncePool.ClassOnly(randClass)).ToArray();
 
-				// replace cards in hand
-				for (int i = 0; i < controller.HandZone.Count; i++)
+				using (controller.HandZone.BeginCardStateMutation())
 				{
-					IPlayable entity = controller.HandZone[i];
-					if (entity.Card.Class != CardClass.WARLOCK) continue;
-					controller.HandZone.Remove(entity);
-					controller.SetasideZone.Add(entity);
-					var tags = new EntityData();
-					if (game.History)
+					foreach (var entity in controller.HandZone.Where(e => CardClassRules.IsClassCard(e.Card, CardClass.WARLOCK)).ToArray())
 					{
-						tags.Add(GameTag.ZONE_POSITION, i + 1);
-						tags.Add(GameTag.CREATOR, source.Id);
+						int position = entity.ZonePosition;
+						controller.SetasideZone.Add(controller.HandZone.Remove(entity));
+						var replacement = Entity.FromCard(controller, cards.Choose(rnd), new EntityData {
+							[GameTag.ZONE] = (int)Zone.HAND, [GameTag.ZONE_POSITION] = position + 1,
+							[GameTag.CREATOR] = source.Id, [GameTag.DISPLAYED_CREATOR] = source.Id
+						});
+						replacement.Cost = replacement.Card.Cost - 1;
+						controller.HandZone.Add(replacement, position);
 					}
-
-					IPlayable newEntity = Entity.FromCard(in controller, cards.Choose(rnd), tags, controller.HandZone, -1, i);
-					newEntity.NativeTags.Add(GameTag.DISPLAYED_CREATOR, source.Id);
-					newEntity.Cost = newEntity.Card.Cost - 1;
 				}
-				
 
-				// replace cards in deck
 				for (int i = controller.DeckZone.Count - 1; i >= 0; i--)
 				{
 					IPlayable entity = controller.DeckZone[i];
-					controller.DeckZone.Remove(entity);
-					controller.SetasideZone.Add(entity);
-					if (entity.Card.Class != CardClass.WARLOCK) continue;
-
-					Card randCard = cards.Choose(rnd);
-					IPlayable newEntity = Entity.FromCard(in controller, in randCard, null, controller.DeckZone);
-					newEntity.NativeTags.Add(GameTag.DISPLAYED_CREATOR, source.Id);
-
-					//Enchantment.GetInstance(Controller, (IPlayable) Source, newEntity, EnchantmentCard);
-
-
-					newEntity.Cost = newEntity.Card.Cost - 1;
+					if (!CardClassRules.IsClassCard(entity.Card, CardClass.WARLOCK)) continue;
+					controller.SetasideZone.Add(controller.DeckZone.Remove(entity));
+					// Deck order lives in the zone array. Do not publish a hidden card's index.
+					var replacement = Entity.FromCard(controller, cards.Choose(rnd), zone: controller.DeckZone, zonePos: i);
+					replacement.NativeTags.Add(GameTag.DISPLAYED_CREATOR, source.Id);
+					replacement.Cost = replacement.Card.Cost - 1;
 				}
 
 				game.OnRandomHappened(true);

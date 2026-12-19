@@ -126,6 +126,8 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 					var minion = (Minion)entities[i];
 
 					var tags = new EntityData((EntityData)minion.NativeTags);
+					// Board entry grants and tracks the copy's own Rush restriction.
+					tags.Remove(GameTag.ATTACKABLE_BY_RUSH);
 					// Clear inherited exhaustion only when board entry leaves the new copy ready.
 					if (minion[GameTag.EXHAUSTED] != 0 &&
 					    (controller != game.CurrentPlayer || minion.HasCharge || minion.IsRush))
