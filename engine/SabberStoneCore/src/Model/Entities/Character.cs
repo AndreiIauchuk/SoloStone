@@ -1054,10 +1054,16 @@ namespace SabberStoneCore.Model.Entities
 
 		public bool HasStealth
 		{
-			get => _modifiedStealth ?? (_modifiedStealth = Card.Stealth).Value;
+			// Printed Stealth follows in-place card changes; only explicit changes are overrides. External Stealth (a
+			// board aura, Dungeon Run's Cloak of Invisibility) rides on top and survives attacking.
+			get => (AuraEffects?.Stealth ?? false) || (_modifiedStealth ?? Card.Stealth);
 			set
 			{
-				base[GameTag.STEALTH] = value ? 1 : 0;
+				// External Stealth keeps the effective value unchanged.
+				if (AuraEffects?.Stealth ?? false)
+					_data[GameTag.STEALTH] = value ? 1 : 0;
+				else
+					base[GameTag.STEALTH] = value ? 1 : 0;
 				_modifiedStealth = value;
 			}
 		}

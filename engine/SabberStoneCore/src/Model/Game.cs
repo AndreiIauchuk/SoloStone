@@ -1114,6 +1114,9 @@ namespace SabberStoneCore.Model
 		/// </summary>
 		public void MainBegin()
 		{
+			// The native host calls MainBegin directly after mulligan. Start of Game draws belong to this phase.
+			if (Step == Step.BEGIN_MULLIGAN)
+				Step = Step.MAIN_BEGIN;
 			Log(LogLevel.VERBOSE, BlockType.PLAY, "Game", !Logging ? "" : $"Main Begin.");
 
 			// and a coin
@@ -1721,6 +1724,7 @@ namespace SabberStoneCore.Model
 			
 			AuraUpdate();
 			SummonResolutionStep();
+			MarkMinionsWithNoHealth();
 
 			TaskQueue.StartEvent();
 			do
@@ -1754,12 +1758,27 @@ namespace SabberStoneCore.Model
 					if (TriggerManager.HasOnSummonTrigger) AuraUpdate();
 					SummonResolutionStep();
 				}
+				MarkMinionsWithNoHealth();
 			} while (DeadMinions.Count != 0 || DeadBoardObjects.Count != 0);
 			TaskQueue.EndEvent();
             if (Actions.LifecycleRules.ContinueDeaths(this)) DeathProcessingAndAuraUpdate();
 
 			AuraUpdate();	// Aura Update (Other) step(Not implemented)
             Actions.Generic.ResolveDeferredSummons(this);
+		}
+
+		private void MarkMinionsWithNoHealth()
+		{
+			// Copies can enter with lethal damage and receive new stats later in the same effect (#595).
+			// Check final Health for damaged minions here so explicit destruction, damage wounds, and synthetic
+			// zero-BaseHealth test fixtures retain their existing handling.
+			foreach (Controller player in _players)
+				for (int i = 0; i < player.BoardZone.Count; i++)
+				{
+					Minion minion = player.BoardZone[i];
+					if (minion.Damage > 0 && minion.Health <= 0 && !minion.ToBeDestroyed)
+						minion.ToBeDestroyed = true;
+				}
 		}
 
 		/// <summary>

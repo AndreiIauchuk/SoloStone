@@ -564,7 +564,9 @@ namespace SabberStoneCore.Enchants
 
 		protected override ref int GetAuraRef(AuraEffects auraEffects)
 		{
-			throw new NotImplementedException();
+			// A minion-only slot; heroes keep their printed Stealth only.
+			if (auraEffects.Type != CardType.MINION) throw new NotImplementedException();
+			return ref auraEffects.StealthSlot;
 		}
 	}
 

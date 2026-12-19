@@ -247,6 +247,35 @@ namespace SabberStoneCore.Enchants
 			set => _data[9] = value ? 1 : 0;
 		}
 
+		// External (aura) Stealth, Dungeon Run's Cloak of Invisibility: a counter over the owner's whole board.
+		public bool Stealth
+		{
+			get => StealthCount > 0;
+			set => StealthCount = value ? 1 : 0;
+		}
+
+		internal int StealthCount
+		{
+			get => Type == CardType.MINION && _data.Length > MinionLength + 3 ? _data[MinionLength + 3] : 0;
+			set
+			{
+				if (Type != CardType.MINION) return;
+				// Old snapshot arrays have no Stealth slot; grow only when used.
+				if (_data.Length <= MinionLength + 3) Array.Resize(ref _data, MinionLength + 4);
+				_data[MinionLength + 3] = value;
+			}
+		}
+
+		// The slot an external Stealth effect counts in, grown on first use so ref-returning appliers can increment it.
+		internal ref int StealthSlot
+		{
+			get
+			{
+				if (_data.Length <= MinionLength + 3) Array.Resize(ref _data, MinionLength + 4);
+				return ref _data[MinionLength + 3];
+			}
+		}
+
 		// Only for Hero entities
 		public bool CannotAttackHeroes
 		{
@@ -441,6 +470,8 @@ namespace SabberStoneCore.Enchants
                 hash.Append(";combat:").Append(data[legacyLength]).Append(',').Append(data[legacyLength + 1]);
             if (Type == CardType.MINION && data.Length > MinionLength + 2 && data[MinionLength + 2] != 0)
                 hash.Append(";poison:").Append(data[MinionLength + 2]);
+            if (Type == CardType.MINION && data.Length > MinionLength + 3 && data[MinionLength + 3] != 0)
+                hash.Append(";stealth:").Append(data[MinionLength + 3]);
             HashSets(hash, _setEffects);
 			hash.Append("]");
 			return hash.ToString();

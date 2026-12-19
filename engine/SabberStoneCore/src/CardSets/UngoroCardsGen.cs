@@ -1324,6 +1324,8 @@ namespace SabberStoneCore.CardSets
 			{
 				Trigger = new Trigger(TriggerType.AFTER_SUMMON)
 				{
+					// #556: like every other quest, only the controller's summons count.
+					TriggerSource = TriggerSource.FRIENDLY,
 					Condition = SelfCondition.IsDeathrattleMinion,
 					SingleTask = new QuestProgressTask("UNG_940t8")
 				}

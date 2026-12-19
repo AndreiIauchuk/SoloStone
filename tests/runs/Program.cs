@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using SabberStoneCore.Config;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Model.Entities;
 using EngineCard = SabberStoneCore.Model.Card;
 using EngineCards = SabberStoneCore.Model.Cards;
+using EngineGame = SabberStoneCore.Model.Game;
 
 // Run modes (plugin/Runs): the shipped definitions (every id real, boss Hero Powers match their heroes, start decks legal,
 // coverage report of what blocks the rest), and the run rules on a fixture whose every entry is playable.
@@ -42,6 +45,7 @@ internal static class Program
         var shipped = ShippedDefinitions();
         RewardTable(shipped);
         DungeonRunDraft(shipped.Single(d => d.Id == "loot"));
+        CurrentPrintings(shipped);
         FixtureRules();
         ClassPoolBundles();
         SaveDataProjection();
@@ -289,10 +293,11 @@ internal static class Program
                 var run = engine.Start(hunter.Class, null, seed);
                 var encounter = engine.NextEncounter(run);
                 var spec = encounter.ToSpec(gil);
-                Check(encounter.Boss.Id == boss && spec.PlayerHero == hunter.Hero && spec.PlayerDeck.SequenceEqual(hunter.Deck)
+                Check(encounter.Boss.Id == boss && spec.PlayerHero == hunter.Hero
+                    && spec.PlayerDeck.SequenceEqual(hunter.Deck.Select(RunEncounterSpec.CurrentPrinting))
                     && spec.PlayerStartingHealth == 10 && spec.MissionId == 2706 && spec.BoardId == 64 && spec.NpcCardBack == 131
-                    && spec.NpcDeck.SequenceEqual(gil.Boss(boss).Deck) &&
-                    (spec.PlayerBoard ?? Array.Empty<string>()).SequenceEqual(hunter.StartingBoard),
+                    && spec.NpcDeck.SequenceEqual(gil.Boss(boss).Deck.Select(RunEncounterSpec.CurrentPrinting)) &&
+                    (spec.PlayerBoard ?? Array.Empty<string>()).SequenceEqual(hunter.StartingBoard.Select(RunEncounterSpec.CurrentPrinting)),
                     "gil: Round 1 preview matches the native encounter for " + hunter.Class + " vs " + boss);
                 engine.ResolveFight(run, RunFightResult.Won);
                 Check(run.BossesDefeated == 1 && run.Offer.Kind == RunRewardKind.PassiveTreasure &&
@@ -330,7 +335,7 @@ internal static class Program
                         .First(state => state.NextBoss == boss.Id);
                     var encounter = engine.NextEncounter(run).ToSpec(gil);
                     int baseHealth = 10 + 5 * (round - 1);
-                    Check(encounter.NpcHero == boss.Hero && encounter.NpcDeck.SequenceEqual(boss.Deck)
+                    Check(encounter.NpcHero == boss.Hero && encounter.NpcDeck.SequenceEqual(boss.Deck.Select(RunEncounterSpec.CurrentPrinting))
                         && encounter.PlayerStartingHealth == baseHealth
                         && engine.FightStartHealth(run) == (baseHealth << run.Passives.Count(gil.DoubleStartingHealth.Contains)),
                         $"gil: {hunter.Class} fights {boss.Id} with its authored deck in Round {round}");
@@ -401,7 +406,8 @@ internal static class Program
                     Check(fight.Boss.Rounds.Contains(round) && fight.Boss.MatchesClass(hunter.Class)
                         && spec.PlayerBossesDefeated == round - 1, "gil: the developer run respects regular boss eligibility");
                     if (fight.Boss.MirrorsPlayerDeck)
-                        Check(spec.NpcDeck.SequenceEqual(run.Deck), "gil: Face Collector mirrors the current deck, including reward picks");
+                        Check(spec.NpcDeck.SequenceEqual(run.Deck.Select(RunEncounterSpec.CurrentPrinting)),
+                            "gil: Face Collector mirrors the current deck, including reward picks");
                     if (fight.Boss.Id == "the-scarecrow")
                         Check(spec.NpcStartingWeapon == "GILA_BOSS_33t", "gil: The Scarecrow begins with Scythe equipped");
                     seen.Add(fight.Boss.Id);
@@ -574,6 +580,80 @@ internal static class Program
         return trace;
     }
 
+    // #564: a fight's deck entities play each stored card's current printing, so a card on the board carries the same
+    // numbers the decklists and buckets show after a Core 2026 rebalance (new numbers under a new client id).
+    private static void CurrentPrintings(List<RunDefinition> shipped)
+    {
+        const string original = "CFM_753", core = "CORE_CFM_753";
+        Check(RunEncounterSpec.CurrentPrinting(original) == core && Playable(core),
+            "current printing: Grimestreet Outfitter maps to CORE_CFM_753");
+        Check(RunEncounterSpec.CurrentPrinting("CS2_182") == "CS2_182" && RunEncounterSpec.CurrentPrinting(null) == null,
+            "current printing: an unrebalanced card and a null stay themselves");
+        Check(SabberStoneCore.CardSets.Client.RebalancedCore2026.ByOriginalId.Count >= 40,
+            "current printing: the whole rebalance registry is live");
+
+        var gil = shipped.Single(definition => definition.Id == "gil");
+        var deck = Enumerable.Repeat(original, 6).ToArray();
+        var board = new[] { original };
+        var encounter = new RunEncounter {
+            Hero = "HERO_04", Deck = deck, PlayerBoard = board, Passives = Array.Empty<string>(), Round = 1,
+            Boss = new RunBoss { Hero = "HERO_04", Deck = deck, Board = board, PlayerHand = board },
+        };
+        var bonus = new RunBonusChallenge {
+            Hero = "HERO_04", PlayerDeck = deck, PlayerBoard = board, PlayerHand = board,
+            BossHero = "HERO_04", BossDeck = deck, BossBoard = board,
+        };
+        CheckStagedOutfitters(encounter.ToSpec(gil), "normal fight");
+        CheckStagedOutfitters(bonus.ToBonusSpec(gil), "bonus fight");
+
+        void CheckStagedOutfitters(EncounterSpec spec, string label)
+        {
+            var game = new EngineGame(new GameConfig {
+                Player1HeroCard = Find(spec.PlayerHero), Player2HeroCard = Find(spec.NpcHero),
+                Player1Deck = spec.PlayerDeck.Select(Find).ToList(), Player2Deck = spec.NpcDeck.Select(Find).ToList(),
+                Player1StartingBoard = spec.PlayerBoard, Player2StartingBoard = spec.NpcBoard,
+                Player1StartingHand = spec.PlayerHand, StartPlayer = 1, SkipMulligan = true, SkipCoin = true, Shuffle = false,
+            });
+            game.StartGame();
+
+            void CheckZone(IEnumerable<IPlayable> entities, int count, string zone)
+            {
+                var cards = entities.ToArray();
+                Check(cards.Length == count && cards.All(card => card is Minion minion &&
+                        minion.Card.Id == core && minion.AttackDamage == 2 && minion.Health == 2),
+                    $"{label}: {zone} stages {count} Grimestreet Outfitters as 2/2 Core minions");
+            }
+            CheckZone(game.Player1.BoardZone, 1, "player board");
+            CheckZone(game.Player2.BoardZone, 1, "boss board");
+            CheckZone(game.Player1.HandZone, 5, "player hand");
+            CheckZone(game.Player2.HandZone, 4, "boss hand");
+            CheckZone(game.Player1.DeckZone, 2, "player deck");
+            CheckZone(game.Player2.DeckZone, 2, "boss deck");
+        }
+
+        // Every card a shipped run can bring to a fight maps onto a card the engine plays, and the encounter spec stages
+        // the mapped ids (ToSpec's own assertions above compare against these mappings).
+        foreach (RunDefinition definition in shipped)
+        {
+            var ids = new List<string>();
+            foreach (var cls in definition.Classes)
+            {
+                ids.AddRange(cls.Deck);
+                if (cls.StartingBoard != null) ids.AddRange(cls.StartingBoard);
+            }
+            foreach (var bucket in definition.Buckets) ids.AddRange(bucket.Cards);
+            foreach (var boss in definition.Bosses)
+            {
+                ids.AddRange(boss.Deck);
+                ids.AddRange(boss.Board);
+                ids.AddRange(boss.PlayerHand);
+                if (boss.StartingWeapon != null) ids.Add(boss.StartingWeapon);
+            }
+            Check(ids.Select(RunEncounterSpec.CurrentPrinting).All(id => Playable(id)),
+                definition.Id + ": every fight card plays its current printing");
+        }
+    }
+
     private static void FixtureRules()
     {
         RunDefinition definition = RunDefinition.Parse(Read("fixtures", "complete-run.json"));
@@ -602,13 +682,13 @@ internal static class Program
             Check(encounter.Boss.Rounds.Contains(round), "round " + round + ": the boss belongs to the round");
             Check(encounter.BossStartingMana == (round == 8 ? 2 : 0), "round " + round + ": boss starting mana");
             EncounterSpec spec = encounter.ToSpec(definition);
-            Check(spec.PlayerHero == "HERO_08" && spec.PlayerDeck.SequenceEqual(state.Deck) && spec.PlayerStartingHealth == encounter.PlayerHealth
-                && (spec.PlayerLoadout ?? new string[0]).SequenceEqual(state.Passives) && spec.NpcHero == encounter.Boss.Hero
-                && spec.NpcDeck.SequenceEqual(encounter.Boss.Deck) && spec.NpcStartingMana == encounter.BossStartingMana
+            Check(spec.PlayerHero == "HERO_08" && spec.PlayerDeck.SequenceEqual(state.Deck.Select(RunEncounterSpec.CurrentPrinting)) && spec.PlayerStartingHealth == encounter.PlayerHealth
+                && (spec.PlayerLoadout ?? new string[0]).SequenceEqual(state.Passives.Select(RunEncounterSpec.CurrentPrinting)) && spec.NpcHero == encounter.Boss.Hero
+                && spec.NpcDeck.SequenceEqual(encounter.Boss.Deck.Select(RunEncounterSpec.CurrentPrinting)) && spec.NpcStartingMana == encounter.BossStartingMana
                 && !spec.NpcCoin && spec.FirstPlayer == 1 && spec.MissionId == 2663 && spec.BoardId == 61,
                 "round " + round + ": the fight is staged from the run (deck, Health, passives, boss, fight rules, mission, board)");
-            Check((spec.NpcBoard ?? new string[0]).SequenceEqual(encounter.Boss.Board)
-                && (spec.PlayerHand ?? new string[0]).SequenceEqual(encounter.Boss.PlayerHand)
+            Check((spec.NpcBoard ?? new string[0]).SequenceEqual(encounter.Boss.Board.Select(RunEncounterSpec.CurrentPrinting))
+                && (spec.PlayerHand ?? new string[0]).SequenceEqual(encounter.Boss.PlayerHand.Select(RunEncounterSpec.CurrentPrinting))
                 && (round != 8 || spec.PlayerHand?.SequenceEqual(new[] { "CS2_024" }) == true),
                 "round " + round + ": the boss's starting board and the player's starting hand come from the boss");
             engine.ResolveFight(state, RunFightResult.Won);
@@ -981,7 +1061,8 @@ internal static class Program
         Check(enc.PlayerBoard.SequenceEqual(new[] { "CS2_182" }) && enc.Boss.Deck.SequenceEqual(run.Deck),
             "mh fixture: StartingBoard and MirrorsPlayerDeck populate encounter");
         EncounterSpec spec = enc.ToSpec(def);
-        Check(spec.PlayerBoard.SequenceEqual(new[] { "CS2_182" }) && spec.NpcStartingWeapon == "CS2_106" && spec.NpcDeck.SequenceEqual(run.Deck),
+        Check(spec.PlayerBoard.SequenceEqual(new[] { "CS2_182" }) && spec.NpcStartingWeapon == "CS2_106"
+            && spec.NpcDeck.SequenceEqual(run.Deck.Select(RunEncounterSpec.CurrentPrinting)),
             "mh fixture: ToSpec forwards PlayerBoard and NpcStartingWeapon");
 
         // Before mirror-w is defeated, locked CS2_023 never appears in ActiveTreasure offers.

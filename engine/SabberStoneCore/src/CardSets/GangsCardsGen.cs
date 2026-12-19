@@ -2458,18 +2458,22 @@ namespace SabberStoneCore.CardSets
 			// GameTag:
 			// - ELITE = 1
 			// --------------------------------------------------------
+			// #546: each player's draws are their own chain. An EnqueueNumberTask of zero returns STOP, which would end a
+			// single flat chain there, so one full hand used to keep the other player from drawing at all.
 			cards.Add("CFM_808", new CardDef(new Power
 			{
 				Trigger = new Trigger(TriggerType.ATTACK)
 				{
 					TriggerSource = TriggerSource.SELF,
-					SingleTask = ComplexTask.Create(new FuncNumberTask(p =>
-						{
-							Controller controller = p.Controller;
-							int diffHands = 3 - controller.HandZone.Count;
-							return diffHands > 0 ? diffHands : 0;
-						}),
-						new EnqueueNumberTask(new DrawTask()),
+					SingleTask = ComplexTask.Create(
+						ComplexTask.Create(new FuncNumberTask(p =>
+							{
+								Controller controller = p.Controller;
+								int diffHands = 3 - controller.HandZone.Count;
+								return diffHands > 0 ? diffHands : 0;
+							}),
+							new EnqueueNumberTask(new DrawTask())),
+						// Keep the two draws isolated and the legacy ClearStackTask snapshot type registered.
 						new ClearStackTask(),
 						ComplexTask.Create(new FuncNumberTask(p =>
 							{

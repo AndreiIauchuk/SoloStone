@@ -713,8 +713,12 @@ namespace SabberStoneCore.Triggers
 
 		    //bool extra = false;
 
-		    switch (_triggerType)
-		    {
+			switch (_triggerType)
+			{
+				// #557: opening hands and mulligans are dealt before the first turn, not drawn for triggers, so a passive
+				// listener (Monster Hunt's Cultist S'thara) must not fire on them.
+				case TriggerType.DRAW when Game.Step < Step.MAIN_BEGIN:
+					return;
 			    case TriggerType.PLAY_CARD when source.Id == _owner.Id:
 				case TriggerType.SUMMON when source == _owner:
 			    case TriggerType.AFTER_SUMMON when source.Id == _owner.Id && TriggerSource != TriggerSource.SELF:
