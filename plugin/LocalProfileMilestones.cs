@@ -128,71 +128,53 @@ public sealed partial class LocalProfile
             rewards.Any(r => r.MilestoneId == "legend") ? context.DeckSnapshot : null);
     }
 
-    private static void ValidateClassicMilestones(LocalProfileData profile, List<LocalMatchRecord> matches)
+    // First-time-only grants: FloorsRewarded survives every season reset, so a second climb that re-crosses paid
+    // floors pays nothing and must carry no receipts for them (#608 review). `rewarded` replays the set; only an id
+    // newly added by it may appear in the match's TierRewards, and FloorsRewarded is exactly the ids in first-grant order.
+    private static bool ValidateSideMilestones(LocalProfileData profile, List<LocalMatchRecord> matches, bool wild)
     {
-        var floors = new List<string>();
+        string prefix = wild ? "wild-" : "classic-";
+        string packType = wild ? FairPackRules.Wild : FairPackRules.Classic;
+        var rewarded = new HashSet<string>();
+        var order = new List<string>();
         string legendMatch = null;
         foreach (var match in matches) {
             var ladder = match.Ladder;
             if (ladder?.FloorsReached == null || match.TierRewards == null)
-                throw new InvalidOperationException("Missing Classic ranked receipt.");
-            var expected = ladder.FloorsReached.Select(id => "classic-" + id)
-                .Concat(ladder.LegendReached ? new[] { "classic-legend" } : Array.Empty<string>()).ToList();
+                throw new InvalidOperationException("Missing " + (wild ? "Wild" : "Classic") + " ranked receipt.");
+            var expected = ladder.FloorsReached.Select(id => prefix + id)
+                .Concat(ladder.LegendReached ? new[] { prefix + "legend" } : Array.Empty<string>())
+                .Where(id => rewarded.Add(id)).ToList();
             if (!expected.SequenceEqual(match.TierRewards.Select(t => t.MilestoneId)))
-                throw new InvalidOperationException("Classic milestone receipt disagrees with the rank change.");
+                throw new InvalidOperationException((wild ? "Wild" : "Classic") + " milestone receipt disagrees with the rank change.");
             foreach (var tier in match.TierRewards) {
-                bool legend = tier.MilestoneId == "classic-legend";
+                bool legend = tier.MilestoneId == prefix + "legend";
                 if (!tier.FirstTime || tier.Grants.Count != (legend ? 3 : 2) ||
                     !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.Gold && g.Ref == "gold" && g.Count == ClassicMilestoneGold) ||
-                    !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.Pack && g.Ref == FairPackRules.Classic && g.Count == 1) ||
-                    legend && !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.LegendDeck && g.Ref == "classic-legend" && g.Count == 1))
-                    throw new InvalidOperationException("Invalid Classic milestone grant.");
+                    !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.Pack && g.Ref == packType && g.Count == 1) ||
+                    legend && !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.LegendDeck && g.Ref == prefix + "legend" && g.Count == 1))
+                    throw new InvalidOperationException("Invalid " + (wild ? "Wild" : "Classic") + " milestone grant.");
                 if (legend) legendMatch = match.Id;
             }
-            floors.AddRange(expected);
+            order.AddRange(expected);
         }
-        if (!floors.SequenceEqual(profile.ClassicLadderState?.FloorsRewarded ?? new List<string>()) ||
-            floors.Distinct().Count() != floors.Count || (legendMatch != null) != (profile.ClassicLegendDeck != null))
-            throw new InvalidOperationException("Classic milestone history disagrees with the save.");
-        var deck = profile.ClassicLegendDeck;
+        var state = wild ? profile.WildLadderState : profile.ClassicLadderState;
+        var deck = wild ? profile.WildLegendDeck : profile.ClassicLegendDeck;
+        if (!(order.SequenceEqual(state?.FloorsRewarded ?? new List<string>()) && (legendMatch != null) == (deck != null)))
+            throw new InvalidOperationException((wild ? "Wild" : "Classic") + " milestone history disagrees with the save.");
         if (deck != null && !deck.Legacy) {
-            if (deck.MatchId != legendMatch) throw new InvalidOperationException("Invalid Classic Legend match.");
-            LocalDecks.ClassicDraft(deck.DeckName, deck.Hero, deck.Cards.ToArray(), deck.Sideboards, true, stored: true);
+            if (deck.MatchId != legendMatch) throw new InvalidOperationException("Invalid " + (wild ? "Wild" : "Classic") + " Legend match.");
+            if (wild) LocalDecks.WildDraft(deck.DeckName, deck.Hero, deck.Cards.ToArray(), deck.Sideboards, true);
+            else LocalDecks.ClassicDraft(deck.DeckName, deck.Hero, deck.Cards.ToArray(), deck.Sideboards, true, stored: true);
         }
+        return true;
     }
 
-    private static void ValidateWildMilestones(LocalProfileData profile, List<LocalMatchRecord> matches)
-    {
-        var floors = new List<string>();
-        string legendMatch = null;
-        foreach (var match in matches) {
-            var ladder = match.Ladder;
-            if (ladder?.FloorsReached == null || match.TierRewards == null)
-                throw new InvalidOperationException("Missing Wild ranked receipt.");
-            var expected = ladder.FloorsReached.Select(id => "wild-" + id)
-                .Concat(ladder.LegendReached ? new[] { "wild-legend" } : Array.Empty<string>()).ToList();
-            if (!expected.SequenceEqual(match.TierRewards.Select(t => t.MilestoneId)))
-                throw new InvalidOperationException("Wild milestone receipt disagrees with the rank change.");
-            foreach (var tier in match.TierRewards) {
-                bool legend = tier.MilestoneId == "wild-legend";
-                if (!tier.FirstTime || tier.Grants.Count != (legend ? 3 : 2) ||
-                    !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.Gold && g.Ref == "gold" && g.Count == ClassicMilestoneGold) ||
-                    !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.Pack && g.Ref == FairPackRules.Wild && g.Count == 1) ||
-                    legend && !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.LegendDeck && g.Ref == "wild-legend" && g.Count == 1))
-                    throw new InvalidOperationException("Invalid Wild milestone grant.");
-                if (legend) legendMatch = match.Id;
-            }
-            floors.AddRange(expected);
-        }
-        if (!floors.SequenceEqual(profile.WildLadderState?.FloorsRewarded ?? new List<string>()) ||
-            floors.Distinct().Count() != floors.Count || (legendMatch != null) != (profile.WildLegendDeck != null))
-            throw new InvalidOperationException("Wild milestone history disagrees with the save.");
-        var deck = profile.WildLegendDeck;
-        if (deck != null && !deck.Legacy) {
-            if (deck.MatchId != legendMatch) throw new InvalidOperationException("Invalid Wild Legend match.");
-            LocalDecks.WildDraft(deck.DeckName, deck.Hero, deck.Cards.ToArray(), deck.Sideboards, true);
-        }
-    }
+    private static void ValidateClassicMilestones(LocalProfileData profile, List<LocalMatchRecord> matches) =>
+        ValidateSideMilestones(profile, matches, wild: false);
+
+    private static void ValidateWildMilestones(LocalProfileData profile, List<LocalMatchRecord> matches) =>
+        ValidateSideMilestones(profile, matches, wild: true);
 
     private static List<LocalTierReward> ApplyMilestoneGrants(LocalProfileData next,
         IReadOnlyList<MilestoneTierReward> rewards, LocalMatchRecord match, LocalLegendDeck snapshot,

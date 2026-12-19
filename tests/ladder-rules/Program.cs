@@ -290,6 +290,38 @@ Check(ReferenceEquals(GrindTiers.Retail.Ladder, LadderPace.Standard)
 ClimbSimulation.CheckBands(4000);
 WorldClimbSimulation.Check(200);
 Check(paceErrors.Count == 0, "Tier hours outside +/-25%: " + string.Join("; ", paceErrors));
+
+// Every reward threshold, including both ends of each rank band.
+Check(SeasonCashInReward(0) == null && SeasonCashInReward(1) == null && SeasonCashInReward(2) == null,
+    "Bronze 10 has no chest to cash in");
+var chestExpectations = new (int Index, string Tier, int Packs, int Rares, int Epics)[] {
+    (3, null, 0, 0, 0), (14, null, 0, 0, 0),
+    (15, "Bronze 5", 0, 1, 0), (29, "Bronze 5", 0, 1, 0),
+    (30, "Silver 10", 1, 1, 0), (44, "Silver 10", 1, 1, 0),
+    (45, "Silver 5", 1, 3, 0), (59, "Silver 5", 1, 3, 0),
+    (60, "Gold 10", 2, 3, 0), (74, "Gold 10", 2, 3, 0),
+    (75, "Gold 5", 2, 5, 0), (89, "Gold 5", 2, 5, 0),
+    (90, "Platinum 10", 3, 5, 0), (104, "Platinum 10", 3, 5, 0),
+    (105, "Platinum 5", 3, 7, 0), (119, "Platinum 5", 3, 7, 0),
+    (120, "Diamond 10", 4, 7, 0), (134, "Diamond 10", 4, 7, 0),
+    (135, "Diamond 5", 4, 7, 1), (149, "Diamond 5", 4, 7, 1),
+    (150, "Legend", 5, 7, 1),
+};
+foreach (var (index, tier, packs, rares, epics) in chestExpectations)
+{
+    var chest = SeasonCashInReward(index);
+    Check(chest != null && chest.Tier == tier && chest.Packs == packs && chest.Rares == rares && chest.Epics == epics,
+        "season rewards at star index " + index);
+}
+foreach (int index in new[] { 0, 13 })
+{
+    var chest = SeasonCashInReward(index, legend: true);
+    Check(chest.Tier == "Legend" && chest.Packs == 5 && chest.Rares == 7 && chest.Epics == 1,
+        "a Legend season cashes in as Legend from any stored index");
+}
+Reject(() => SeasonCashInReward(-1), "star index below Bronze 10");
+Reject(() => SeasonCashInReward(LegendIndex + 1), "star index above Legend");
+
 Console.WriteLine("LADDER_RULES_TESTS PASS");
 
 static class GoldenPin

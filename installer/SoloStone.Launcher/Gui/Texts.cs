@@ -51,7 +51,24 @@ namespace SoloStone
         public const string SkipVersion = "Skip this version";
         public const string InstallUpdate = "Install this update";
         public const string RollBack = "Roll back";
+        public const string BackUpSaves = "Back up saves…";
+        public const string RestoreSaves = "Restore saves…";
+        public const string RestoreSavesTitle = "Restore saves";
         public const string RestoreBackup = "Restore backup";
+        public const string ChooseSaveBackup = "Choose a save backup to restore.";
+        public const string RestoreWarning = "Restoring this backup will replace your current saves and SoloStone settings. SoloStone will keep the replaced saves and settings in a separate folder next to the backups.";
+        public const string NoSaveBackups = "There is no verified backup to restore.";
+        public const string RestoringSaves = "Restoring your saves…";
+        public const string RestoreProfileWarning = "Restoring this profile will replace your current saves. SoloStone will keep your replaced saves in a separate folder next to the backups.";
+        public static string RestoreFileWarning(string path) => string.Equals(Path.GetExtension(path), ".xml", StringComparison.OrdinalIgnoreCase) ? RestoreProfileWarning : RestoreWarning;
+        public static string DefaultBackupFileName() => "SoloStone-saves-" + DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".zip";
+        public static string BackupLabel(SaveBackupInfo backup) {
+            DateTime when;
+            string time = DateTime.TryParse(backup.Utc, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out when)
+                ? when.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " UTC" : backup.Id;
+            return time + (string.IsNullOrEmpty(backup.From) ? "" : ", SoloStone " + backup.From);
+        }
         public const string UpgradeClient = "Update client copy…";
         public const string UpgradeClientGo = "Update client copy";
         public const string UpgradeClientNoRollback = "Upgrade without rollback";

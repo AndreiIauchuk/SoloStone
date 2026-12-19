@@ -32,15 +32,17 @@
 
     <!-- Bottom utility bar -->
     <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
-      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="4">
-        <Button Classes="subtle" Content="Saves" Click="OnOpenSaves" />
+      <Button x:Name="UninstallButton" DockPanel.Dock="Right" Classes="subtle"
+              VerticalAlignment="Top" Content="Uninstall…" Click="OnUninstall" />
+      <WrapPanel Orientation="Horizontal">
+        <Button x:Name="OpenSavesButton" Classes="subtle" Content="Saves" Click="OnOpenSaves" IsEnabled="False" />
         <Button Classes="subtle" Content="Logs" Click="OnOpenLogs" />
         <Button x:Name="UpgradeClientButton" Classes="subtle" Content="Update client…" Click="OnOpenUpgrade" IsVisible="False" />
+        <Button x:Name="BackupSavesButton" Classes="subtle" Content="{x:Static local:Texts.BackUpSaves}" Click="OnBackupSaves" IsVisible="False" />
+        <Button x:Name="RestoreSavesButton" Classes="subtle" Content="{x:Static local:Texts.RestoreSaves}" Click="OnRestoreSaves" IsVisible="False" IsEnabled="False" />
         <Button x:Name="RollbackButton" Classes="subtle" Content="Roll back" Click="OnRollback" IsVisible="False" />
         <Button x:Name="DeleteBackupButton" Classes="subtle" Content="Delete backup" Click="OnDeleteBackup" IsVisible="False" />
-      </StackPanel>
-      <Button x:Name="UninstallButton" DockPanel.Dock="Right" Classes="subtle"
-              Content="Uninstall…" Click="OnUninstall" />
+      </WrapPanel>
     </DockPanel>
 
     <!-- Main body -->

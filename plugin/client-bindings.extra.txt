@@ -31,7 +31,6 @@ row F SwitchFormatButton m_buttonRenderer UnityEngine.MeshRenderer # Harmony-inj
 row F SwitchFormatButton m_visualsFormatType VisualsFormatType # Harmony-injected into NativeClassicFormatUi.UpdateBadge
 site NativeClassicFormatUi.SetClassicPickerIcon | Method | (unknown type) # loads the installed Classic icon for the popup button
 site NativeClassicFormatUi.LoadMaterial | Enumerate | (unknown type) # selects the synchronous two-argument LoadMaterial overload
-site NativeClassicFormatUi.LoadMaterial | Method | (unknown type) # invokes LoadMaterial with a native AssetReference
 site NativeClassicFormatUi.ClassicHeroIcon | Method | (unknown type) # AssetLoader.LoadMaterial for the native sepia class icon
 site NativeClassicFormatUi.UpdateBadge | Method | (unknown type) # loads the badge through the same Material loader
 site NativeShopTabIcons.LoadMaterial | Enumerate | (unknown type) # selects the synchronous two-argument AssetLoader.LoadMaterial overload for Shop tab format icons
@@ -488,6 +487,7 @@ site NativeRewardUI.BeginAnimation | Enumerate | (unknown type) # rows above: th
 site NativeRewardUI.BeginAnimation | Method | (unknown type) # rows above: the loader Single(...); AssetReference op_Implicit and the callback delegate are outside references/game
 
 # NativeRewardUI.BoosterActorAvailable
+site NativeRewardUI.BoosterActorAvailable | Method | (unknown type) # invokes the asset availability check for native pack rewards
 row M AssetLoader IsRuntimeAssetVariantAvailable # GetMethods().Single(name == IsRuntimeAssetVariantAvailable && 2 parameters): decides whether a booster box actor can be shown
 site NativeRewardUI.BoosterActorAvailable | Enumerate | (unknown type) # row above: the loader Single(...) lookup
 
@@ -606,14 +606,14 @@ row M SoundManager Play # GetDeclaredMethods().Single(name == Play && 4 paramete
 site NativeTurnTimerOption.Initialize | Enumerate | SoundManager.(members chosen at run time) # row above: the Single(...) lookup
 site NativeTurnTimerOption.Initialize | Patch | (target not known from the IL) # row above: the Single(...) lookup
 
-# NativeUIProbe+<>c__DisplayClass226_0.<CurrentRecipeGuide>b__0
+# NativeUIProbe+<>c__DisplayClass227_0.<CurrentRecipeGuide>b__0
 row F DeckTemplatePicker m_currentSelectedDeck # recipe guide: which template is selected
-site NativeUIProbe+<>c__DisplayClass226_0.<CurrentRecipeGuide>b__0 | Field | (unknown type) # FindCurrentRecipeGuide reads the picker's selected template; recipe guide only
+site NativeUIProbe+<>c__DisplayClass227_0.<CurrentRecipeGuide>b__0 | Field | (unknown type) # FindCurrentRecipeGuide reads the picker's selected template; recipe guide only
 
-# NativeUIProbe+<MassBoosterOpened>d__442.MoveNext
+# NativeUIProbe+<MassBoosterOpened>d__443.MoveNext
 row F PackOpeningDirector m_massPackOpeningHighlights # mass pack opening: the widgets must have loaded before the receipt is fed
 row F PackOpeningDirector m_massPackOpeningSummary # mass pack opening: the widgets must have loaded before the receipt is fed
-site NativeUIProbe+<MassBoosterOpened>d__442.MoveNext | Field | (unknown type) # director is a local typed PackOpeningDirector; rows above. A miss fails the pack opening closed
+site NativeUIProbe+<MassBoosterOpened>d__443.MoveNext | Field | (unknown type) # director is a local typed PackOpeningDirector; rows above. A miss fails the pack opening closed
 
 # NativeUIProbe.Batch
 row F NetCache+NetCacheBatchRequest m_requests # cache batch requests are made non-reloading while the probe is active

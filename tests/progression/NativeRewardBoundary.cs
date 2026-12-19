@@ -36,6 +36,14 @@ internal static partial class NativeRewardBoundary
             "all reward types reach native Done without fallback");
         Check(profile.PendingRewardPresentation?.Id == match.Id, "reveal leaves the saved receipt pending");
         bool handled = false;
+        var season = RewardBoxesDisplay.Current = new RewardBoxesDisplay();
+        var foreign = new RewardBoxesDisplay();
+        NativeCashInRank.ShowingSeasonBoxes = true;
+        Check(BeforeRewardNavigateBack(foreign, ref handled) && !foreign.Fading, "unrelated reward navigation passes through");
+        Check(BeforeRewardNavigateBack(season, ref handled) && season.Fading && phase == LocalRewardPhase.DoneReady,
+            "Escape on season Done starts its own fade without touching the match receipt");
+        NativeCashInRank.ShowingSeasonBoxes = false;
+        RewardBoxesDisplay.Current = null;
         Check(BeforeRewardNavigateBack(owner, ref handled) && phase == LocalRewardPhase.Closing,
             "native Done starts closing the reward display");
         CompleteAfterFade(match.Id, token, owner);
@@ -125,11 +133,15 @@ internal static partial class NativeRewardBoundary
     {
         internal static class Object { internal static void Destroy(GameObject obj) => obj.Destroyed = true; }
     }
+    private static class NativeCashInRank { internal static bool ShowingSeasonBoxes; }
     private sealed class RewardBoxesDisplay
     {
+        internal static RewardBoxesDisplay Current;
+        internal static RewardBoxesDisplay Get() => Current;
+        internal bool Fading;
         internal readonly GameObject gameObject = new();
         internal readonly Button m_DoneButton = new();
-        public void FadeFullscreenEffectsOut() { }
+        public void FadeFullscreenEffectsOut() => Fading = true;
     }
     private static class AlertPopup
     {

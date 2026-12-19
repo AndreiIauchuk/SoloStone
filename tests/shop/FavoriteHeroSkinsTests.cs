@@ -43,7 +43,7 @@ internal static class FavoriteHeroSkinsTests
             try { profile.DeckHero(null, "HERO_08", null!); throw new Exception("null random accepted"); }
             catch (ArgumentNullException) { }
         }
-        check((int)XDocument.Load(path).Root!.Element("Version")! == 23, "multi-favourite save uses V23");
+        check((int)XDocument.Load(path).Root!.Element("Version")! == 24, "multi-favourite save uses V24");
         using (var profile = new LocalProfile(path)) {
             check(profile.FavoriteHeroes("HERO_08").SequenceEqual(new[] { "HERO_08a", "HERO_08b" }),
                 "multiple favourites XML round-trip with primary first");
@@ -114,14 +114,14 @@ internal static class FavoriteHeroSkinsTests
         saved.Save(legacyPath);
         byte[] v22 = File.ReadAllBytes(legacyPath);
         using (var migrated = new LocalProfile(legacyPath)) {
-            check((int)XDocument.Load(legacyPath).Root!.Element("Version")! == 23
-                && File.ReadAllBytes(legacyPath + ".v22.bak").SequenceEqual(v22), "V22 migrates to V23 with a byte-exact backup");
+            check((int)XDocument.Load(legacyPath).Root!.Element("Version")! == 24
+                && File.ReadAllBytes(legacyPath + ".v22.bak").SequenceEqual(v22), "V22 migrates to V24 with a byte-exact backup");
             check(migrated.FavoriteHeroes("HERO_08").SequenceEqual(new[] { "HERO_08a" })
                 && migrated.FavoriteHeroSkins["HERO_01"] == "HERO_01", "migration preserves the single favourite and explicit base hero");
             migrated.ToggleFavoriteHeroSkin("HERO_08", "HERO_08b", true);
         }
         using (var migrated = new LocalProfile(legacyPath))
-            check(migrated.FavoriteHeroes("HERO_08").SequenceEqual(new[] { "HERO_08a", "HERO_08b" }), "migrated V23 save retains ordered multi-favourites");
-        Console.WriteLine("PASS multiple favourite hero skins: auto-equip, toggle, primary order, base-hero fallback, atomic commits, ownership, validation and V23 migration");
+            check(migrated.FavoriteHeroes("HERO_08").SequenceEqual(new[] { "HERO_08a", "HERO_08b" }), "migrated V24 save retains ordered multi-favourites");
+        Console.WriteLine("PASS multiple favourite hero skins: auto-equip, toggle, primary order, base-hero fallback, atomic commits, ownership, validation and V24 migration");
     }
 }
