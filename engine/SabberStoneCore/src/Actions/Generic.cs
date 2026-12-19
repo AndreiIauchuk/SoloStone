@@ -99,6 +99,14 @@ namespace SabberStoneCore.Actions
 				return true;
 			};
 
+		// A repeated spell can still hit its dead target, but cannot move it back into hand.
+		internal static bool ReturnToHandFromEffect(IEntity source, Minion minion)
+		{
+			if (source != null && RepeatRules.IsRepeating(source) && minion.Zone == minion.Controller.GraveyardZone)
+				return false;
+			return ReturnToHandBlock(minion.Controller, minion);
+		}
+
 		public static Func<Controller, Minion, bool> ReturnToHandBlock
 			=> delegate (Controller c, Minion minion)
 			{
