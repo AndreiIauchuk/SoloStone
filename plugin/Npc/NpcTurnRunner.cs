@@ -162,6 +162,7 @@ public sealed class NpcTurnRunner
     public int Decisions { get; private set; }
     public int CappedDecisions { get; private set; }
     public int TurnSearchNodes { get; private set; }
+    private double turnBeamMs, turnReplyMs;
     public double NodeRate => nodeRate;
     internal void SeedNodeRate(double rate) { nodeRate = rate; }
     // Owner-thread search nodes this turn, finished and running decisions, lethal excluded (workers on the Deck): the
@@ -220,7 +221,7 @@ public sealed class NpcTurnRunner
         actions = pauseIndex = 0;
         SearchMilliseconds = FreezeSearchMilliseconds = CoveredSearchMilliseconds = ArtificialDelayMilliseconds = MaxSliceMilliseconds = 0;
         ClockCut = IdleTimedOut = false; job = null; decision = null;
-        ClockCuts = Decisions = CappedDecisions = TurnSearchNodes = ownerNodes = SearchFrames = LateExtendedDecisions = 0; ThinkWallMilliseconds = 0;
+        ClockCuts = Decisions = CappedDecisions = TurnSearchNodes = ownerNodes = SearchFrames = LateExtendedDecisions = 0; ThinkWallMilliseconds = 0; turnBeamMs = turnReplyMs = 0;
         latePoolSpent = 0; workersSince = -1;
         IdleWaits = IdleTimeouts = 0; IdleWaitedMilliseconds = 0;
         turnStarted = clock(); pausedMilliseconds = 0; pausedAt = -1;
@@ -286,15 +287,17 @@ public sealed class NpcTurnRunner
                 if (recorder.Enabled) recorder.OnDecision(current, selected, lethal, reuse,
                     searched, decisionSearch, decisionSlice);
                 double heapMb = decisionHeapPeak / 1048576.0, growthMb = Math.Max(0, decisionHeapPeak - decisionHeapStart) / 1048576.0;
+                var info = selected.SearchInfo;
+                turnBeamMs += info.BeamMs; turnReplyMs += info.ReplyMs;
                 log?.Invoke(string.Format(CultureInfo.InvariantCulture,
-                    "npc={0} turn={1} reuse={2} lethal={3} slice={4:F2} ms={5:F2} nodes={6} action={7} fallback={8} freeze={9:F2} limit={10:F0} cap={11} stop={12} wall={13:F0} lethalWorkers={14} latePool={15:F0} heapMB={16:F0} heapGrowthMB={17:F0} deepest={18} planCap={19} interrupted={20} validationCap={21} validationNodes={22} mistake={23} unscheduledNodes={24} validationCompared={25} validationDeadline={26} validationFallback={27} fastFinish={28} replan={29}",
+                    "npc={0} turn={1} reuse={2} lethal={3} slice={4:F2} ms={5:F2} nodes={6} action={7} fallback={8} freeze={9:F2} limit={10:F0} cap={11} stop={12} wall={13:F0} lethalWorkers={14} latePool={15:F0} heapMB={16:F0} heapGrowthMB={17:F0} deepest={18} planCap={19} interrupted={20} validationCap={21} validationNodes={22} mistake={23} unscheduledNodes={24} validationCompared={25} validationDeadline={26} validationFallback={27} fastFinish={28} replan={29} beamMs={30:F0} replyMs={31:F0} beamSteps={32} replySteps={33}",
                     profile.Id, current.Turn, reuse ? 1 : 0, lethal, decisionSlice, decisionSearch,
                     searched, selected.Action, selected.FallbackReason ?? "none", decisionFreeze, decisionLimit, decisionCap, selected.Stop, decisionWall, lethalWorkers, decisionPoolUsed,
                     heapMb, growthMb, decisionDeepest, selected.SearchInfo.PlanNodeCap, selected.SearchInfo.Interrupted ? 1 : 0,
                     selected.SearchInfo.ValidationNodeCap, selected.SearchInfo.ValidationNodes, selected.SearchInfo.Mistake,
                     selected.SearchInfo.UnscheduledNodes, selected.SearchInfo.ValidationCompared ? 1 : 0,
                     selected.SearchInfo.ValidationDeadline ? 1 : 0, selected.SearchInfo.ValidationFallback ? 1 : 0,
-                    selected.SearchInfo.FastFinish ?? "-", selected.SearchInfo.Replan ?? "-"));
+                    selected.SearchInfo.FastFinish ?? "-", selected.SearchInfo.Replan ?? "-", info.BeamMs, info.ReplyMs, info.BeamSteps, info.ReplySteps));
                 string costFlags = NpcDecisionCost.Flags(decisionWall / 1000, growthMb, decisionDeepest);
                 if (costFlags != null) log?.Invoke(string.Format(CultureInfo.InvariantCulture,
                     "npc={0} WARNING decision-cost={1} turn={2} turnDecision={3} thinkMs={4:F0} searchMs={5:F0} heapMB={6:F0} heapGrowthMB={7:F0} deepest={8} nodes={9} action={10}",
@@ -558,12 +561,12 @@ public sealed class NpcTurnRunner
         log?.Invoke(string.Format(CultureInfo.InvariantCulture,
             "npc={0} turn-summary turn={1} actions={2} wallMs={3:F0} searchMs={4:F0} pauseMs={5:F0} idleWaits={6} idleTimeouts={7} idleWaitMs={8:F0}"
             + " freezeMs={9:F0} nodes={10} decisions={11} clockCut={12} clockCuts={13} cappedDecisions={14} nodeRate={15:F2} thinkWallMs={16:F0}"
-            + " searchFrames={17} msPerFrame={18:F1} frameOtherMs={19:F1} pausedMs={20:F0} searchShare={21:F2} gcBytes={22} gcCollections={23} gcFullCollections={24}",
+            + " searchFrames={17} msPerFrame={18:F1} frameOtherMs={19:F1} pausedMs={20:F0} searchShare={21:F2} gcBytes={22} gcCollections={23} gcFullCollections={24} beamMs={25:F0} replyMs={26:F0}",
             profile.Id, current?.Turn ?? -1, actions, Math.Max(0, clock() - turnStarted), SearchMilliseconds, ArtificialDelayMilliseconds,
             IdleWaits, IdleTimeouts, IdleWaitedMilliseconds, FreezeSearchMilliseconds, TurnSearchNodes, Decisions, ClockCut ? 1 : 0,
             ClockCuts, CappedDecisions, nodeRate, ThinkWallMilliseconds,
             SearchFrames, SearchFrames == 0 ? 0 : SearchMilliseconds / SearchFrames, frameOther, pausedMilliseconds, SearchShare,
-            GC.GetTotalMemory(false), GC.CollectionCount(0) - gcTurnStart, GC.CollectionCount(GC.MaxGeneration) - gcFullTurnStart));
+            GC.GetTotalMemory(false), GC.CollectionCount(0) - gcTurnStart, GC.CollectionCount(GC.MaxGeneration) - gcFullTurnStart, turnBeamMs, turnReplyMs));
     }
     // Reserve belongs inside the one decision budget and is shared with the background deadline.
     private double SearchWindow(bool reserveFallback) => decisionLimit

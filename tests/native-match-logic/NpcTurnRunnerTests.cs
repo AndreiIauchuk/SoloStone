@@ -142,7 +142,7 @@ internal static class NpcTurnRunnerTests
                 Check(log.Count(l => l.Contains(" fastFinish=attack")) == 3 && log.Count(l => l.Contains(" fastFinish=none")) == 1,
                     "LOCAL_AI fastFinish field: " + string.Join("|", log.Where(l => l.Contains(" action="))));
             }
-            else Check(begins == 4 && reasons.All(r => r == "clock-cut") && log.Where(l => l.Contains(" action=")).All(l => l.Contains(" fastFinish=- ") && l.EndsWith(" replan=-")),
+            else Check(begins == 4 && reasons.All(r => r == "clock-cut") && log.Where(l => l.Contains(" action=")).All(l => l.Contains(" fastFinish=- ") && l.Contains(" replan=- beamMs=0 replyMs=0 beamSteps=0 replySteps=0")),
                 "ordinary fallback keeps searching: begins " + begins + " reasons " + string.Join(",", reasons));
         }
     }
@@ -320,7 +320,7 @@ internal static class NpcTurnRunnerTests
             "elite+ wall-aware caps " + string.Join(",", rig.Caps) + " at " + string.Join(",", rig.ActedAt));
         Check(rig.Runner.SearchShare > .3 && rig.Runner.SearchShare < .5, "measured search share " + rig.Runner.SearchShare);
         Check(rig.Log.Any(l => l.Contains(" turn-summary ") && l.Contains(" searchShare=") && l.Contains(" gcBytes=")
-            && l.Contains(" gcCollections=") && l.Contains(" pausedMs=0")), "turn summary lacks share/GC fields");
+            && l.Contains(" gcCollections=") && l.Contains(" pausedMs=0") && l.Contains(" beamMs=") && l.Contains(" replyMs=")), "turn summary lacks share/GC/phase fields");
 
         // Nozdormu: a 15 s turn deadline clamps the guard to 10 s (5 s reserve); the plan still finishes by nodes.
         var timed = new WallRig(profile, 1, .5, 2000, 15000); timed.Runner.Start(); timed.Run();

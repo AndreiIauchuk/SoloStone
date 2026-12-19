@@ -482,6 +482,7 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
         Result = new GoldenDecision(line[0], value, nodes + BackgroundNodes, line.Count, stop.ToString(), null, candidates);
         searchInfo.PlanNodeCap = PlanningCap; searchInfo.Interrupted = interrupted; searchInfo.Reused = PlanReused;
         searchInfo.Replan = PlanReused ? "reused" : Lethal.Outcome == LethalOutcome.Found ? "lethal" : pilot.ReplanReason;
+        if (planner != null) { searchInfo.BeamMs = planner.BeamMs; searchInfo.ReplyMs = planner.ReplyMs; searchInfo.BeamSteps = planner.BeamSteps; searchInfo.ReplySteps = planner.ReplySteps; }
         Result.SearchInfo = searchInfo;
         // Workers have joined: say so if every simulated action was discarded as private history (#81).
         view.ReportAllDiscarded();

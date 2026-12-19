@@ -332,6 +332,9 @@ public sealed class DecisionSearchInfo
 {
     public int PlanNodeCap, ValidationNodeCap, ValidationNodes, UnscheduledNodes;
     public double SearchBudgetMilliseconds;
+    // Telemetry: own-turn beam vs reply-scoring wall ms and steps of the main planner (0 when the plan was reused).
+    public double BeamMs, ReplyMs;
+    public int BeamSteps, ReplySteps;
     public bool Interrupted, Reused, ValidationCompared, ValidationDeadline, ValidationFallback;
     public string Mistake = "none";
     // Live runner only (null/0 on the node-budget harness path, so harness records keep their shape).

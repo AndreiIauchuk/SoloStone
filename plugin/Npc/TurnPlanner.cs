@@ -593,6 +593,9 @@ public sealed class TurnPlannerJob : INodeJob
     internal int DiagnosticFinalists => scored.Count;
     internal int DiagnosticOwnNodes => beam.Nodes;
     internal Action<TurnLine, string> ObserveLeaf { get; set; }
+    // Telemetry only: wall time and steps spent in the own-turn beam vs reply scoring; never read by the search.
+    internal double BeamMs, ReplyMs;
+    internal int BeamSteps, ReplySteps;
     private readonly FairBotState root;
     private readonly NpcProfile profile;
     private readonly DeckPlanEvaluator evaluator;
@@ -729,7 +732,9 @@ public sealed class TurnPlannerJob : INodeJob
         if (IsDone) return;
         steps++;
         if (!beam.IsDone) {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             beam.StepNode();
+            BeamMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; BeamSteps++;
             if (beam.IsDone && beam.ScoredLeaves.Any(n => n.Value >= 999000)) { Finish(); return; }
         }
         else if (refit && !refitted) {
@@ -836,7 +841,11 @@ public sealed class TurnPlannerJob : INodeJob
                 TurnSearchTrace.Observe?.Invoke("finalist", leaves[index].Actions, leaves[index].Value);
                 reply = ReplyModel.Job(leaves[index].State, profile, seed, evaluator, played, replyNodes, replyK);
             }
-            if (!reply.IsDone) reply.StepNode();
+            if (!reply.IsDone) {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                reply.StepNode();
+                ReplyMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; ReplySteps++;
+            }
             if (reply.IsDone) {
                 var line = leaves[index++]; line.ValueBeforeReply = line.Value;
                 line.Value = reply.Value; line.Survival = reply.Survival;
