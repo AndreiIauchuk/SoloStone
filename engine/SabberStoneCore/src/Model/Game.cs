@@ -868,10 +868,12 @@ namespace SabberStoneCore.Model
 				PowerHistory.Add(opening = PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, Id, "", -1, 0, effectIndex: -1));
 
 			// getting first player
-			FirstPlayer = _gameConfig.StartPlayer < 0
+			// Assign once: the FirstPlayer setter never clears the previous holder's tag, so a second
+			// assignment would leave both players tagged FIRST_PLAYER and the getter would keep Player 1.
+			var ordinaryFirst = _gameConfig.StartPlayer < 0
 				? _players[Random.Next(0, 2)]
 				: _players[_gameConfig.StartPlayer - 1];
-			FirstPlayer = CardSets.Client.Sets.AyaLotusKingpin.FirstPlayer(this, FirstPlayer);
+			FirstPlayer = CardSets.Client.Sets.AyaLotusKingpin.FirstPlayer(this, ordinaryFirst);
 			CurrentPlayer = FirstPlayer;
 
 			Log(LogLevel.INFO, BlockType.PLAY, "Game", !Logging ? "" : $"Starting Player is {CurrentPlayer.Name}.");

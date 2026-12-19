@@ -148,7 +148,7 @@ internal static class MonsterHuntRounds2To3Proof
     }
 
     internal static Game Fight(string boss, string[] humanBoard = null, string[] bossBoard = null, string[] bossDeck = null,
-        string weapon = null, bool humanFirst = false)
+        string weapon = null, bool humanFirst = false, long seed = 1)
     {
         var game = new Game(new GameConfig {
             Player1HeroCard = Cards.FromId("GILA_600h"), Player2HeroCard = Cards.FromId("GILA_BOSS_" + boss),
@@ -156,7 +156,7 @@ internal static class MonsterHuntRounds2To3Proof
             Player2Deck = (bossDeck ?? Enumerable.Repeat("CS2_182", 15)).Select(Cards.FromId).ToList(),
             Player1StartingBoard = humanBoard, Player2StartingBoard = bossBoard,
             Player2StartingWeapon = weapon, StartPlayer = humanFirst ? 1 : 2,
-            SkipCoin = true, SkipMulligan = true, Shuffle = false, History = true,
+            SkipCoin = true, SkipMulligan = true, Shuffle = false, History = true, RandomSeed = seed,
         });
         game.StartGame();
         return game;

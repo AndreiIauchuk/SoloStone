@@ -3323,7 +3323,10 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_613", new CardDef(new Power
 			{
-				PowerTask = ComplexTask.SummonRandomMinionNumberTag(GameTag.COST)
+				// RandomMinionNumberTask reads the cost bucket from the stack; set the 2-Cost bucket first.
+				PowerTask = ComplexTask.Create(
+					new FuncNumberTask((IPlayable p) => 2),
+					ComplexTask.SummonRandomMinionNumberTag(GameTag.COST))
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
