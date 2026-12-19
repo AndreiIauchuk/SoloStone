@@ -6864,15 +6864,31 @@ public sealed class NativeMatch
             return new PowerHistoryData { ShuffleDeck = new PegasusGame.PowerHistoryShuffleDeck { PlayerId = shuffleDeck.PlayerId } };
 #endif
         if (entry is SabberStoneCore.Kettle.PowerHistoryMetaData meta)
+        {
+            var info = meta.Info == null ? new List<int>() : new List<int>(meta.Info);
+            // A select-spell's info names the entities its FX resolves on; an entity the human cannot see would
+            // leak a hidden position, so apply the same disclosure check a visible SUB_SPELL_START passes.
+            if ((int)meta.Type == (int)SabberStoneCore.Enums.MetaDataType.EFFECT_SELECTION)
+            {
+#if ENGINE_SOURCE
+                // A row inside a block whose owning source is hidden from the human (an opponent's unrevealed
+                // card) still carries the card-specific branch Data, so suppress the whole row the way an
+                // invisible SUB_SPELL_START is suppressed (the same publicOrigin check).
+                if (!(visualBlockSources.Count > 0 && revealedEntities.Contains(visualBlockSources.Peek())
+                    && !IsHiddenFromHuman(visualBlockSources.Peek(), null))) return null;
+#endif
+                info.RemoveAll(id => !(revealedEntities.Contains(id) && !IsHiddenFromHuman(id, null)));
+            }
             return new PowerHistoryData
             {
                 MetaData = new PegasusGame.PowerHistoryMetaData
                 {
-                    Info = meta.Info == null ? new List<int>() : new List<int>(meta.Info),
+                    Info = info,
                     Type = (HistoryMeta.Type)(int)meta.Type,
                     Data = meta.Data
                 }
             };
+        }
         if (entry is PowerHistoryChangeEntity change)
         {
             EngineHistoryEntity entity = change.Entity;
