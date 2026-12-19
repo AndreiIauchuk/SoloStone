@@ -227,7 +227,7 @@ internal sealed class ControlRequest
     internal bool Mutation => Command == "handover-continue" || Command == "cancel-target" || Command == "recover-choice" || Command == "act" || Command == "end-turn" || Command == "mulligan-confirm" || Command == "concede" || Command == "choose" || Command == "press" || Command == "shop-purchase"
         || Command == "squelch" || Command == "unsquelch" || Command == "emote" || Command == "npc-emote" || Command == "npc-concede" || Command == "human-defeat" || Command == "premium-unlock-prepare" || Command == "ui-hover" || Command == "ui-unhover" || Command == "ui-escape" || Command == "choice-click" || Command == "entity-drag" || Command == "ui-drag" || Command == "ui-scroll" || Command == "open-packs" || Command == "achievement-prime" || Command == "turn-timer-debug" || Command == "spell-stall-arm"
         || Command == "craft-token-grant" || Command == "collection-jump" || Command == "gold-grant" || Command == "shop-quantity-type"
-        || Command == "clipboard-set" || Command == "collection-paste-check"
+        || Command == "clipboard-set" || Command == "collection-paste-check" || Command == "cash-in-rank"
 #if !SOLOSTONE_RELEASE
         || Command == "sandbox-stage"
 #endif
@@ -247,7 +247,13 @@ internal sealed class ControlRequest
         {
             case "hello": extras = "runId token"; Text("runId"); Text("token"); break;
             case "state": case "export-card-db": case "shop-catalog": case "export-cardbacks": case "export-coins": case "npc-cardbacks": case "cosmetics-state":
-            case "achievements-state": case "save-catalog": case "pet-database": extras = ""; break;
+            case "achievements-state": case "save-catalog": case "pet-database": case "ladder-season-status": extras = ""; break;
+            // Lab builds only: cash in the active format's season (the same atomic transaction the Options plank runs).
+            case "cash-in-rank":
+                extras = "format";
+                if (Has("format") && Text("format") != "Standard" && Text("format") != "Classic" && Text("format") != "Wild")
+                    throw new FormatException("Invalid format");
+                break;
             case "buttons": extras = "dump"; if (Has("dump")) Integer("dump", 0, 1); break;
             case "npc-queue": extras = "count mode"; Integer("count", 1, 1000); if (Has("mode") && Text("mode") != "ranked" && Text("mode") != "casual") throw new FormatException("Invalid mode"); break;
             case "cosmetic-check": extras = "productIds"; if (Has("productIds")) ProductIds(); break;

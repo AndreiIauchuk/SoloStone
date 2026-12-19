@@ -378,6 +378,23 @@ public sealed class LocalProfileData
     [XmlIgnore] public bool WildCasualRatingSpecified { get => WildCasualRating.HasValue; set { } }
     public double? CasualRating;
     [XmlIgnore] public bool CasualRatingSpecified { get => CasualRating.HasValue; set { } }
+    // #608 cash in rank: the current ladder season per format (absent = 1; written only once above 1) and, per format,
+    // the ranked match count the last cash-in reset the ladder after (0 = none), so ValidateLadderCore can restart the
+    // receipt replay from a fresh ladder at that point. Season cash-ins keep their own receipt list.
+    public int StandardSeason;
+    public bool ShouldSerializeStandardSeason() => StandardSeason != 0;
+    public int ClassicSeason;
+    public bool ShouldSerializeClassicSeason() => ClassicSeason != 0;
+    public int WildSeason;
+    public bool ShouldSerializeWildSeason() => WildSeason != 0;
+    public int StandardSeasonResetMatch;
+    public bool ShouldSerializeStandardSeasonResetMatch() => StandardSeasonResetMatch != 0;
+    public int ClassicSeasonResetMatch;
+    public bool ShouldSerializeClassicSeasonResetMatch() => ClassicSeasonResetMatch != 0;
+    public int WildSeasonResetMatch;
+    public bool ShouldSerializeWildSeasonResetMatch() => WildSeasonResetMatch != 0;
+    public List<LocalSeasonCashIn> SeasonCashIns = new List<LocalSeasonCashIn>();
+    public bool ShouldSerializeSeasonCashIns() => SeasonCashIns != null && SeasonCashIns.Count != 0;
     // Last play mode picked in the native format picker: "Casual", or absent for Standard ranked.
     public string PlayMode;
     public LocalAchievementState Achievements = new LocalAchievementState();
@@ -674,7 +691,8 @@ public sealed partial class LocalProfile : IDisposable
     // Includes Underground Arena and its redrafts.
     // Every V21 save upgrades with a .v21.bak backup, and the launcher will not roll back to V21 over a V22 save.
     // V23: bonus reward receipts can grant ownership that V22 releases cannot read.
-    private const int CurrentVersion = 23;
+    // V24: V23 replays the full ranked history without season boundaries and rejects a reset ladder.
+    private const int CurrentVersion = 24;
     internal const int SaveVersion = CurrentVersion;
     internal const string ClassicFormat = "Classic";
     internal const string StandardFormat = "Standard";
@@ -864,7 +882,7 @@ public sealed partial class LocalProfile : IDisposable
 
     // Versions the constructor loads (older ones are upgraded in place). The startup preflight shares this so the two cannot drift.
     internal static bool IsSupportedVersion(int version) =>
-        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == 18 || version == 19 || version == 20 || version == 21 || version == 22 || version == CurrentVersion;
+        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == 18 || version == 19 || version == 20 || version == 21 || version == 22 || version == 23 || version == CurrentVersion;
 
     public LocalProfile(string path) : this(path, false) { }
 
@@ -2356,6 +2374,10 @@ public sealed partial class LocalProfile : IDisposable
         WildLadderCalibration = data.WildLadderCalibration == null ? null : Clone(data.WildLadderCalibration),
         WildLegendDeck = data.WildLegendDeck == null ? null : Clone(data.WildLegendDeck),
         WildCasualRating = data.WildCasualRating, CasualRating = data.CasualRating, PlayMode = data.PlayMode,
+        StandardSeason = data.StandardSeason, ClassicSeason = data.ClassicSeason, WildSeason = data.WildSeason,
+        StandardSeasonResetMatch = data.StandardSeasonResetMatch, ClassicSeasonResetMatch = data.ClassicSeasonResetMatch,
+        WildSeasonResetMatch = data.WildSeasonResetMatch,
+        SeasonCashIns = data.SeasonCashIns.Select(SeasonCopy).ToList(),
         LadderCalibration = data.LadderCalibration == null ? null : new LocalLadderCalibration {
             Version = data.LadderCalibration.Version, MatchCount = data.LadderCalibration.MatchCount
         },
@@ -3468,7 +3490,7 @@ internal static class LocalProfileBackups
     internal static Action<string> Log = null;
     internal static Func<DateTime> UtcNow = () => DateTime.UtcNow;
     internal static Exception LastError { get; private set; }
-    private static readonly Regex IdPattern = new Regex(@"\A[0-9]{8}T[0-9]{9}Z-(startup|match|abandon|pack|purchase|pre-restore)-[0-9a-f]{8}\z");
+    private static readonly Regex IdPattern = new Regex(@"\A[0-9]{8}T[0-9]{9}Z-(startup|match|abandon|pack|purchase|season|pre-restore)-[0-9a-f]{8}\z");
     private static readonly Regex HashPattern = new Regex(@"\A[0-9a-f]{64}\z");
     private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
 

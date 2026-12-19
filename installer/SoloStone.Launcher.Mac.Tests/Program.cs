@@ -666,6 +666,15 @@ static class Program
         Check(MacInstaller.SyncBundledPayloadIfNeeded(r.Root, stale, saves) == null, "a payload for an older save schema is refused");
         Check(File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7", "a refused schema change changes nothing");
         Check(InstallRecord.Load(r.Root).ReleaseVersion == "0.7.0", "a refused schema change keeps the record");
+
+        string profile = Path.Combine(saves, "profile.xml");
+        string reset = File.ReadAllText(profile).Replace("<Version>23</Version>", "<Version>24</Version>")
+            .Replace("</LocalProfileData>", "<StandardSeason>2</StandardSeason></LocalProfileData>");
+        File.WriteAllText(profile, reset);
+        string beforeSeasons = BundleDir(Path.Combine(temp, "bundle-v23"), "0.8.0", "payload-v23", 23);
+        Check(Saves.Scan(saves).MaxVersion == 24 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeSeasons, saves) == null
+            && File.ReadAllText(profile) == reset && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V23 bundle cannot replace the payload over a V24 season reset");
     }
 
     // #9: a cancelled or space-refused upgrade never costs the existing rollback backup.

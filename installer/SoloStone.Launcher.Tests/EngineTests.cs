@@ -861,6 +861,25 @@ static partial class Program
         Check(File.ReadAllText(bonusPath) == ProfileXml(22) && bonus.Engine().Rollback().Outcome == RollbackOutcome.Done,
             "restoring V22 save permits rollback to V22");
 
+        var season=NewFixture(temp,profile:ProfileXml(23),saveSchema:23);
+        Check(Update(season,"2.0.0",24).Outcome==UpdateOutcome.Swapped,"swap from V23 to season resets V24");
+        string seasonCode=season.Code, seasonPath=Path.Combine(season.Saves,"profile.xml");
+        string resetSave=ProfileXml(24).Replace("</LocalProfileData>",
+            "<StandardSeason>2</StandardSeason><StandardSeasonResetMatch>1</StandardSeasonResetMatch>"
+            +"<SeasonCashIns><LocalSeasonCashIn><Season>2</Season><ResetMatchCount>1</ResetMatchCount></LocalSeasonCashIn></SeasonCashIns></LocalProfileData>");
+        File.WriteAllText(seasonPath,resetSave);
+        var timeout=season.Engine().ReportHealth(HealthOutcome.RetryLater,"First start timed out.");
+        Check(!timeout.Restored && season.Engine().JournalActive && season.Code==seasonCode && File.ReadAllText(seasonPath)==resetSave,
+            "a V24 reset blocks automatic rollback to V23");
+        var rollback=season.Engine().Rollback();
+        Check(rollback.Outcome==RollbackOutcome.SaveSchemaTooNew && rollback.OffersBackup
+            && new Backups(season.Root).Verified(rollback.BackupId).SaveSchema==23
+            && season.Code==seasonCode && File.ReadAllText(seasonPath)==resetSave,
+            "manual rollback offers the V23 backup and leaves the V24 save intact");
+        season.Engine().RestoreBackup(rollback.BackupId);
+        Check(File.ReadAllText(seasonPath)==ProfileXml(23) && season.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "the original V23 backup allows rollback");
+
         // The same number on both sides is what lets a rollback through: two releases sharing V21 roll back over each other's save.
         var sameNumber=NewFixture(temp,profile:ProfileXml(21),saveSchema:21);
         Check(Update(sameNumber,"2.0.0",21).Outcome==UpdateOutcome.Swapped,"swap between two V21 releases");

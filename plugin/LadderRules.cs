@@ -229,6 +229,28 @@ public static class LadderRules
     }
 
     private static int Clamp(int value, int min, int max) => Math.Max(min, Math.Min(max, value));
+
+    // #608 Cash in rank: the end-of-season chest for the rank reached, paid once per cash-in. Bronze 10 (indices 0-2)
+    // has nothing to cash in and returns null. Tiers follow the real league boundaries (30 stars per league, 3 per rank).
+    public static SeasonChest SeasonCashInReward(int starIndex, bool legend = false)
+    {
+        if (starIndex < 0 || starIndex > LegendIndex) throw new ArgumentException("Invalid star index.");
+        if (starIndex < 3 && !legend) return null;
+        // Each fifth rank adds to the prior chest. The five-win card back is independent of rank.
+        int stars = legend ? LegendIndex : starIndex;
+        return new SeasonChest {
+            Tier = stars < 15 ? null : RankName(stars / 15 * 15),
+            Packs = stars / 30,
+            Rares = stars < 15 ? 0 : stars < 45 ? 1 : stars < 75 ? 3 : stars < 105 ? 5 : 7,
+            Epics = stars >= DiamondFiveIndex ? 1 : 0
+        };
+    }
+
+    public sealed class SeasonChest
+    {
+        public string Tier;
+        public int Packs, Rares, Epics;
+    }
 }
 
 // #37 Standard Casual (owner 2026-10-28): a hidden matchmaking rating, never shown and never read by the ladder. Seeded from

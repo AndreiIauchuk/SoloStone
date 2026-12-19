@@ -24,6 +24,7 @@ internal static class ResultsRegressionTests
         MatchTierTimeoutRetiresDone(true);
         PlayerWaitIsNotATimeout();
         BoundaryFormFollowsLastMove();
+        LifetimeGamesSplitFromSeasonGames();
         CatchUpTierFailureRequiresContinue(true);
         CatchUpTierFailureRequiresContinue(false);
         CatchUpGuardsReleaseAfterCompletion();
@@ -743,6 +744,30 @@ internal static class ResultsRegressionTests
             Done = done;
             if (Throw) throw new InvalidOperationException("tier presenter failed");
         }
+    }
+
+    // #615 review: the Legend numbering reads lifetime ranked games, so a cash-in reset must shrink the season
+    // counters without shrinking the lifetime ones.
+    private static void LifetimeGamesSplitFromSeasonGames()
+    {
+        var first = ResultsTests.Match("lifetime-1", "Won", 20, 21);
+        var second = ResultsTests.Match("lifetime-2", "Won", 21, 22);
+        var third = ResultsTests.Match("lifetime-3", "Won", 22, 23);
+        var afterReset = LocalResultsReceipt.FromHistory(new[] { first, second, third }, third, seasonReset: 1);
+        Check(afterReset.SeasonGamesBefore == 1 && afterReset.SeasonGamesAfter == 2,
+            "season counters skip the matches the cash-in reset away");
+        Check(afterReset.LifetimeGamesBefore == 2 && afterReset.LifetimeGamesAfter == 3,
+            "lifetime counters keep every earlier ranked game across a cash-in");
+        var casual = ResultsTests.Match("lifetime-casual", "Won", 22, 23);
+        casual.Mode = CasualRules.Mode;
+        var withCasual = LocalResultsReceipt.FromHistory(new[] { first, second, casual, third }, third, seasonReset: 1);
+        Check(withCasual.LifetimeGamesBefore == 2 && withCasual.LifetimeGamesAfter == 3
+            && withCasual.SeasonGamesBefore == 1 && withCasual.SeasonGamesAfter == 2,
+            "Casual games count in neither the season nor the lifetime ranked counters");
+        var firstGame = LocalResultsReceipt.FromHistory(new[] { first }, first, seasonReset: 0);
+        Check(firstGame.LifetimeGamesBefore == 0 && firstGame.LifetimeGamesAfter == 1,
+            "a profile's first ranked game numbers Legend from zero before, one after");
+        Console.WriteLine("PASS LifetimeGamesSplitFromSeasonGames");
     }
 
     private static void BoundaryFormFollowsLastMove()

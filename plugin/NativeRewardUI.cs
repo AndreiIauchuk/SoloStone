@@ -165,6 +165,16 @@ internal static class NativeRewardUI
     {
         if (!__runOriginal) return false;
         if (NativeAchievementToast.Active || NativeResultsUI.BlocksEscape) { __result = true; return false; }
+        // In the picker Escape normally opens the game menu. Give an open season reveal
+        // the same priority as match rewards, and let its own Done/Next handle the click.
+        if (NativeCashInRank.ShowingSeasonBoxes)
+        {
+            var boxes = RewardBoxesDisplay.Get();
+            if ((bool)AccessTools.Field(typeof(RewardBoxesDisplay), "m_doneButtonFinishedShown").GetValue(boxes)
+                && boxes.m_DoneButton.m_button.activeSelf) boxes.m_DoneButton.TriggerRelease();
+            __result = true;
+            return false;
+        }
         // Deck Guide pages: with no dialog up between two pages Escape must not open the Game Menu over the picker.
         if (NativeDeckPickerGuide.Open) { __result = true; return false; }
         // #57 Escape over the welcome reward scroll dismisses it (its own Hide); while it loads Escape does nothing.
@@ -1203,6 +1213,13 @@ internal static class NativeRewardUI
 
     private static bool BeforeRewardNavigateBack(RewardBoxesDisplay __instance, ref bool __result)
     {
+        // Escape invokes navigation directly, bypassing Done's fade and completion callback.
+        // On the last page use the same idempotent fade for both dismissal paths.
+        if (RewardBoxesDisplay.Get() == __instance && NativeCashInRank.ShowingSeasonBoxes)
+        {
+            Required(typeof(RewardBoxesDisplay), "FadeFullscreenEffectsOut").Invoke(__instance, null);
+            return true;
+        }
         if (__instance != display) return true;
         if (phase == LocalRewardPhase.Closing) { __result = true; return false; }
         int complete = (1 << rewards.Count) - 1;
@@ -1230,7 +1247,8 @@ internal static class NativeRewardUI
 
     private static bool SuppressOwnedArenaNarrative(ref bool __result)
     {
-        if (!LocalRewardPresentation.SuppressArenaNarrative(display != null, RewardBoxesDisplay.Get() == display, phase)) return true;
+        if (!NativeCashInRank.ShowingSeasonBoxes
+            && !LocalRewardPresentation.SuppressArenaNarrative(display != null, RewardBoxesDisplay.Get() == display, phase)) return true;
         narrativeSuppressions++;
         __result = false;
         return false;

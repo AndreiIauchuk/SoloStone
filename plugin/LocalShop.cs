@@ -27,6 +27,13 @@ public sealed class LocalCraftReceipt {
     public long DustDelta; public LocalTokenRarity? TokenRarity; public int TokenDelta; public bool Undoable;
 }
 public sealed class LocalLadderCalibration { public int Version; public int MatchCount; }
+// #608 cash in rank: what one season cash-in paid and reset. Immutable history like the run reward receipts.
+public sealed class LocalSeasonCashIn {
+    public int Season; public string Format; public string RankLabel; public int Stars; public int ResetMatchCount;
+    public int Gold; public long Dust; public string PackType; public int PackCount; public string Utc;
+    public int RewardVersion; public int CardBackId;
+    public List<string> Cards = new List<string>();
+}
 public sealed class LocalLadderState {
     public int StarIndex; public int Multiplier; public int StreakWins; public double? HiddenRating;
     public int PlacementGames; public int BestStarIndex; public bool LegendReached;
@@ -1542,6 +1549,9 @@ public sealed partial class LocalProfile
                 || !skins.Add(match.BonusHeroSkinId)))
                 throw new InvalidOperationException("Invalid bonus hero skin provenance.");
         }
+        foreach (var receipt in p.SeasonCashIns)
+            if (receipt?.CardBackId > 0 && (!LocalShop.HistoricalBonusBacks.Contains(receipt.CardBackId) || !backs.Add(receipt.CardBackId)))
+                throw new InvalidOperationException("Invalid season card back provenance.");
         if (!recipes.SetEquals(p.OwnedRecipes) || !backs.SetEquals(p.OwnedCardBacks) || !coins.SetEquals(p.OwnedCoins) || !skins.SetEquals(p.OwnedHeroSkins)
             || !themes.SetEquals(p.OwnedHubThemes) || !boards.SetEquals(p.OwnedBoards) || !pets.SetEquals(p.OwnedPets))
             throw new InvalidOperationException("Ownership differs from purchase receipts.");
