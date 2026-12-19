@@ -178,8 +178,7 @@ namespace SabberStoneCore.Model
 						case GameTag.SECRET:
 							IsSecret = true;
 							break;
-						// 1192 is the Sidequest tag; Sidequests use the Quest zone/runtime while staying excluded from opening mulligan.
-						case (GameTag)1192 when tag.TagValue != 0:
+						case GameTag.SIDEQUEST when tag.TagValue != 0:
 						case GameTag.QUEST:
 							IsQuest = true;
 							break;

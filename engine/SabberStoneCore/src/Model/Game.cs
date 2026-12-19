@@ -1037,18 +1037,20 @@ namespace SabberStoneCore.Model
 
 			_players.ToList().ForEach(p =>
 			{
-				// quest draw if there is
-				// Tag 1192 marks a Sidequest; Sidequests are not part of this guaranteed Quest draw.
-				IPlayable quest = p.DeckZone.FirstOrDefault(q => q is Spell spell && spell.IsQuest && spell.Card[(GameTag)1192] == 0);
-				if (quest != null && !BossRules.DrawsNothing(p)) Generic.Draw(p, quest); else Deal(p);
-				Deal(p);
-				Deal(p);
+				if (!BossRules.DrawsNothing(p))
+				{
+					// Reserve normal slots before drawing. Questlines can lack QUEST, and a
+					// Sidequest may have IsQuest for effect processing. Preserve deck order within each group.
+					int slots = p == FirstPlayer ? 3 : 4;
+					var reserved = p.DeckZone.Where(q => q is Spell && q.Card[GameTag.SIDEQUEST] == 0
+						&& (q.Card[GameTag.QUEST] != 0 || q.Card[QuestRules.QuestlineTag] != 0))
+						.OrderBy(q => q.Card[QuestRules.QuestlineTag] != 0).Take(slots).ToArray();
+					foreach (var quest in reserved) Generic.Draw(p, quest);
+					for (int i = reserved.Length; i < slots; i++) Deal(p);
+				}
 
 				if (p != FirstPlayer)
 				{
-					// 4th card for second player
-					Deal(p);
-
 					// Run modes can withhold the Coin (Dungeon Run's bosses get none); the fourth card stays.
 					if (!_gameConfig.SkipCoin)
 					{

@@ -915,7 +915,7 @@ namespace SabberStoneCore.Tasks
 			Game g = c.Game;
 			Util.DeepCloneableRandom rnd = g.Random;
 			// Iterate through the play history of the controller.
-			foreach (PlayHistoryEntry history in c.PlayHistory)
+			foreach (PlayHistoryEntry history in c.PlayHistory.ToArray())
 			{
 				if (history.SourceCard.Type != CardType.SPELL)
 					continue;

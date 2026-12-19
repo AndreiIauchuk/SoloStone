@@ -111,7 +111,8 @@ namespace SabberStoneCore.Model.Entities
         // SET keyword effects already did this, an ADD left the minion exhausted.
         internal void UpdateAttackReadinessAfterKeywordGain()
         {
-            if (Zone != Controller.BoardZone || BoardEntryTurn != Game.Turn || Controller != Game.CurrentPlayer) return;
+            if (Controller == null || Zone != Controller.BoardZone || BoardEntryTurn != Game.Turn
+                || Controller != Game.CurrentPlayer) return;
             if (IsDormant || NumAttacksThisTurn >= Actions.CombatRules.AttackLimit(this)) return;
             if (HasCharge)
             {
@@ -658,7 +659,8 @@ namespace SabberStoneCore.Model.Entities
             {
                 bool hadRush = IsRush;
                 this[GameTag.RUSH] = value ? 1 : 0;
-                if (hadRush && !IsRush) UpdateAttackReadinessAfterKeywordLoss();
+                if (!hadRush && IsRush) UpdateAttackReadinessAfterKeywordGain();
+                else if (hadRush && !IsRush) UpdateAttackReadinessAfterKeywordLoss();
             }
 		}
 

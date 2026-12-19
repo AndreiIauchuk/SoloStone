@@ -210,7 +210,7 @@ namespace SabberStoneCore.Kettle
                 tags[GameTag.REWIND] = playable[GameTag.REWIND];
                 tags[GameTag.USED_REWIND] = playable[GameTag.USED_REWIND];
             }
-            if (playable.Card[(GameTag)1192] != 0) tags[(GameTag)1192] = playable.Card[(GameTag)1192];
+            if (playable.Card[GameTag.SIDEQUEST] != 0) tags[GameTag.SIDEQUEST] = playable.Card[GameTag.SIDEQUEST];
             if (!(playable is Spell) || !QuestDefinition.TryGet(playable.Card.AssetId, out var definition)) return;
             tags[GameTag.QUEST] = playable[GameTag.QUEST];
             tags[GameTag.QUEST_PROGRESS] = playable[GameTag.QUEST_PROGRESS];

@@ -318,7 +318,8 @@ namespace SabberStoneCore.Actions
 				}
 
                 AutoPlayRules.DrainDiscover(c);
-                DiscoverRealRules.DrainMaps(c);
+                // An automatic spell temporarily hides the outer choice. Let the player's answer drain its Map.
+                if (c[AutomaticDecisionTag] == 0) DiscoverRealRules.DrainMaps(c);
 				return true;
 			};
 
