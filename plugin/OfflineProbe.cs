@@ -324,7 +324,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
 #endif
         GoldenPilot.ConfigureLethalHost(launch.Deck);
         Logger.LogInfo("NPC_LETHAL_MODE host=" + (launch.Deck ? "deck" : "windows")
-            + " workers=" + (GoldenPilot.ParallelLethalEnabled ? 2 : 1) + " replyParallel=" + (GoldenPilot.ParallelReplyEnabled ? 1 : 0));
+            + " workers=" + (GoldenPilot.ParallelLethalEnabled ? 2 : 1) + " replyParallel=" + (GoldenPilot.ParallelReplyEnabled ? 1 : 0) + " replyWorkers=" + GoldenPilot.ReplyWorkers);
         // Lanes 1-3 are windowed test clients: keep them out of the owner's way and out of the shared display options.
         if (launch.LaneId != 0) LaneWindow.Install(harmony, Logger);
         StartupTiming.Mark("lethal-lane-window");
