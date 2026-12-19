@@ -1369,7 +1369,15 @@ namespace SabberStoneCore.Model
 			if (OneTurnEffects.Count > 0)
 			{
 				foreach ((int id, IEffect eff) in OneTurnEffects)
-					eff.RemoveFrom(IdEntityDic[id]);
+				{
+					var target = IdEntityDic[id];
+					// Generic weapon modifiers undo raw tag changes, bypassing the history setter.
+					var weapon = History && eff is GenericEffect<ATK, Playable> ? target as Weapon : null;
+					int before = weapon?.AttackDamage ?? 0;
+					eff.RemoveFrom(target);
+					if (weapon != null && weapon.AttackDamage != before)
+						PowerHistory.Add(PowerHistoryBuilder.TagChange(id, GameTag.ATK, weapon.AttackDamage));
+				}
 				
 				OneTurnEffects.Clear();
 			}
