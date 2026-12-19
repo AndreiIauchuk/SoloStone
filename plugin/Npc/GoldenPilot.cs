@@ -9,12 +9,17 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
 {
     // Defaults off; validated source-engine Deck startup opts in. Windows lanes stay serial.
     public static bool ParallelLethalEnabled { get; set; }
+    // Scores a reply's hand samples on worker tasks (results equal serial). Off by default; the validated Deck host
+    // opts in with SOLOSTONE_PARALLEL_REPLY=1, or set this property directly.
+    public static bool ParallelReplyEnabled { get; set; }
     internal static void ConfigureLethalHost(bool deck)
     {
 #if ENGINE_SOURCE
         ParallelLethalEnabled = deck;
+        ParallelReplyEnabled = deck && Environment.GetEnvironmentVariable("SOLOSTONE_PARALLEL_REPLY") == "1";
 #else
         ParallelLethalEnabled = false;
+        ParallelReplyEnabled = false;
 #endif
     }
     internal Action<TurnPlannerJob> ObservePlanner { get; set; }
@@ -299,7 +304,7 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
     public bool BackgroundClock => parallel != null;
     public bool BackgroundRunning => parallel != null && !parallel.IsDone;
     public void LimitBackground(double milliseconds) { parallel?.LimitMilliseconds(milliseconds); }
-    public bool Waiting => parallel != null && !parallel.IsDone
+    public bool Waiting => (validation ?? planner)?.ReplyWaiting == true || parallel != null && !parallel.IsDone
         && (planner != null && planner.IsDone || !Preparing && cap <= (minimum?.Nodes ?? 0));
     public void PollBackground() { parallel?.Poll(); }
     public void StopBackground() { parallel?.Stop(); }

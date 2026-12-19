@@ -239,21 +239,21 @@ public static class KnowledgeTests
         SabberStoneCore.Actions.TurnQueueRules.Prepend(g, g.Player2, g.Player2);
         var job = ReplyModel.Job(View(g), NpcCatalog.All[0], 5, new DeckPlanEvaluator(DeckPlans.DragonWarrior), replyNodes: 1);
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var replayField = typeof(ReplyJob).GetField("actualReply", flags);
-        var lineField = typeof(ReplyJob).GetField("actualLine", flags);
         var gameField = typeof(FairBotState).GetField("game", flags);
         int maxTurn = 0; bool cappedAttack = false, settlementWitness = false;
         for (int n = 0; n < 1000 && !job.IsDone; n++) {
             job.StepNode();
-            var line = lineField.GetValue(job) as System.Collections.Generic.IReadOnlyList<BotAction>;
+            var sample = ReplyTerminalTests.SampleOf(job);
+            object Get(string name) => sample == null ? null : ReplyTerminalTests.SampleField(name).GetValue(sample);
+            var line = Get("actualLine") as System.Collections.Generic.IReadOnlyList<BotAction>;
             if (line != null) cappedAttack |= line.Any(a => a.Type == PlayerTaskType.MINION_ATTACK) && line.Count(a => a.Type == PlayerTaskType.END_TURN) == 1;
-            var state = replayField.GetValue(job) as FairBotState;
+            var state = Get("actualReply") as FairBotState;
             if (state != null) {
                 maxTurn = Math.Max(maxTurn, ((Game)gameField.GetValue(state)).Turn);
-                if (((Game)gameField.GetValue(state)).Turn == g.Turn + 2 && typeof(ReplyJob).GetField("actualWitness", flags) != null) {
-                    var witness = (System.Collections.Generic.List<BotAction>)typeof(ReplyJob).GetField("actualWitness", flags).GetValue(job);
+                if (((Game)gameField.GetValue(state)).Turn == g.Turn + 2) {
+                    var witness = (System.Collections.Generic.List<BotAction>)Get("actualWitness");
                     settlementWitness |= witness.Last().Type == PlayerTaskType.END_TURN;
-                    var root = (FairBotState)typeof(ReplyJob).GetField("actualRoot", flags).GetValue(job);
+                    var root = (FairBotState)Get("actualRoot");
                     foreach (var action in witness) root = root.Apply(action);
                     Check(root.FingerprintGame.HistoryFacts.CanonicalText() == state.FingerprintGame.HistoryFacts.CanonicalText(),
                         "settlement witness does not reproduce scored endpoint");

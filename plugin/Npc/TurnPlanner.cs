@@ -614,6 +614,7 @@ public sealed class TurnPlannerJob : INodeJob
     private readonly TurnBeam beam;
     private List<TurnLine> leaves;
     private ReplyJob reply;
+    internal bool ReplyWaiting => reply?.Waiting == true;
     private Queue<TurnLine> survivalOverrides;
     private int witnessIndex;
     private FairBotState witnessParentEnd;
@@ -1032,6 +1033,7 @@ public sealed class TurnPlannerJob : INodeJob
 
     private void Finish(bool stopped = false)
     {
+        reply?.Cancel();
         witnessParentEnd = null; witnessVerification = null;
         var candidates = Candidates().ToList();
         var best = TurnLine.Rank(candidates).FirstOrDefault();
