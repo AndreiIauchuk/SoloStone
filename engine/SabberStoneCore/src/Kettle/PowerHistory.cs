@@ -32,7 +32,11 @@ namespace SabberStoneCore.Kettle
         // Older decision tags belong to frozen engine histories; native transport filters their full range.
         internal static Dictionary<GameTag, int> SnapshotTags(IDictionary<GameTag, int> tags) =>
             tags.Where(pair => !Actions.TurnQueueRules.IsInternalTag(pair.Key) && !Actions.RepeatRules.IsInternalTag(pair.Key) && pair.Key != Actions.OutcastRules.PlayedFromEdgeTag && !Actions.LeylineRules.IsInternalTag(pair.Key) && !Actions.ShatterRules.IsInternalTag(pair.Key) && !Actions.HandProgressRules.IsInternalTag(pair.Key)
-                && !Actions.CardClassRules.IsInternalTag(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
+                && !Actions.CardClassRules.IsInternalTag(pair.Key) && !IsPrivateAdventureTag(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+
+        private static bool IsPrivateAdventureTag(GameTag tag) =>
+            Actions.RunDeckRules.IsInternalTag(tag) || tag == Actions.BossRules.HeistQuestTurns;
 
 		public static PowerHistoryCreateGame CreateGame(Game game, Controller[] players)
 		{
@@ -183,6 +187,9 @@ namespace SabberStoneCore.Kettle
                     tags[GameTag.LOCATION_ACTION_COOLDOWN] = location[GameTag.LOCATION_ACTION_COOLDOWN];
                 }
             }
+
+            foreach (var tag in tags.Keys.Where(IsPrivateAdventureTag).ToArray())
+                tags.Remove(tag);
 
 			return new PowerHistoryFullEntity
 			{

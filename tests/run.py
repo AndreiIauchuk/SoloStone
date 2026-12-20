@@ -144,6 +144,8 @@ SUITES = [
     Suite('tier-presentation', 'dotnet', 'the rank tier reward screen steps (with stand-in game classes)', 'tests/tier-presentation/TierPresentationTests.csproj'),
     Suite('fire-fx-scene', 'dotnet', 'the fire effect scene helper', 'tests/fire-fx-scene/FireFxSceneTests.csproj'),
     Suite('dormant', 'dotnet', 'engine rules for Dormant cards', 'tests/dormant/DormantProofTests.csproj', needs_engine=True),
+    Suite('adventure-cards', 'dotnet', 'Dalaran Heist and shared adventure card behavior',
+          'tests/completion/CompletionTests.csproj', needs_engine=True),
     Suite('kindred', 'dotnet', 'engine rules for Kindred cards', 'tests/kindred/KindredProofTests.csproj', needs_engine=True),
     Suite('reborn', 'dotnet', 'engine rules for Reborn cards', 'tests/reborn/RebornProofTests.csproj', needs_engine=True),
     Suite('engine-proof', 'dotnet', 'card-by-card engine proofs: effects, resolution, snapshots and definitions, and the engine rule proofs '

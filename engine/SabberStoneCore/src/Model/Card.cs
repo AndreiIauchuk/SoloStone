@@ -69,6 +69,7 @@ namespace SabberStoneCore.Model
 		public bool Windfury { get; private set; }
 		public bool LifeSteal { get; private set; }
 		public bool Echo { get; private set; }
+		internal bool NonKeywordEcho => this[GameTag.NON_KEYWORD_ECHO] > 0;
 		public bool Rush { get; internal set; }
 		public bool CantBeTargetedBySpells { get; private set; }
 		public bool CantBeTargetedByHeroPowers => CantBeTargetedBySpells;

@@ -303,7 +303,7 @@ namespace SabberStoneCore.Actions
 
 				// Save defender's attack as it might change after being damaged (e.g. enrage)
 				int targetAttack = /*targetHero != null ? 0 : */target.AttackDamage;
-				int sourceAttack = /*hero?.TotalAttackDamage ?? */source.AttackDamage;
+				int sourceAttack = CombatRules.OutgoingAttackDamage(source);
 
 				var cleaveTargets = CombatRules.CleaveTargets(source, target);
                 int excess = DeathContextRules.AllocateExcess(source, target, sourceAttack);

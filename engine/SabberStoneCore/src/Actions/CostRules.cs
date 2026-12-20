@@ -293,12 +293,25 @@ namespace SabberStoneCore.Actions
             return amount;
         }
 
+        private static readonly Dictionary<int, int> CardCostDivisors = new Dictionary<int, int>();
+
+        internal static void DeclareCardCostDivisor(Card playerEnchantment, int divisor)
+        {
+            if (divisor < 2) throw new ArgumentOutOfRangeException(nameof(divisor));
+            CardCostDivisors.Add(playerEnchantment.AssetId, divisor);
+        }
+
         internal static int AfterExternalCostAuras(Playable source, int amount)
         {
             if (source.Zone == source.Controller.HandZone)
                 amount -= source.AppliedEnchantments?.Where(e => e.Card.Id == "TIME_030e1")
                     .Sum(e => e[GameTag.TAG_SCRIPT_DATA_NUM_1]) ?? 0;
-            return Math.Max(0, amount - DeathwingDiscount(source));
+            amount = Math.Max(0, amount - DeathwingDiscount(source));
+            if (CardCostDivisors.Count != 0 && !(source is HeroPower) && source.Controller.AppliedEnchantments != null)
+                foreach (var actor in source.Controller.AppliedEnchantments)
+                    if (CardCostDivisors.TryGetValue(actor.Card.AssetId, out int divisor))
+                        amount /= divisor;
+            return amount;
         }
 
         public static int EffectiveCost(IPlayable source) => source.Cost;

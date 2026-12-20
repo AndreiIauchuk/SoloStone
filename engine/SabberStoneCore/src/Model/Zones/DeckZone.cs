@@ -104,6 +104,7 @@ namespace SabberStoneCore.Model.Zones
 		{
             if (entity[GameTag.PREPARED] != 0) ((Playable)entity).ResetCost();
 			base.Add(entity, zonePosition);
+            Actions.TransformRules.Reapply(entity);
             Actions.LifecycleRules.AdmitRecruit(entity);
 
 			entity.Power?.Trigger?.Activate(entity, TriggerActivation.DECK);

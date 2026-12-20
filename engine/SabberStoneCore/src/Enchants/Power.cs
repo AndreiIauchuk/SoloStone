@@ -52,6 +52,9 @@ namespace SabberStoneCore.Enchants
         public ISimpleTask HandEntryTask { get; set; }
         public bool RetainInHeldForm { get; set; }
 
+        internal bool RetainEnchantmentActor { get; set; }
+        internal bool CreatesOwnRepeatCopy { get; set; }
+
 		public ISimpleTask OverkillTask { get; set; }
 
 		internal static Power OneTurnStealthEnchantmentPower =>

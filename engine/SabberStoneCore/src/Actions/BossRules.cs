@@ -29,7 +29,8 @@ namespace SabberStoneCore.Actions
         // and PartnerDown is set once he has been defeated. Private: never sent to the client.
         private const GameTag PartnerDamage = (GameTag)34700, PartnerArmor = (GameTag)34701, PartnerDown = (GameTag)34702;
         // 34703: RunProgressRules.Progress (the run's defeated bosses, on the player).
-        public static bool IsInternalTag(GameTag tag) => (int)tag >= 34700 && (int)tag <= 34703
+        internal const GameTag HeistQuestTurns = (GameTag)34706;
+        public static bool IsInternalTag(GameTag tag) => (int)tag >= 34700 && (int)tag <= 34703 || tag == HeistQuestTurns
             || Model.Rewind.TimeResetRules.IsInternalTag(tag);
 
         // The hero plays no cards before its Nth turn (A. F. Kay: none before her sixth; Tad: never).
@@ -114,8 +115,30 @@ namespace SabberStoneCore.Actions
                 && target.Game.HistoryFacts.Query.TurnsTaken(target.Controller.Id) < turn;
         }
 
+        internal static bool DrawsNothing(Card hero) => hero != null && NoDraws.Contains(hero.AssetId);
         public static bool DrawsNothing(Controller controller) =>
             NoDraws.Count != 0 && controller.Hero != null && NoDraws.Contains(controller.Hero.Card.AssetId);
+
+        private static readonly CardDefinitionSet SuppressOpponentTurnDraw = new CardDefinitionSet();
+        internal static void SkipOpponentTurnDraw(Card hero) => SuppressOpponentTurnDraw.Add(hero);
+        internal static bool SkipsTurnDraw(Controller player) => !SuppressOpponentTurnDraw.IsEmpty
+            && SuppressOpponentTurnDraw.Includes(player.Opponent.Hero?.Card);
+
+        private static readonly Dictionary<int, Action<Controller>> DeathReplacements = new Dictionary<int, Action<Controller>>();
+        internal static void ReplaceDeath(Card hero, Action<Controller> effect) => DeathReplacements.Add(hero.AssetId, effect);
+        internal static void TryReplaceDeaths(Game game)
+        {
+            if (DeathReplacements.Count == 0 || game.State == State.COMPLETE) return;
+            TryReplaceDeath(game.Player1);
+            TryReplaceDeath(game.Player2);
+        }
+
+        private static void TryReplaceDeath(Controller owner)
+        {
+            if (owner.Hero.ToBeDestroyed && owner.PlayState != PlayState.CONCEDED && owner.Game.State != State.COMPLETE
+                && DeathReplacements.TryGetValue(owner.Hero.Card.AssetId, out var effect))
+                effect(owner);
+        }
 
         internal static void TransformCrookedPete(Controller owner)
         {

@@ -281,6 +281,7 @@ namespace SabberStoneCore.Model.Entities
                     || t == Actions.BonusEffects.Keyword1 || t == Actions.BonusEffects.Keyword2
                     || t == GameTag.PREPARE || t == GameTag.DECK_ACTION_COST || t == GameTag.PREPARING
                     || t == GameTag.LOCATION_ACTION_COST || t == GameTag.LOCATION_ACTION_COOLDOWN
+                    || t == GameTag.ALTERNATE_MOUSE_OVER_CARD || t == GameTag.ENCHANTMENT_BANNER_TEXT
                     || (int)t == 4239 || (int)t == 4240
                     || t == GameTag.PREPARED || t == GameTag.IS_USING_PREPARE_OPTION || t == GameTag.PREPARE_REVEALED
                     || ((t == GameTag.QUEST_REWARD_DATABASE_ID || t == GameTag.REPEATABLE)

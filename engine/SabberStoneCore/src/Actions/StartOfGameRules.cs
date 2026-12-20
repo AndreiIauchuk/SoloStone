@@ -20,6 +20,11 @@ namespace SabberStoneCore.Actions
             Definitions = new Dictionary<int, (Action<IPlayable>, Func<Controller,bool>, int)>();
 
         private static readonly HashSet<int> NeverOpening = new HashSet<int>();
+        private static readonly CardDefinitionSet OpeningExclusions = new CardDefinitionSet();
+        private static readonly CardDefinitionSet OpeningUpgrades = new CardDefinitionSet();
+
+        internal static void ExcludeFromOpening(Card card) => OpeningExclusions.Add(card);
+        internal static void PrioritizeOpeningUpgrade(Card enchantment) => OpeningUpgrades.Add(enchantment);
 
         /// <param name="neverOpening">Self-removing source: never dealt in an opening hand or mulligan replacement.</param>
         public static void Declare(Card card, Action<IPlayable> effect, Func<Controller,bool> eligible = null, int priority = 0,
@@ -27,6 +32,21 @@ namespace SabberStoneCore.Actions
         {
             Definitions.Add(card.AssetId, (effect, eligible, priority));
             if (neverOpening) NeverOpening.Add(card.AssetId);
+        }
+
+        // Scripted passives use the same staged source, priority and visibility as other loadout cards.
+        internal static void DeclareLoadoutPower(Card card, int priority = 0) => Declare(card, RunLoadoutPower, priority: priority);
+
+        private static void RunLoadoutPower(IPlayable source)
+        {
+            var game = source.Game;
+            game.TaskQueue.StartEvent();
+            try
+            {
+                game.TaskQueue.Enqueue(source.Power.PowerTask, source.Controller, source, null);
+                game.ProcessTasks();
+            }
+            finally { game.TaskQueue.EndEvent(); }
         }
 
         public static bool HasEffect(Card card) => card != null && Definitions.ContainsKey(card.AssetId);
@@ -46,7 +66,7 @@ namespace SabberStoneCore.Actions
         /// <summary>Run modes' loadout (Dungeon Run's passive treasures): each card is set aside for its owner before the
         /// deal and resolves with the other Start of Game sources after both mulligans. A card without a declared Start of
         /// Game effect would do nothing, so it is refused.</summary>
-        internal static void AddLoadout(Controller owner, IReadOnlyList<string> cardIds)
+        public static void AddLoadout(Controller owner, IReadOnlyList<string> cardIds)
         {
             if (cardIds == null) return;
             foreach (string id in cardIds)
@@ -95,7 +115,17 @@ namespace SabberStoneCore.Actions
         /// <summary>Only excluded sources remain: deal nothing rather than an excluded card.</summary>
         internal static bool OpeningBlocked(Controller c) => c.DeckZone.Any(Excluded) && c.DeckZone.All(Excluded);
 
-        private static bool Excluded(IPlayable e) => e[Pending] == 1 && NeverOpening.Contains(e.Card.AssetId);
+        internal static bool Excluded(IPlayable e) => e[Pending] == 1 && NeverOpening.Contains(e.Card.AssetId)
+            || !OpeningExclusions.IsEmpty && OpeningExclusions.Includes(e.Card);
+
+        internal static IPlayable PickForDeal(Controller owner)
+        {
+            if (!OpeningUpgrades.IsEmpty)
+                foreach (var card in owner.DeckZone)
+                    if (!Excluded(card) && card.AppliedEnchantments?.Exists(e => OpeningUpgrades.Includes(e.Card)) == true)
+                        return card;
+            return OpeningPick(owner);
+        }
 
         /// <summary>Runs in MainBegin: retail lands Start of Game effects after both mulligans, before MAIN_READY
         /// (data/rules-evidence/start-of-game/sog-timing-generic.yaml). Eligibility stays captured before the deal.</summary>

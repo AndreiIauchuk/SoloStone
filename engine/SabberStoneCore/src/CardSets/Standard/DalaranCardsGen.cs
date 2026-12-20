@@ -1864,19 +1864,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_432", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0}}, new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new HealTask(4, EntityType.TARGET),
-					new CustomTask((g, c, s, t, stack) =>
-					{
-						var echoTags = new EntityData
-						{
-							{GameTag.GHOSTLY, 1}
-						};
-						IPlayable echoPlayable = Entity.FromCard(in c, s.Card, echoTags, c.HandZone);
-						echoPlayable[GameTag.DISPLAYED_CREATOR] = s.Id;
-						c.Game.AuraUpdate();
-						c.Game.GhostlyCards.Add(echoPlayable.Id);
-					}))
+				PowerTask = new HealTask(4, EntityType.TARGET)
 			}));
 
 			// ----------------------------------------- SPELL - SHAMAN

@@ -12,6 +12,7 @@
 // GNU Affero General Public License for more details.
 #endregion
 using SabberStoneCore.Actions;
+using SabberStoneCore.CardSets.Client.Adventures.SharedAdventure;
 using SabberStoneCore.Config;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
@@ -807,6 +808,7 @@ namespace SabberStoneCore.Model
         internal void CheckDeadHeroes()
         {
             Actions.CorpseRules.ResurrectHeroes(this);
+            Actions.BossRules.TryReplaceDeaths(this);
             Actions.BossRules.TagInPartners(this);
             CoopRules.CheckBoss(this);
 			// check dead heroes here again (TODO)
@@ -913,8 +915,9 @@ namespace SabberStoneCore.Model
             // them with the game, before the opening block, or a copy dealt into the opening hand shows face up at the deck.
             if (opening != null) PowerHistory.HoistOpeningDeckEntities(opening, preparedFull, preparedLast);
 
-			// Capture restrictions before any opening card leaves its deck.
-			StartOfGameRules.Capture(this);
+			// Tavern decks supply the host's display. Only explicitly staged Start of Game sources resolve there.
+			if (!IsTavernEncounter)
+				StartOfGameRules.Capture(this);
 			TriggerManager.OnGameStartTrigger();
 
 			if (stopBeforeShuffling)
@@ -1027,6 +1030,8 @@ namespace SabberStoneCore.Model
 			if (mana > 0) player.BaseMana = mana;
 		}
 
+		private bool IsTavernEncounter => _players.Any(p => AdventureTavernRules.IsHost(p.Hero?.Card));
+
 		/// <summary>
 		/// Part of the state machine.
 		/// Runs when STATE = RUNNING &amp;&amp; NEXTSTEP = BEGIN_DRAW
@@ -1038,25 +1043,25 @@ namespace SabberStoneCore.Model
 			//FirstPlayer.NumCardsToDraw = 3;
 			//FirstPlayer.Opponent.NumCardsToDraw = 4;
 
-			// Self-removing Start of Game sources are never dealt; with nothing else left the slot stays empty.
-			// A boss that draws nothing (BossRules) gets no opening hand.
-			void Deal(Controller p) { if (!StartOfGameRules.OpeningBlocked(p) && !BossRules.DrawsNothing(p)) Generic.Draw(p, StartOfGameRules.OpeningPick(p)); }
-
+			bool tavern = IsTavernEncounter;
 			_players.ToList().ForEach(p =>
 			{
-				if (!BossRules.DrawsNothing(p))
+				if (!tavern && !BossRules.DrawsNothing(p))
 				{
 					// Reserve normal slots before drawing. Questlines can lack QUEST, and a
 					// Sidequest may have IsQuest for effect processing. Preserve deck order within each group.
 					int slots = p == FirstPlayer ? 3 : 4;
 					var reserved = p.DeckZone.Where(q => q is Spell && q.Card[GameTag.SIDEQUEST] == 0
-						&& (q.Card[GameTag.QUEST] != 0 || q.Card[QuestRules.QuestlineTag] != 0))
+						&& (q.Card[GameTag.QUEST] != 0 || q.Card[QuestRules.QuestlineTag] != 0)
+                        && !StartOfGameRules.Excluded(q))
 						.OrderBy(q => q.Card[QuestRules.QuestlineTag] != 0).Take(slots).ToArray();
 					foreach (var quest in reserved) Generic.Draw(p, quest);
-					for (int i = reserved.Length; i < slots; i++) Deal(p);
+                    // If only excluded sources remain, leave the rest of the opening slots empty.
+					for (int i = reserved.Length; i < slots && !StartOfGameRules.OpeningBlocked(p); i++)
+                        Generic.Draw(p, StartOfGameRules.PickForDeal(p));
 				}
 
-				if (p != FirstPlayer)
+				if (p != FirstPlayer && !tavern)
 				{
 					// Run modes can withhold the Coin (Dungeon Run's bosses get none); the fourth card stays.
 					if (!_gameConfig.SkipCoin)
@@ -1171,7 +1176,7 @@ namespace SabberStoneCore.Model
 				c.Hero.NumAttacksThisTurn = 0;
 
 				c.NumCardsDrawnThisTurn = 0;
-				c.NumCardsPlayedThisTurn = 0;
+				PlayLockRules.ResetPlayedCount(c);
 				c.NumMinionsPlayedThisTurn = 0;
 				c.NumOptionsPlayedThisTurn = 0;
 				c.NumFriendlyMinionsThatDiedThisTurn = 0;
@@ -1295,7 +1300,8 @@ namespace SabberStoneCore.Model
 				PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, CurrentPlayer.Id, "", 0, 0, effectIndex: -1)); // turn start effect
 
 			//CurrentPlayer.NumCardsToDraw = 1;
-			if (!Actions.BossRules.DrawsNothing(CurrentPlayer) && !Actions.DrawReplacementRules.TryReplaceNormalDraw(CurrentPlayer))
+			if (!Actions.BossRules.DrawsNothing(CurrentPlayer) && !Actions.BossRules.SkipsTurnDraw(CurrentPlayer)
+                && !Actions.DrawReplacementRules.TryReplaceNormalDraw(CurrentPlayer))
                 using(Facts.TurnStartDraw()) Generic.Draw(CurrentPlayer);
 
 			if (History)

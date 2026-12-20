@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -25,6 +26,30 @@ namespace SabberStoneCore.Actions
         // some spells and locations; its meaning is unknown and it is not fire immunity, so no rule reads it. Silence still clears it.
         public const GameTag Tag4128 = (GameTag)4128;
         public static bool IsInternalTag(GameTag tag) => (int)tag >= 31360 && (int)tag <= (int)DoubleHeroDamage;
+
+        private static readonly CardDefinitionSet NoOutgoingAttackDamage = new CardDefinitionSet();
+        private static readonly CardDefinitionSet BrawlWinners = new CardDefinitionSet();
+
+        internal static void PreventOutgoingAttackDamage(Card card) => NoOutgoingAttackDamage.Add(card);
+        internal static int OutgoingAttackDamage(ICharacter source) =>
+            !NoOutgoingAttackDamage.IsEmpty && source is Minion minion
+                && NoOutgoingAttackDamage.Includes(minion.Card) && !minion.IsSilenced ? 0 : source.AttackDamage;
+
+        internal static void AlwaysWinsBrawl(Card card) => BrawlWinners.Add(card);
+        internal static Minion BrawlSurvivor(Game game, IReadOnlyList<Minion> candidates)
+        {
+            if (!BrawlWinners.IsEmpty)
+            {
+                var winners = candidates.Where(m => BrawlWinners.Includes(m.Card) && !m.IsSilenced).ToArray();
+                if (winners.Length == 1) return winners[0];
+                if (winners.Length > 1) candidates = winners;
+            }
+            if (candidates.Count == 0) return null;
+            if (candidates.Count == 1) return candidates[0];
+            var survivor = candidates[game.Random.Next(candidates.Count)];
+            game.OnRandomHappened(true);
+            return survivor;
+        }
 
         private static bool Active(Minion minion) => !minion.IsSilenced && !minion.Untouchable;
         public static bool IgnoresTaunt(ICharacter source) => IgnoresTaunt(source.Controller);

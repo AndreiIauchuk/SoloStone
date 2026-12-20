@@ -13,6 +13,7 @@
 #endregion
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using SabberStoneCore.Tasks;
 using SabberStoneCore.Tasks.SimpleTasks;
 using SabberStoneCore.Model;
@@ -68,7 +69,7 @@ namespace SabberStoneCore.Actions
 
         public static IPlayable Draw(Controller controller, int index) => CompleteDraw(controller, controller.DeckZone.Remove(index));
 
-        private static IPlayable CompleteDraw(Controller controller, IPlayable playable)
+        internal static IPlayable CompleteDraw(Controller controller, IPlayable playable)
         {
             using var cardStateEntry = controller.HandZone.DeferCardStateEntry();
             var game = controller.Game;
@@ -146,15 +147,31 @@ namespace SabberStoneCore.Actions
             return false;
         }
 
+        private static readonly CardDefinitionSet FatigueImmunity = new CardDefinitionSet();
+        private static readonly Dictionary<int, int> FatigueMultipliers = new Dictionary<int, int>();
+
+        internal static void DeclareFatigueImmunity(Card playerEnchantment) => FatigueImmunity.Add(playerEnchantment);
+        internal static void DeclareFatigueMultiplier(Card heroPower, int multiplier)
+        {
+            if (multiplier < 1) throw new System.ArgumentOutOfRangeException(nameof(multiplier));
+            FatigueMultipliers.Add(heroPower.AssetId, multiplier);
+        }
+
         internal static void ApplyFatigue(Hero hero)
         {
+            if (!FatigueImmunity.IsEmpty && hero.Controller.AppliedEnchantments?.Exists(e => FatigueImmunity.Includes(e.Card)) == true)
+                return;
             var game = hero.Game;
             if (game.History)
                 game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.FATIGUE, hero.Id, "", -1, 0));
             // Advance even when damage is prevented or redirected. The hero identifies the
             // victim in history, but its outgoing modifiers and weapon keywords do not apply.
             hero.Fatigue++;
-            hero.TakeDamage(hero, hero.Fatigue, fatigue: true);
+            int damage = hero.Fatigue;
+            if (FatigueMultipliers.Count != 0 && hero.HeroPower != null
+                && FatigueMultipliers.TryGetValue(hero.HeroPower.Card.AssetId, out int multiplier))
+                damage *= multiplier;
+            hero.TakeDamage(hero, damage, fatigue: true);
             if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
         }
     }

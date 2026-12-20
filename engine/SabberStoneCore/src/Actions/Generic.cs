@@ -143,37 +143,39 @@ namespace SabberStoneCore.Actions
 			};
 
 		public static Func<Controller, IPlayable, bool> AddHandPhase
-			=> delegate (Controller c, IPlayable playable)
+			=> (c, playable) => AddHandPhaseAt(c, playable, -1);
+
+		internal static bool AddHandPhaseAt(Controller c, IPlayable playable, int position)
+		{
+			var entryKind = playable == null ? HistoryHandEntryKind.Other : c.Game.Facts.HandEntryKind(playable);
+			if (c.HandZone.IsFull)
 			{
-				var entryKind = playable == null ? HistoryHandEntryKind.Other : c.Game.Facts.HandEntryKind(playable);
-				if (c.HandZone.IsFull)
-				{
-					c.Game.Log(LogLevel.INFO, BlockType.PLAY, "AddHandPhase", !c.Game.Logging ? "" : $"Hand ist full. Card {playable} drawn is burnt to graveyard.");
-					c.Game.Facts.CardBurned(playable);
-					c.GraveyardZone.Add(playable);
-					if (c.Game.History && (entryKind == HistoryHandEntryKind.Draw || entryKind == HistoryHandEntryKind.TurnStartDraw))
-						c.Game.PowerHistory.BurnedCard(playable.Id);
-					return false;
-				}
+				c.Game.Log(LogLevel.INFO, BlockType.PLAY, "AddHandPhase", !c.Game.Logging ? "" : $"Hand ist full. Card {playable} drawn is burnt to graveyard.");
+				c.Game.Facts.CardBurned(playable);
+				c.GraveyardZone.Add(playable);
+				if (c.Game.History && (entryKind == HistoryHandEntryKind.Draw || entryKind == HistoryHandEntryKind.TurnStartDraw))
+					c.Game.PowerHistory.BurnedCard(playable.Id);
+				return false;
+			}
 
-				using var visual = c.Game.History && entryKind != HistoryHandEntryKind.Other
-					? c.Game.PowerHistory.Visual(c.Game, entryKind == HistoryHandEntryKind.Draw
-						? Presentation.VisualPhase.Draw : Presentation.VisualPhase.Create, target: playable) : null;
-				// Retail ordinary draws SHOW HAND; automatic draws SHOW DECK before HAND and the TOPDECK trigger. A when-drawn
-				// card that then leaves the hand gets REVEALED on this SHOW from CompleteDraw (PowerHistory.RevealDrawShow).
-				if (c.Game.History && playable != null)
-				{
-					var show = PowerHistoryBuilder.ShowEntity(playable);
-					if (show.Entity.Tags[GameTag.ZONE] == (int)Zone.DECK && playable.Power?.TopdeckTask == null)
-						show.Entity.Tags[GameTag.ZONE] = (int)Zone.HAND;
-					c.Game.PowerHistory.Add(show);
-				}
+			using var visual = c.Game.History && entryKind != HistoryHandEntryKind.Other
+				? c.Game.PowerHistory.Visual(c.Game, entryKind == HistoryHandEntryKind.Draw
+					? Presentation.VisualPhase.Draw : Presentation.VisualPhase.Create, target: playable) : null;
+			// Retail ordinary draws SHOW HAND; automatic draws SHOW DECK before HAND and the TOPDECK trigger. A when-drawn
+			// card that then leaves the hand gets REVEALED on this SHOW from CompleteDraw (PowerHistory.RevealDrawShow).
+			if (c.Game.History && playable != null)
+			{
+				var show = PowerHistoryBuilder.ShowEntity(playable);
+				if (show.Entity.Tags[GameTag.ZONE] == (int)Zone.DECK && playable.Power?.TopdeckTask == null)
+					show.Entity.Tags[GameTag.ZONE] = (int)Zone.HAND;
+				c.Game.PowerHistory.Add(show);
+			}
 
-				c.Game.Log(LogLevel.INFO, BlockType.PLAY, "AddHandPhase", !c.Game.Logging ? "" : $"adding to hand {playable}.");
-				c.HandZone.Add(playable);
+			c.Game.Log(LogLevel.INFO, BlockType.PLAY, "AddHandPhase", !c.Game.Logging ? "" : $"adding to hand {playable}.");
+			c.HandZone.Add(playable, position);
 
-				return true;
-			};
+			return true;
+		}
 
 		public static Func<Controller, IPlayable, bool> DiscardBlock
 			=> delegate (Controller c, IPlayable playable)
@@ -388,7 +390,9 @@ namespace SabberStoneCore.Actions
 				if (c.Game.CurrentEventData?.EventSource == oldMinion)
 					c.Game.CurrentEventData.EventSource = newMinion;
 
+				RunDeckRules.TransferSlot(oldMinion, newMinion);
 				c.BoardZone.Replace(oldMinion, newMinion);
+				TransformRules.Reapply(newMinion);
 
 				c.Game.Log(LogLevel.INFO, BlockType.PLAY, "TransformBlock", !c.Game.Logging ? "" : $"{oldMinion} got transformed into {newMinion}.");
 				return true;
@@ -439,7 +443,7 @@ namespace SabberStoneCore.Actions
             // Jailbird's retained discount needs its actor even without presentation history.
             // Escrow marker enchantments carry bookkeeping metadata (batch ids and restore order)
             // that must survive even when no power history is recorded.
-			if (g.History || spellPower || EscrowRules.RetainActor(enchantmentCard) || StatGainRules.RetainActor(enchantmentCard) || LifecycleRules.RetainActor(enchantmentCard) || BonusEffects.RetainActor(enchantmentCard) || CombatRules.RetainActor(enchantmentCard) || target.Card.Shatter != null || target.Card.HandProgress != null || target.Card.Id == "CATA_615" || target.Card.Id == "CATA_615t" || power.Aura != null || power.Trigger != null || power.DeathrattleTask != null || enchantmentCard.Modular || enchantmentCard[GameTag.IS_NIGHTMARE_BONUS] == 1 || enchantmentCard.Id == "JAIL_453e" || enchantmentCard.Id == "DINO_407e2")
+			if (g.History || spellPower || power.RetainEnchantmentActor || EscrowRules.RetainActor(enchantmentCard) || StatGainRules.RetainActor(enchantmentCard) || LifecycleRules.RetainActor(enchantmentCard) || BonusEffects.RetainActor(enchantmentCard) || CombatRules.RetainActor(enchantmentCard) || target.Card.Shatter != null || target.Card.HandProgress != null || target.Card.Id == "CATA_615" || target.Card.Id == "CATA_615t" || power.Aura != null || power.Trigger != null || power.DeathrattleTask != null || enchantmentCard.Modular || enchantmentCard[GameTag.IS_NIGHTMARE_BONUS] == 1 || enchantmentCard.Id == "JAIL_453e" || enchantmentCard.Id == "DINO_407e2")
 			{	// Create Enchantment instance Only when it is needed.
 				// As an owner entity for Auras, Triggers or Deathrattle tasks.
 				// We also maintain Modular (Magnetic) Enchantments for Kangor's Endless Army.
@@ -698,6 +702,7 @@ namespace SabberStoneCore.Actions
 					entity.RebaseTransformedCost(newCard.Cost);
 					p = entity;
 				}
+                if (removeEnchantments) TransformRules.Reapply(p);
                 if (rebasePrepare)
                 {
                     p[GameTag.PREPARE] = newCard[GameTag.PREPARE];

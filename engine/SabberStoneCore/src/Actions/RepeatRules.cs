@@ -19,7 +19,8 @@ namespace SabberStoneCore.Actions
 
         private const GameTag PowerSource = (GameTag)32112, PowerRemaining = (GameTag)32113,
             PowerTarget = (GameTag)32114, PowerTargetDefinition = (GameTag)32115, PowerChoice = (GameTag)32116,
-            PowerChooseBoth = (GameTag)32117, PowerTargetWitness = (GameTag)32118;
+            PowerOptions = (GameTag)32117, PowerTargetWitness = (GameTag)32118;
+        private const int BothOptions = 1, ComboActivation = 2;
 
         // Counts the Hero Power effects being resolved for a player; present only while one resolves (never left in the state).
         private const GameTag HeroPowerResolving = (GameTag)32122;
@@ -46,7 +47,9 @@ namespace SabberStoneCore.Actions
             var owner = power.Controller;
             owner[PowerSource] = power.Id; owner[PowerRemaining] = 2;
             owner[PowerTarget] = target?.Id ?? 0; owner[PowerTargetDefinition] = target?.Card.AssetId ?? 0;
-            owner[PowerChoice] = chooseOne; owner[PowerChooseBoth] = owner.ChooseBoth ? 1 : 0;
+            owner[PowerChoice] = chooseOne;
+            owner[PowerOptions] = (Generic.UsesChooseBoth(power) ? BothOptions : 0)
+                | (BasicHeroPowerRules.Activation(power) == PowerActivation.COMBO ? ComboActivation : 0);
             if (target != null) target[PowerTargetWitness] = power.Id;
             ContinueHeroPower(owner);
         }
@@ -70,14 +73,9 @@ namespace SabberStoneCore.Actions
                 BeginHeroPowerEffect(owner);
                 try
                 {
-                    var blade = BasicHeroPowerRules.EquippedPoisonedBlade(owner);
-                    if (power.ChooseOne && owner[PowerChooseBoth] != 0)
-                        foreach (var option in power.ChooseOnePlayables) option.ActivateTask(PowerActivation.POWER, target, owner[PowerChoice], power);
-                    else if (power.ChooseOne && owner[PowerChoice] > 0)
-                        power.ChooseOnePlayables[owner[PowerChoice]-1].ActivateTask(PowerActivation.POWER, target, owner[PowerChoice], power);
-                    else power.ActivateTask(PowerActivation.POWER, target, owner[PowerChoice]);
-                    game.ProcessTasks();
-                    BasicHeroPowerRules.ApplyPoisonedBlade(game, owner, power, blade);
+                    int options = owner[PowerOptions];
+                    var activation = (options & ComboActivation) != 0 ? PowerActivation.COMBO : PowerActivation.POWER;
+                    BasicHeroPowerRules.ActivateEffect(power, target, owner[PowerChoice], activation, (options & BothOptions) != 0);
                 }
                 finally { EndHeroPowerEffect(owner); }
                 game.TaskQueue.EndEvent();
@@ -86,18 +84,9 @@ namespace SabberStoneCore.Actions
             }
             if (game.IdEntityDic.TryGetValue(owner[PowerTarget], out var witness) && witness[PowerTargetWitness] == power.Id)
                 witness.NativeTags.Remove(PowerTargetWitness);
-            foreach (var tag in new[] { PowerSource, PowerRemaining, PowerTarget, PowerTargetDefinition, PowerChoice, PowerChooseBoth }) owner.NativeTags.Remove(tag);
-            power.IsExhausted = true;
-            owner.HeroPowerActivationsThisTurn++;
-            owner.NumTimesHeroPowerUsedThisGame++;
-            game.TaskQueue.StartEvent();
-            game.TriggerManager.OnInspireTrigger(power);
-            game.ProcessTasks();
-            game.TaskQueue.EndEvent();
-            game.DeathProcessingAndAuraUpdate();
-            BasicHeroPowerRules.AfterUse(power);
-            BasicHeroPowerRules.FinishRefresh(power);
-            game.CurrentEventData = null;
+            foreach (var tag in new[] { PowerSource, PowerRemaining, PowerTarget, PowerTargetDefinition, PowerChoice, PowerOptions })
+                owner.NativeTags.Remove(tag);
+            BasicHeroPowerRules.FinishActivation(power);
         }
 
         // Definition-only metadata, like ColossalRules; never contains games or entity instances.
@@ -106,14 +95,31 @@ namespace SabberStoneCore.Actions
         private static bool HasSource(Controller controller, GameTag kind) => controller.BoardZone.Any(m =>
             !m.IsSilenced && !m.IsDormant && !m.ToBeDestroyed && Sources.TryGetValue(m.Card.AssetId,out var declared) && declared == kind);
 
+        private static readonly Dictionary<int, int> OverloadPowerCasts = new Dictionary<int, int>();
+        internal static void DeclareOverloadPower(Card heroPower, int extraCasts = 1)
+        {
+            if (extraCasts < 1) throw new System.ArgumentOutOfRangeException(nameof(extraCasts));
+            OverloadPowerCasts.Add(heroPower.AssetId, extraCasts);
+        }
+
         public static int QualifiedSource(IPlayable card, int cost)
         {
             if (!(card is Spell)) return 0;
+            if (OverloadPowerCasts.Count != 0 && card.Card.HasOverload && card.Controller.Hero?.HeroPower is HeroPower power
+                && OverloadPowerCasts.ContainsKey(power.Card.AssetId)) return power.Id;
             bool other = card.Card.Class != CardClass.NEUTRAL && !CardClassRules.IsAllowedInDeck(card.Card,card.Controller.HeroClass);
             return card.Controller.BoardZone.FirstOrDefault(m => !m.IsSilenced && !m.IsDormant && !m.ToBeDestroyed &&
                 (m.Card.Id == "TIME_852t1" && card.Card[GameTag.SPELL_SCHOOL] == 1
                     && card.Controller.BoardZone.Any(dragon => dragon != m && dragon.Card.IsRace(Race.DRAGON) && !dragon.IsDormant && !dragon.ToBeDestroyed)
                 || Sources.TryGetValue(m.Card.AssetId,out var kind) && (kind == OneCost && cost == 1 || kind == OtherClass && other)))?.Id ?? 0;
+        }
+
+        // A live repeat source grants a cast at the witnessed target, including a victim
+        // killed by the primary cast. Keep any earlier grant's provenance when sources stack.
+        internal static void AddCast(Spell spell, IPlayable source)
+        {
+            spell[Remaining]++;
+            if (spell[Origin] == 0) spell[Origin] = source.Id;
         }
 
         public static void Grant(Controller controller, IPlayable source, string enchantment, int count = 1, int schools = 0)
@@ -149,7 +155,10 @@ namespace SabberStoneCore.Actions
             var marked = spell.AppliedEnchantments?.FirstOrDefault(e => e[Charge] != 0);
             if (origin != 0 || marked != null)
             {
-                spell[Remaining] = 1;
+                int extraCasts = origin != 0 && OverloadPowerCasts.Count != 0
+                    && source.Game.IdEntityDic.TryGetValue(origin, out var actor) && actor is HeroPower power
+                    && OverloadPowerCasts.TryGetValue(power.Card.AssetId, out int casts) ? casts : 1;
+                spell[Remaining] = extraCasts;
                 spell[Origin] = marked?.Id ?? origin;
             }
             int school = spell.Card[GameTag.SPELL_SCHOOL];
@@ -159,7 +168,7 @@ namespace SabberStoneCore.Actions
                 {
                     int schools = entry[SchoolMask];
                     if (schools != 0 && (school <= 0 || (schools & (1 << school)) == 0)) continue;
-                    spell[Remaining] = 1;
+                    if (spell[Remaining] == 0) spell[Remaining] = 1;
                     spell[Origin] = entry.Id;
                     if (schools != 0)
                     {
@@ -184,7 +193,7 @@ namespace SabberStoneCore.Actions
             if (id == 0 || !spell.Game.IdEntityDic.TryGetValue(id, out var entity) || !(entity is ICharacter target) ||
                 entity.Card.AssetId != spell[TargetDefinition] || entity[TargetWitness] != spell.Id) return null;
             // Retail (Tyrande/Efflorescence clips): if the earlier cast killed its target, a granted repeat
-            // (an Origin-tracked charge enchantment) still fires at that same victim from the graveyard. The
+            // (tracked by Origin) still fires at that same victim from the graveyard. The
             // witness and definition checks above already pin it to the entity chosen at play time, so a
             // transform, a vanish or a moved target never qualifies; a target that never existed keeps
             // returning null, and an ungranted leftover Remaining re-validates the dead target like a live

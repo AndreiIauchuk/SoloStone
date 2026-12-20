@@ -254,7 +254,9 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
             register(46417, "LOOTA_813", card => {
                 card.SetPlayRequirements(new Dictionary<PlayReq, int> {
                     { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 }, { PlayReq.REQ_NUM_MINION_SLOTS, 1 } });
-                Spell(card, ComplexTask.Create(new SummonCopyTask(EntityType.TARGET), AddTargetToDungeonDeck()));
+                Spell(card, ComplexTask.Create(new SummonCopyTask(EntityType.TARGET, addToStack: true),
+                    new CustomTask((game, controller, source, target, stack) =>
+                        RunDeckRules.Add(controller, stack.Playables.Last()))));
             });
 
             // Amulet of Domination (2): Take control of an enemy minion. Add it to your Dungeon Deck.
@@ -304,7 +306,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
         private const string Hilt = "LOOTA_842b";
 
         private static ISimpleTask AddTargetToDungeonDeck() => new CustomTask((game, controller, source, target, stack) => {
-            if (target != null) RunDeckRules.Add(controller, target.Card);
+            if (target?.Controller == controller) RunDeckRules.Add(controller, target);
         });
 
         // Blade and Hilt leave the game (wherever the opening deal put them) and Quel'Delar is added to the hand.

@@ -3465,8 +3465,7 @@ namespace SabberStoneCore.CardSets.Standard
 						.ToArray();
 					if (minions.Length < 2) return 0;
 					if (p.Game.History) p.Game.PowerHistory.TargetRange(minions.Select(m => m.Id));
-					var survivor = minions[p.Game.Random.Next(minions.Length)];
-					p.Game.OnRandomHappened(true);
+					var survivor = Actions.CombatRules.BrawlSurvivor(p.Game, minions);
 					foreach (var minion in minions)
 						if (minion != survivor)
 						{

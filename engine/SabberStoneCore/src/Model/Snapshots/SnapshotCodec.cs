@@ -24,8 +24,9 @@ namespace SabberStoneCore.Model.Snapshots
         private readonly List<object> _read = new List<object>();
         private readonly ContinuationRegistry _continuations = ContinuationRegistry.Instance.Value;
         // 0: historical; 1: batch-13; 2: Health cost; 3: displays; 4: held forms/pools; 5: targeting; 6: listener trigger predicates; 7: Discover fallback.
-        // 8: final-charge location slot clearing.
-        private byte _definitionVersion = 8;
+        // 8: final-charge location slot clearing; 9: adventure power flags.
+        private byte _definitionVersion = 9;
+        private bool _definitionNeedsAdventureUpgrade;
         private bool _definitionNeedsLocationUpgrade;
         private bool _definitionNeedsUpgrade;
         private bool _definitionNeedsTargetingUpgrade;
@@ -68,6 +69,7 @@ namespace SabberStoneCore.Model.Snapshots
                 if (codec._definitionVersion > 1) { codec._writer.Write((byte)255); codec._writer.Write(codec._definitionVersion); }
                 codec.Write(card, 0);
                 // Detect extensions throughout nested recipes; retain old bytes when all new fields are default.
+                if (codec._definitionNeedsAdventureUpgrade) return EncodeDefinition(card, (byte)9);
                 if (codec._definitionNeedsLocationUpgrade) return EncodeDefinition(card, (byte)8);
                 if (codec._definitionNeedsDiscoverUpgrade) return EncodeDefinition(card, (byte)7);
                 if (codec._definitionNeedsTriggerUpgrade) return EncodeDefinition(card, (byte)6);
@@ -90,7 +92,7 @@ namespace SabberStoneCore.Model.Snapshots
                     if (bytes.Length > 1 && bytes[1] == 255)
                     {
                         codec._reader.ReadByte();
-                        if (bytes.Length < 3 || (codec._definitionVersion = codec._reader.ReadByte()) < 2 || codec._definitionVersion > 8)
+                        if (bytes.Length < 3 || (codec._definitionVersion = codec._reader.ReadByte()) < 2 || codec._definitionVersion > 9)
                             throw new SerializationException("Unsupported history definition version.");
                     }
                 }
@@ -328,6 +330,9 @@ namespace SabberStoneCore.Model.Snapshots
             }
             else
             {
+                if (_definitionVersion < 9 && value is Enchants.Power power
+                    && (power.RetainEnchantmentActor || power.CreatesOwnRepeatCopy))
+                    _definitionNeedsAdventureUpgrade = true;
                 if (_definitionVersion < 8 && value is Enchants.LocationActivation { ClearsSlotBeforeFinalEffect: true })
                     _definitionNeedsLocationUpgrade = true;
                 if (_definitionVersion < 7 && SnapshotSchema.Fields(type).Where(DiscoverDefinitionField)
@@ -365,7 +370,12 @@ namespace SabberStoneCore.Model.Snapshots
         private static bool DiscoverDefinitionField(FieldInfo field) =>
             field.DeclaringType == typeof(OfflinePoolFilter) && field.Name == "<DiscoverFallback>k__BackingField";
 
+        private static bool AdventurePowerDefinitionField(FieldInfo field) =>
+            field.DeclaringType == typeof(Enchants.Power)
+                && (field.Name == "<RetainEnchantmentActor>k__BackingField" || field.Name == "<CreatesOwnRepeatCopy>k__BackingField");
+
         private IEnumerable<FieldInfo> Fields(Type type) => SnapshotSchema.Fields(type).Where(field =>
+            !(_definitionVersion < 9 && AdventurePowerDefinitionField(field)) &&
             !(_definitionVersion < 8 && field.DeclaringType == typeof(Enchants.LocationActivation)
                 && field.Name == nameof(Enchants.LocationActivation.ClearsSlotBeforeFinalEffect)) &&
             !(_definitionVersion < 7 && DiscoverDefinitionField(field)) &&

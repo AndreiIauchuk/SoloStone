@@ -21,6 +21,28 @@ namespace SabberStoneCore.Actions
             return true;
         }
 
+        // Reinstall match-wide card effects after a transform or deck entry.
+        private static readonly Dictionary<int, Action<Enchantment, Minion>> Reapplications =
+            new Dictionary<int, Action<Enchantment, Minion>>();
+
+        internal static void RegisterReapplication(Card playerEnchantment, Action<Enchantment, Minion> apply) =>
+            Reapplications.Add(playerEnchantment.AssetId, apply);
+
+        internal static void Reapply(IPlayable card)
+        {
+            if (Reapplications.Count == 0 || !(card is Minion minion)) return;
+            Apply(card.Game.Player1?.AppliedEnchantments, minion);
+            Apply(card.Game.Player2?.AppliedEnchantments, minion);
+        }
+
+        private static void Apply(List<Enchantment> enchantments, Minion minion)
+        {
+            if (enchantments == null) return;
+            foreach (var enchantment in enchantments)
+                if (Reapplications.TryGetValue(enchantment.Card.AssetId, out var apply))
+                    apply(enchantment, minion);
+        }
+
         public static bool HasTwoSpellTargets(Controller controller, Card spell) =>
             controller.BoardZone.Concat(controller.Opponent.BoardZone).Count(m => Selectable(controller, spell, m)) >= 2;
 

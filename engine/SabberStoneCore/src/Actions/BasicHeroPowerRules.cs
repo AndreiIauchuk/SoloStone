@@ -21,6 +21,55 @@ namespace SabberStoneCore.Actions
         private const GameTag PendingRefresh = (GameTag)31291;
         public static bool IsInternalTag(GameTag tag) => (int)tag >= 31290 && (int)tag <= 31293;
 
+        private static readonly CardDefinitionSet ExtraUseEnchantments = new CardDefinitionSet();
+        private static readonly CardDefinitionSet InstalledPowerAuras = new CardDefinitionSet();
+
+        internal static void DeclareExtraUse(Card playerEnchantment) => ExtraUseEnchantments.Add(playerEnchantment);
+        internal static void DeclareInstalledAura(Card heroPower) => InstalledPowerAuras.Add(heroPower);
+        private static bool HasInstalledAura(HeroPower power) => power.Card[GameTag.CHOOSE_BOTH] > 0
+            || InstalledPowerAuras.Includes(power.Card);
+
+        internal static PowerActivation Activation(HeroPower power) =>
+            power.Card[GameTag.COMBO] > 0 && power.Power?.ComboTask != null && power.Controller.IsComboActive
+                ? PowerActivation.COMBO : PowerActivation.POWER;
+
+        internal static void ActivateEffect(HeroPower power, ICharacter target, int chooseOne,
+            PowerActivation activation, bool? capturedChooseBoth = null)
+        {
+            var owner = power.Controller;
+            var game = owner.Game;
+            var blade = EquippedPoisonedBlade(owner);
+            if (power.ChooseOne && capturedChooseBoth == true)
+                foreach (var option in power.ChooseOnePlayables)
+                    option.ActivateTask(activation, target, chooseOne, power);
+            else if (power.ChooseOne && capturedChooseBoth == false && chooseOne > 0)
+                power.ChooseOnePlayables[chooseOne - 1].ActivateTask(activation, target, chooseOne, power);
+            else
+                power.ActivateTask(activation, target, chooseOne);
+            game.ProcessTasks();
+            ApplyPoisonedBlade(game, owner, power, blade);
+        }
+
+        internal static void FinishActivation(HeroPower power)
+        {
+            var owner = power.Controller;
+            var game = owner.Game;
+            int extraUses = ExtraUseEnchantments.IsEmpty ? 0
+                : owner.AppliedEnchantments?.Count(actor => ExtraUseEnchantments.Includes(actor.Card)) ?? 0;
+            power.IsExhausted = owner.HeroPowerActivationsThisTurn >= extraUses;
+            owner.HeroPowerActivationsThisTurn++;
+            owner.NumTimesHeroPowerUsedThisGame++;
+
+            game.TaskQueue.StartEvent();
+            game.TriggerManager.OnInspireTrigger(power);
+            game.ProcessTasks();
+            game.TaskQueue.EndEvent();
+            game.DeathProcessingAndAuraUpdate();
+            AfterUse(power);
+            FinishRefresh(power);
+            game.CurrentEventData = null;
+        }
+
         internal static void RequestRefresh(HeroPower power) => power[PendingRefresh] = 1;
 
         internal static void FinishRefresh(HeroPower power)
@@ -77,7 +126,7 @@ namespace SabberStoneCore.Actions
             if (power == null || power.Controller.Hero?.HeroPower != power) return;
             power.RevokeExtraUse();
             power.ActivatedTrigger?.Remove();
-            if (power.Card[GameTag.CHOOSE_BOTH] > 0 && power.OngoingEffect != null)
+            if (HasInstalledAura(power) && power.OngoingEffect != null)
             {
                 power.OngoingEffect.Remove();
                 power.Game.AuraUpdate();
@@ -129,7 +178,7 @@ namespace SabberStoneCore.Actions
         public static void EnrollPowerAuras(Controller c, HeroPower power)
         {
             ActivatePowerTrigger(power);
-            if (power.Card[GameTag.CHOOSE_BOTH] > 0 && power.OngoingEffect == null)
+            if (HasInstalledAura(power) && power.OngoingEffect == null && power.Power?.Aura != null)
             {
                 power.Power.Aura.Activate(power);
                 c.Game.AuraUpdate();

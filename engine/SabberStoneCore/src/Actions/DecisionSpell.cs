@@ -30,7 +30,7 @@ namespace SabberStoneCore.Actions
             if (game.SpellCompletion != null || HasDecisionPlay(c))
                 throw new InvalidOperationException("A decision play is already pending.");
             game.SpellCompletion = new DecisionCompletion { ControllerId = c.Id, SourceId = spell.Id,
-                TargetId = target?.Id ?? 0, DefinitionDbfId = spell.Card.AssetId, ChooseOne = chooseOne, Echo = spell.IsEcho,
+                TargetId = target?.Id ?? 0, DefinitionDbfId = spell.Card.AssetId, ChooseOne = chooseOne, Echo = Playable.RepeatsThisTurn(spell),
                 HandProgress = handProgress, ThroughPower = recipe == null };
             using (game.Resolution.Enter(ResolutionKind.SpellText, spell.Id))
             {

@@ -84,7 +84,7 @@ namespace SabberStoneCore.Actions
 					return false;
                 KindredRules.CommitCostClause(source);
 
-				bool echo = source.IsEcho;
+				bool echo = Playable.RepeatsThisTurn(source);
                 if (source.Power?.PowerTask is DecisionBattlecryTask or DecisionSpellTask) c[DecisionEcho] = echo ? 1 : 0;
 
 				bool playedFromHand = source.Zone == c.HandZone;
@@ -696,8 +696,9 @@ namespace SabberStoneCore.Actions
 					ResolveSpell(c, game, spell, target, chooseOne, true);
 					historyCast.Complete();
                     // A duplicate Secret/Quest cannot install twice; its repeated attempt still has cast provenance.
-                    if (spell[RepeatRules.Remaining] > 0)
+                    while (spell[RepeatRules.Remaining] > 0)
                     {
+                        spell[RepeatRules.Remaining]--;
                         using var repeat = game.Facts.Cast(spell, HistoryCastKind.Repeat);
                         repeat.Complete();
                     }

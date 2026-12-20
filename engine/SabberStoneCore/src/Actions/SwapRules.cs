@@ -145,6 +145,22 @@ namespace SabberStoneCore.Actions
             owner.Game.AuraUpdate();
         }
 
+        internal static void TransferHandCard(IPlayable card, Controller receiver, IEntity source, IPlayable exchange = null)
+        {
+            var sender = card.Controller;
+            using var senderMutation = sender.HandZone.BeginCardStateMutation();
+            using var receiverMutation = receiver.HandZone.BeginCardStateMutation();
+            using var temporaryTransfer = TemporaryRules.PreserveHandTransfer(card);
+            if (card.OngoingEffect is Auras.AdaptiveCostEffect costEffect) costEffect.Remove();
+            sender.HandZone.RemoveForTrade(card);
+
+            if (exchange != null) TransferHandCard(exchange, sender, source);
+
+            using var historyTransfer = sender.Game.Facts.CardTransfer(card, sender.Id, Zone.HAND, source);
+            TransferController(card, receiver);
+            Generic.AddHandPhase(receiver, card);
+        }
+
         internal static void TransferController(IPlayable card, Controller receiver)
         {
             card.Controller = receiver;

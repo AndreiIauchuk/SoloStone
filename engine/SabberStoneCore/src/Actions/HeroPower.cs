@@ -78,10 +78,7 @@ namespace SabberStoneCore.Actions
 				RepeatRules.BeginHeroPowerEffect(c);
 				try
 				{
-					var blade = BasicHeroPowerRules.EquippedPoisonedBlade(c);
-					heroPower.ActivateTask(PowerActivation.POWER, target, chooseOne);
-					game.ProcessTasks();
-					BasicHeroPowerRules.ApplyPoisonedBlade(game, c, heroPower, blade);
+                    BasicHeroPowerRules.ActivateEffect(heroPower, target, chooseOne, BasicHeroPowerRules.Activation(heroPower));
 				}
 				finally { RepeatRules.EndHeroPowerEffect(c); }
 				game.TaskQueue.EndEvent();
@@ -91,19 +88,7 @@ namespace SabberStoneCore.Actions
 				if (game.History)
 					game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
 
-				heroPower.IsExhausted = true;
-				c.HeroPowerActivationsThisTurn++;
-				c.NumTimesHeroPowerUsedThisGame++;
-
-				game.TaskQueue.StartEvent();
-				game.TriggerManager.OnInspireTrigger(heroPower);
-				game.ProcessTasks();
-				game.TaskQueue.EndEvent();
-
-				game.DeathProcessingAndAuraUpdate();
-				BasicHeroPowerRules.AfterUse(heroPower);
-				BasicHeroPowerRules.FinishRefresh(heroPower);
-                game.CurrentEventData = null;
+                BasicHeroPowerRules.FinishActivation(heroPower);
 				return true;
 			}
 	}

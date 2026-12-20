@@ -119,6 +119,39 @@ internal static partial class PoweredUpGlowTests
         return f;
     }
 
+    [GroupProof("extortion-reference-native", ProofKind.Native)]
+    private static void ExtortionReferenceNative()
+    {
+        ExtortionNamesTheOriginalOnlyToItsOwner(false);
+        ExtortionNamesTheOriginalOnlyToItsOwner(true);
+        Console.WriteLine("PASS Extortion names the stored card only to its owner in native history");
+    }
+
+    private static void ExtortionNamesTheOriginalOnlyToItsOwner(bool opponent)
+    {
+        var f = EntityReferenceFixture(!opponent, out var boss);
+        var owner = boss.Opponent;
+        foreach (var card in owner.HandZone.ToArray()) owner.SetasideZone.Add(owner.HandZone.Remove(card));
+        var original = Generic.DrawCard(owner, Cards.FromId("CS2_029"));
+        SabberStoneCore.CardSets.Client.Adventures.SharedAdventure.AdventureHeroPowers.Replace(
+            boss, boss.Hero, Cards.FromId("DALA_BOSS_59p"));
+        f.Flush();
+        Check(f.Game.Process(HeroPowerTask.Any(boss)), "Blackmail accepted");
+        f.Flush();
+        var extortion = owner.HandZone.Single();
+        Check(extortion.Card.Id == "DALA_BOSS_59t3", "Blackmail gave Extortion");
+        if (opponent) AssertReferenceStaysPrivate(f, extortion, original, "opposing Extortion in hand");
+        else AssertReferencedBeforeShown(f, extortion, original, "Extortion");
+
+        Check(f.Game.Process(EndTurnTask.Any(boss)), "Extortion owner's turn");
+        owner.BaseMana = 10;
+        Check(f.Game.Process(PlayCardTask.Any(owner, extortion)), "Extortion accepted");
+        f.Flush();
+        if (opponent) AssertReferenceStaysPrivate(f, extortion, original, "opposing Extortion after play");
+        Check(!NativeAdmission.ValidatePackets(f.Packets.Select(packet => packet.List)).Any(fault => fault.Rule == "R7"),
+            "Extortion passes native PLAY admission rule R7");
+    }
+
     private static void BashanaCarvedSpells(bool opponent)
     {
         var f = EntityReferenceFixture(opponent, out var owner); var g = f.Game;
