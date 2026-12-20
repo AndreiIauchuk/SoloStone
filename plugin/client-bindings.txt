@@ -379,6 +379,7 @@ F	Assembly-CSharp	CollectionDeck	SourceType	PegasusShared.DeckSourceType
 F	Assembly-CSharp	CollectionDeck	TemplateSource	Assets.DeckTemplate+SourceType
 F	Assembly-CSharp	CollectionDeck	UIHeroOverrideCardID	System.String
 F	Assembly-CSharp	CollectionDeck	UIHeroOverridePremium	TAG_PREMIUM
+F	Assembly-CSharp	CollectionDeckBoxVisual	m_deleteButton	PegUIElement
 F	Assembly-CSharp	CollectionDeckBoxVisual	m_tooltipZone	TooltipZone
 F	Assembly-CSharp	CollectionManager	m_massDisenchantListeners	*
 F	Assembly-CSharp	CollectionManager+CardModification	cardID	System.String
@@ -1296,6 +1297,7 @@ M	Assembly-CSharp	CollectionDeckTray	Get	CollectionDeckTray()
 M	Assembly-CSharp	CollectionDeckTray	GetCurrentDeckContext	CollectionDeck()
 M	Assembly-CSharp	CollectionDeckTray	GetDecksContent	DeckTrayDeckListContent()
 M	Assembly-CSharp	CollectionDeckTray	InitializeRuneIndicatorVisual	System.Void(CollectionDeck)
+M	Assembly-CSharp	CollectionDeckTray	OnBackOutOfDeckContentsImpl	(System.Boolean)
 M	Assembly-CSharp	CollectionDeckTray	OnBackOutOfDeckContentsImpl	*
 M	Assembly-CSharp	CollectionDeckTray	OnCardManuallyAddedByUser_CheckSuggestions	System.Void(System.Collections.Generic.IEnumerable`1<EntityDef>)
 M	Assembly-CSharp	CollectionDeckTray	OnDeckCountUpdated	*
@@ -1492,6 +1494,8 @@ M	Assembly-CSharp	DeckTrayDeckListContent	DeleteDeckAnimation	*
 M	Assembly-CSharp	DeckTrayDeckListContent	GetLastUnusedTraySection	*
 M	Assembly-CSharp	DeckTrayDeckListContent	GetLastUsedTraySection	*
 M	Assembly-CSharp	DeckTrayDeckListContent	IsEditingCards	*
+M	Assembly-CSharp	DeckTrayDeckListContent	OnDeckBoxVisualOut	(CollectionDeckBoxVisual)
+M	Assembly-CSharp	DeckTrayDeckListContent	OnDeckBoxVisualOut	*
 M	Assembly-CSharp	DeckTrayDeckListContent	OnDeckBoxVisualOver	(CollectionDeckBoxVisual)
 M	Assembly-CSharp	DeckTrayDeckListContent	OnDeckBoxVisualOver	*
 M	Assembly-CSharp	DeckTrayDeckListContent	RefreshMissingCardIndicators	System.Void()
@@ -1592,6 +1596,7 @@ M	Assembly-CSharp	DraftManager	SetUndergroundState	*
 M	Assembly-CSharp	DraftManager	SetUndergroundState	System.Void(System.Boolean)
 M	Assembly-CSharp	DraftScene	NotifySceneLoadedWhenReady	*
 M	Assembly-CSharp	DraftScene	OnUIScreenLoaded	*
+M	Assembly-CSharp	EditableDeckTray	UpdateDoneButtonText	System.Void()
 M	Assembly-CSharp	EmoteHandler	AreEmotesActive	System.Boolean()
 M	Assembly-CSharp	EmoteHandler	DetermineAvailableEmotes	*
 M	Assembly-CSharp	EmoteHandler	Get	EmoteHandler()
@@ -3109,6 +3114,7 @@ M	Assembly-CSharp	UniversalInputManager	Get	UniversalInputManager()
 M	Assembly-CSharp	UniversalInputManager	GetInputHitInfo	*
 M	Assembly-CSharp	UniversalInputManager	GetInputHitInfo	System.Boolean(UnityEngine.Camera,UnityEngine.LayerMask,UnityEngine.RaycastHit&,System.Boolean,System.Boolean)
 M	Assembly-CSharp	UniversalInputManager	GetInputText	System.String()
+M	Assembly-CSharp	UniversalInputManager	InputIsOver	System.Boolean(UnityEngine.GameObject)
 M	Assembly-CSharp	UniversalInputManager	IsDialogActive	System.Boolean()
 M	Assembly-CSharp	UniversalInputManager	IsTextInputActive	System.Boolean()
 M	Assembly-CSharp	UniversalInputManager	IsTouchMode	System.Boolean()

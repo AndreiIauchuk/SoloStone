@@ -3325,6 +3325,8 @@ public sealed class NativeMatch
         humanDecisionId = decision.Id;
         humanDecisionController = decision.ControllerId;
 #endif
+        // A Hero Power moves into the power slot, which does not animate the GENERAL choice card away.
+        if (HumanSeat.Choice.ChoiceAction == ChoiceAction.HEROPOWER) choices.HideChosen = true;
         humanChoices = choices;
         humanOptions = null;
 #if ENGINE_SOURCE

@@ -78,7 +78,7 @@ internal static class NativeGameplayRank
             var seasonRanked = profile.SeasonRankedHistory(formatName);
             if (__instance.GetSide() == Player.Side.FRIENDLY) wins = seasonRanked.Count(m => m.Result == "Won");
             var packet = NativeUIProbe.ProjectMedal(medal, rating, seasonRanked.Count, wins, playerLegendRating,
-                format: format, lifetimeGames: ranked.Count);
+                format: format, lifetimeGames: ranked.Count, playerRank: profile.CurrentLegendNumber(formatName));
             if (!NativeUIProbe.CompleteGameplayMedal(medal, packet, format)) return;
             var translated = new MedalInfoTranslator(packet);
             var current = translated.GetCurrentMedal(format);

@@ -66,6 +66,9 @@ public sealed class LocalPlacementOpponent
 }
 
 public sealed class LocalLadderReceipt {
+    public int? LegendNumberBefore; public int? LegendNumberAfter;
+    public bool ShouldSerializeLegendNumberBefore() => LegendNumberBefore.HasValue;
+    public bool ShouldSerializeLegendNumberAfter() => LegendNumberAfter.HasValue;
     public double? PlacementRatingAfter;
     public bool ShouldSerializePlacementRatingAfter() => PlacementRatingAfter.HasValue;
     public int StarsBefore; public int StarsAfter; public int MultiplierBefore; public int MultiplierAfter;
@@ -871,17 +874,7 @@ public sealed partial class LocalProfile
     internal IReadOnlyDictionary<string, int> OwnedAnyVersionCollection => OwnedAnyVersion(data, profileOptions.AllCosmetics);
     private static Dictionary<string, int> OwnedAnyVersion(LocalProfileData profile, bool allCosmetics) {
         var owned = OwnedCollection(profile);
-        var premium = profile.PremiumCollection.Where(card => LocalClassRewards.IsAvailable(card.Id)).Select(Copy).ToList();
-        if (allCosmetics)
-        {
-            var indexed = premium.ToDictionary(card => PremiumKey(card.Id, card.Premium), StringComparer.Ordinal);
-            foreach (var floor in SupportedCheatPremium)
-            {
-                string key = PremiumKey(floor.Id, floor.Premium);
-                if (!indexed.TryGetValue(key, out var row)) { row = Copy(floor); premium.Add(row); indexed.Add(key, row); }
-                else row.Count = Math.Max(row.Count, floor.Count);
-            }
-        }
+        var premium = ProjectedPremiumCards(profile, allCosmetics);
         foreach (var row in premium)
             owned[row.Id] = checked((owned.TryGetValue(row.Id, out int count) ? count : 0) + row.Count);
         return owned;
@@ -1322,11 +1315,11 @@ public sealed partial class LocalProfile
                 || (craft.Op == LocalCraftOp.Craft && (craft.DustDelta >= 0 || craft.Cards.Any(c => c.CountDelta < 0)))
                 || ((craft.Op == LocalCraftOp.Disenchant || craft.Op == LocalCraftOp.MassDisenchant) && (craft.DustDelta <= 0 || craft.Cards.Any(c => c.CountDelta > 0)))
                 || (craft.Op == LocalCraftOp.TokenCraft && (craft.Cards.Count != 1 || craft.Cards[0].CountDelta != 1))
-                || (craft.Op == LocalCraftOp.Upgrade && (craft.Cards.Count != 2 || craft.DustDelta >= 0 || craft.Undoable
-                    || craft.Cards[0].CardId != craft.Cards[1].CardId
-                    || !craft.Cards.Any(c => c.Premium == 0 && c.CountDelta < 0)
-                    || !craft.Cards.Any(c => c.Premium == 1 && c.CountDelta > 0)
-                    || craft.Cards.Sum(c => (long)c.CountDelta) != 0))
+                || (craft.Op == LocalCraftOp.Upgrade && (craft.DustDelta >= 0 || craft.Undoable
+                    || craft.Cards.GroupBy(c => c.CardId).Any(group => group.Count() != 2
+                        || !group.Any(c => c.Premium == 0 && c.CountDelta < 0)
+                        || !group.Any(c => c.Premium == 1 && c.CountDelta > 0)
+                        || group.Sum(c => (long)c.CountDelta) != 0)))
                 || ((craft.Op == LocalCraftOp.MassDisenchant || craft.Op == LocalCraftOp.Undo) && craft.Undoable))
                 throw new InvalidOperationException("Invalid craft receipt.");
         }
@@ -1466,6 +1459,7 @@ public sealed partial class LocalProfile
         var backs = new HashSet<int>(MilestoneRewards(p).SelectMany(r => r.Grants)
             .Where(g => g.Kind == LocalTierGrantKind.CardBack && int.TryParse(g.Ref, out int id) && LocalShop.LadderExclusiveCardBacks.Values.Contains(id))
             .Select(g => int.Parse(g.Ref, System.Globalization.CultureInfo.InvariantCulture))) { 0 }; var skins = new HashSet<string>();
+        if (EarnedClassicLegend(p)) backs.Add(LegendCardBack);
         var coins = new HashSet<int> { 1 };
         var decks = new HashSet<string>(); var requests = new HashSet<string>(); var deckIds = new HashSet<long>();
         var themes = new HashSet<string>(StringComparer.Ordinal); var boards = new HashSet<int>(); var pets = new HashSet<string>(StringComparer.Ordinal);

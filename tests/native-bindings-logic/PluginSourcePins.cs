@@ -277,9 +277,21 @@ internal static class PluginSourcePins
             "Hook(harmony, typeof(Options), \"SetBool\", nameof(MarkRemoveCardTipSeen), new[] { typeof(Option), typeof(bool) })",
             "Required(typeof(CollectionManager), \"FilterOutCardWithCoreOrWondersCounterparts\", new[] { typeof(List<CollectibleCard>) })",
             "nameof(MergeClassicReprints)",
+            "\"OnDeckBoxVisualOut\"",
             "(id, premium) => listed.TryGetValue((id, premium), out int owned) ? owned : -1",
             "Profile?.SeenRemoveCardTip ?? false" })
             if (!probe.Contains(required)) failures.Add("Collection UI fix lost its wiring: " + required);
+        string editor = File.ReadAllText(Path.Combine(root, "plugin/NativeDeckEditor.cs"));
+        string hoverOut = editor.Split("private static void HideStarterDeleteButton(").Last().Split("private static void StarterDeleteConfirmText(")[0];
+        if (!hoverOut.Contains("!input.InputIsOver(__0.m_deleteButton.gameObject)", StringComparison.Ordinal)
+            || !hoverOut.Contains("__0.ShowDeleteButton(false)", StringComparison.Ordinal))
+            failures.Add("loaner mouse-out must hide the delete button and allow moving onto the button");
+        string reorder = editor[editor.IndexOf("private static bool ReorderLocalDrafts(", StringComparison.Ordinal)..];
+        if (!reorder.Split("ExpectedRanks()")[0].Contains("DraggingDeckBox != null", StringComparison.Ordinal))
+            failures.Add("ordinary tile releases must skip reorder validation while the edited deck differs from its base");
+        if (!probe.Contains("nameof(KeepDraftEditorAfterFailedSave)", StringComparison.Ordinal)
+            || !editor.Contains("throw new DraftSaveFailure(error)", StringComparison.Ordinal))
+            failures.Add("a refused Done must keep the draft editor open for correction");
         string profile = File.ReadAllText(Path.Combine(root, "plugin/LocalProfile.cs"));
         foreach (string required in new[] { "public bool SeenRemoveCardTip", "public bool MarkRemoveCardTipSeen()",
             "SeenRemoveCardTip = data.SeenRemoveCardTip" })

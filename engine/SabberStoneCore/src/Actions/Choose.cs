@@ -210,6 +210,7 @@ namespace SabberStoneCore.Actions
 								!g.Logging ? "" : $"{c.Hero} power replaced by {playable}");
 
 							c.SetasideZone.Add(c.Hero.HeroPower);
+							playable[GameTag.ZONE] = (int)Zone.PLAY;
 							c.Hero.HeroPower = (HeroPower) playable;
 							BasicHeroPowerRules.EnrollPowerAuras(c, c.Hero.HeroPower);
 						}

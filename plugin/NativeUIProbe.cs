@@ -271,6 +271,8 @@ internal static partial class NativeUIProbe
         Hook(harmony, typeof(CollectionDeckBoxVisual), "OnDeleteButtonConfirmationResponse", nameof(ConfirmListDeckDelete));
         Hook(harmony, typeof(DeckOptionsMenu), "OnDeleteButtonConfirmationResponse", nameof(ConfirmEditingDeckDelete));
         Hook(harmony, typeof(CollectionDeckTray), "OnBackOutOfDeckContentsImpl", nameof(PrepareDiscardDeck));
+        harmony.Patch(Required(typeof(CollectionDeckTray), "OnBackOutOfDeckContentsImpl", new[] { typeof(bool) }),
+            finalizer: new HarmonyMethod(typeof(NativeUIProbe), nameof(KeepDraftEditorAfterFailedSave)));
         Hook(harmony, typeof(CollectionDeck), "SendChanges", nameof(SaveLocalDraft));
         harmony.Patch(Required(typeof(DeckTrayReorderableContent), "StopDragToReorder"),
             prefix: new HarmonyMethod(typeof(NativeUIProbe), nameof(ReorderLocalDrafts)),
@@ -296,6 +298,8 @@ internal static partial class NativeUIProbe
         Hook(harmony, typeof(CollectionDeckBoxVisual), "ShowDeleteButton", nameof(HideLoanerDeleteButton), new[] { typeof(bool) });
         harmony.Patch(Required(typeof(DeckTrayDeckListContent), "OnDeckBoxVisualOver", new[] { typeof(CollectionDeckBoxVisual) }),
             postfix: new HarmonyMethod(typeof(NativeUIProbe), nameof(ShowStarterDeleteButton)));
+        harmony.Patch(Required(typeof(DeckTrayDeckListContent), "OnDeckBoxVisualOut", new[] { typeof(CollectionDeckBoxVisual) }),
+            postfix: new HarmonyMethod(typeof(NativeUIProbe), nameof(HideStarterDeleteButton)));
         Hook(harmony, typeof(DialogManager), "ShowPopup", nameof(StarterDeleteConfirmText), new[] { typeof(AlertPopup.PopupInfo) });
         Hook(harmony, typeof(DeckOptionsMenu), "ShowConvertButton", nameof(HidePersonalDeckConvert), Type.EmptyTypes);
         Hook(harmony, typeof(CollectionManager), "ShouldShowWildToStandardTutorial", nameof(HidePersonalDeckTutorial), new[] { typeof(bool) });
@@ -1159,7 +1163,7 @@ internal static partial class NativeUIProbe
         // for the NPC field's Legend numbering.
         var seasonRanked = Profile.SeasonRankedHistory(LocalProfile.StandardFormat);
         var medal = ProjectMedal(projected, ladder.Rating, seasonRanked.Count, seasonRanked.Count(m => m.Result == "Won"),
-            format: FormatType.FT_STANDARD, lifetimeGames: ranked.Count);
+            format: FormatType.FT_STANDARD, lifetimeGames: ranked.Count, playerRank: Profile.CurrentLegendNumber(LocalProfile.StandardFormat));
         if (LocalDecks.WildEnabled)
         {
             var wildLadder = Profile.WildLadder;
@@ -1167,13 +1171,13 @@ internal static partial class NativeUIProbe
             var wildHistory = Profile.WildRankedHistory;
             var wildSeason = Profile.SeasonRankedHistory(LocalProfile.WildFormat);
             var wildPacket = ProjectMedal(wildNumbers, wildLadder.Rating, wildSeason.Count,
-                wildSeason.Count(m => m.Result == "Won"), format: FormatType.FT_WILD, lifetimeGames: wildHistory.Count);
+                wildSeason.Count(m => m.Result == "Won"), format: FormatType.FT_WILD, lifetimeGames: wildHistory.Count, playerRank: Profile.WildLegendNumber);
             medal.MedalData[FormatType.FT_WILD] = wildPacket.MedalData[FormatType.FT_WILD];
         }
         else
         {
             var wildFallback = ProjectMedal(projected, ladder.Rating, seasonRanked.Count, seasonRanked.Count(m => m.Result == "Won"),
-                format: FormatType.FT_WILD, lifetimeGames: ranked.Count);
+                format: FormatType.FT_WILD, lifetimeGames: ranked.Count, playerRank: Profile.CurrentLegendNumber(LocalProfile.StandardFormat));
             medal.MedalData[FormatType.FT_WILD] = wildFallback.MedalData[FormatType.FT_WILD];
         }
         if (LocalDecks.ClassicStarters.Count != 0)
@@ -1183,7 +1187,7 @@ internal static partial class NativeUIProbe
             var classicHistory = Profile.ClassicRankedHistory;
             var classicSeason = Profile.SeasonRankedHistory(LocalProfile.ClassicFormat);
             var classicPacket = ProjectMedal(classicNumbers, classicLadder.Rating, classicSeason.Count,
-                classicSeason.Count(m => m.Result == "Won"), format: FormatType.FT_CLASSIC, lifetimeGames: classicHistory.Count);
+                classicSeason.Count(m => m.Result == "Won"), format: FormatType.FT_CLASSIC, lifetimeGames: classicHistory.Count, playerRank: Profile.ClassicLegendNumber);
             medal.MedalData.Add(FormatType.FT_CLASSIC, classicPacket.MedalData[FormatType.FT_CLASSIC]);
         }
         var translated = new MedalInfoTranslator(medal);
@@ -1200,13 +1204,16 @@ internal static partial class NativeUIProbe
     // player counted beside it (NpcLegendField.OpponentLegendNumber), so the two never share a number.
     // lifetimeGames: the lifetime ranked count for the NPC field's Legend numbering (defaults to seasonGames); the
     // packet's SeasonGames/SeasonWins are the caller's season-scoped counts.
+    // playerRank is the settled friendly rank. For an opponent packet it keeps the displayed numbers distinct.
     internal static NetCache.NetCacheMedalInfo ProjectMedal(LadderMedal numbers, double? rating, int seasonGames, int seasonWins,
-        double? playerLegendRating = null, bool classic = false, FormatType? format = null, int? lifetimeGames = null)
+        double? playerLegendRating = null, bool classic = false, FormatType? format = null, int? lifetimeGames = null, int? playerRank = null)
     {
         int lifetime = lifetimeGames ?? seasonGames;
         int? legendRank = !numbers.IsLegend || !rating.HasValue ? null
             : playerLegendRating.HasValue ? NpcWorldRuntime.OpponentLegendNumber(rating.Value, lifetime, playerLegendRating)
-            : NpcWorldRuntime.LegendNumber(rating.Value, lifetime);
+            : playerRank ?? NpcWorldRuntime.LegendNumber(rating.Value, lifetime);
+        if (playerLegendRating.HasValue && playerRank.HasValue && legendRank == playerRank)
+            legendRank = playerRank + 1;
         var medal = new NetCache.NetCacheMedalInfo();
         FormatType[] formats = format.HasValue ? new[] { format.Value }
             : classic ? new[] { FormatType.FT_CLASSIC } : new[] { FormatType.FT_STANDARD, FormatType.FT_WILD };
@@ -1884,7 +1891,7 @@ internal static partial class NativeUIProbe
             if (actual != expected) throw new InvalidOperationException("Native collection refresh mismatch: " + pair.Key);
             verified.Add(pair.Key + ":+" + pair.Value + "=" + actual);
         }
-        ReprojectCraftingDecks(grants.Keys.Select(key => LocalPackCard.FromKey(key).Id), true);
+        ReprojectCraftingDecks(grants.Keys.SelectMany(key => LocalDecks.VisibleCollectionPrintings(LocalPackCard.FromKey(key).Id)), true);
         liveGrantProof = rewards.Count == 0 ? "newGrants=none;duplicatesOnly=true" : "newGrants=" + string.Join(",", verified);
     }
     // Premium copies granted at settlement/reconcile; per version, add-only.

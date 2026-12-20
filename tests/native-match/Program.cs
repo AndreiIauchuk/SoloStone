@@ -118,6 +118,8 @@ internal static partial class Program
         }
         if (args.Length == 3 && args[0] == "--classic-fallback") { ClassicFallback(args[1], args[2]); return; }
         if (args.Length == 2 && args[0] == "--classic-mastery-fallback") { ClassicMasteryFallback(args[1]); return; }
+        if (args.Contains("--finley-overlay-only")) { FinleyChoiceOverlay(); return; }
+        if (args.Contains("--dec20-classic-only")) { Dec20ClassicProfile(); return; }
         if (args.Contains("--classic-profile-only")) { ClassicProfileProof(); return; }
         if (args.Contains("--wild-profile-only")) { WildProfileProof(); return; }
         if (args.Contains("--uldum-fx")) { NativeMatch.ClockFreeBot = true; UldumFxHistory(); return; }
@@ -398,6 +400,7 @@ internal static partial class Program
         DragonsFxHistory();
         FairViewHiddenOfferProof.Run();
         DeckDiscoverHandActor();
+        FinleyChoiceOverlay();
         ChoiceActorRetirement();
         OpposingChoiceBacks();
         LocationOptions();

@@ -827,8 +827,8 @@ public sealed partial class LocalProfile : IDisposable
     public int PackSequence => data.PackSequence;
     public IReadOnlyDictionary<string, int> ClassXp => XpMap(data);
     public IReadOnlyDictionary<string, int> Collection => OwnedCollection(data);
-    // Raw stored Normal counts, before OwnedCollection adds Core grants. Pack draws write here; the projection is what
-    // native shows. No card is pinned (virtual ownership removed, owner 2026-10-30).
+    // Physical Normal stacks. Pack draws and dust transactions use these counts. Collection adds grants and mirrors
+    // counterpart ownership for native display and deck playability.
     internal IReadOnlyDictionary<string, int> StoredCollection => CollectionMap(data.Collection);
     public int ClassLevel(string hero) => LocalCoreProgression.Level(ClassXp.TryGetValue(hero, out int xp) ? xp : 0);
     public bool PackPoolComplete => LocalEconomy.PackPoolComplete(CollectionMap(data.Collection));
@@ -940,6 +940,7 @@ public sealed partial class LocalProfile : IDisposable
                 }
                 if (upgrade) loaded.Version = CurrentVersion;
                 var classicMigration = fromVersion < ClassicMigrationVersion ? MigrateClassicToV16(loaded) : Array.Empty<string>();
+                bool classicLegendBackRestored = RestoreClassicLegendCardBack(loaded);
                 ValidateV14(loaded, profileOptions.AllCosmetics, profileOptions.LegendRating, profileOptions.AllDecks);
                 if (upgrade && !snapshot) {
                     EnsureBackup(File.ReadAllBytes(this.path), fromVersion);
@@ -953,7 +954,7 @@ public sealed partial class LocalProfile : IDisposable
                 var repaired = RepairDeckPremiums(loaded, profileOptions.AllCosmetics);
                 var reprintGrants = GrantClassicReprints(loaded);
                 bool granted = AdoptAchievementHeroSkins(loaded) | GrantCoreUnlocks(loaded) | reprintGrants.Count > 0 | GrantClassRewards(loaded, null) | LocalCardMastery.Grant(loaded, null);
-                if ((granted || paceChanged || repaired.Count > 0) && !snapshot) { Commit(loaded); LogDeckRepairs(repaired); LogDeckRepairs(reprintGrants); }
+                if ((granted || classicLegendBackRestored || paceChanged || repaired.Count > 0) && !snapshot) { Commit(loaded); LogDeckRepairs(repaired); LogDeckRepairs(reprintGrants); }
                 else data = loaded;
             }
             if (!snapshot) {
@@ -1832,7 +1833,10 @@ public sealed partial class LocalProfile : IDisposable
         if (premium < 0 || premium > 3) throw new ArgumentOutOfRangeException(nameof(premium));
         if (premium == 0) return id != null && Collection.TryGetValue(id, out int normal) ? normal : 0;
         if (!LocalClassRewards.IsAvailable(id)) return 0;
-        int stored = data.PremiumCollection.SingleOrDefault(card => card.Id == id && card.Premium == premium)?.Count ?? 0;
+        if (LocalDecks.HiddenClassicCard(id)) return 0;
+        string counterpart = LocalDecks.ClassicCounterpart(id);
+        int stored = data.PremiumCollection.Where(card => card.Premium == premium && (card.Id == id || card.Id == counterpart))
+            .Sum(card => card.Count);
         return profileOptions.AllCosmetics ? Math.Max(stored, CheatPremiumCount(id, premium)) : stored;
     }
     /// <summary>Premium copies earned through progression (class rewards, mastery, golden-hero portraits), never sold.</summary>
@@ -1854,24 +1858,35 @@ public sealed partial class LocalProfile : IDisposable
         .SingleOrDefault(row => row.Id == id && row.Premium == premium)?.Count ?? 0;
     public int ProgressionGrantedCount(string id, int premium) => ProgressionGrantedCount(data, id, premium);
     public int DisenchantablePremiumCount(string id, int premium) =>
-        premium >= 1 && premium <= 3 && LocalClassRewards.IsAvailable(id) ? DisenchantablePremiumCount(data, id, premium) : 0;
+        premium >= 1 && premium <= 3 && LocalClassRewards.IsAvailable(id)
+            ? LocalCrafting.SalePrintings(id, premium).Sum(printing => DisenchantablePremiumCount(data, printing, premium)) : 0;
     public int TotalOwnedCount(string id) => OwnedCards.Where(card => card.Id == id).Sum(card => card.Count);
     public IReadOnlyList<LocalCardCount> OwnedCards {
         get {
-            var premium = data.PremiumCollection.Where(card => !LocalDecks.HiddenClassicCard(card.Id) && LocalClassRewards.IsAvailable(card.Id)).Select(Copy).ToList();
-            if (profileOptions.AllCosmetics)
-            {
-                var indexed = premium.ToDictionary(card => PremiumKey(card.Id, card.Premium), StringComparer.Ordinal);
-                foreach (var floor in SupportedCheatPremium.Where(row => !LocalDecks.HiddenClassicCard(row.Id)))
-                {
-                    string key = PremiumKey(floor.Id, floor.Premium);
-                    if (!indexed.TryGetValue(key, out var row)) { row = Copy(floor); premium.Add(row); indexed.Add(key, row); }
-                    else { row.Count = Math.Max(row.Count, floor.Count); row.Acquired = Math.Max(row.Acquired, floor.Acquired); }
-                }
-            }
+            var premium = ProjectedPremiumCards(data, profileOptions.AllCosmetics);
             return CollectionList(Collection).Concat(premium).ToArray();
         }
     }
+    private static IEnumerable<LocalCardCount> ProjectedPremiumCards(LocalProfileData profile, bool allCosmetics)
+    {
+        var projected = profile.PremiumCollection
+            .SelectMany(row => LocalDecks.VisibleCollectionPrintings(row.Id).Select(id => (id, row)))
+            .Where(item => !LocalDecks.HiddenClassicCard(item.id) && LocalClassRewards.IsAvailable(item.id))
+            .GroupBy(item => (item.id, item.row.Premium))
+            .ToDictionary(group => PremiumKey(group.Key.id, group.Key.Premium), group => new LocalCardCount {
+                Id = group.Key.id, Premium = group.Key.Premium, Count = group.Sum(item => item.row.Count),
+                Acquired = group.Max(item => item.row.Acquired)
+            }, StringComparer.Ordinal);
+        if (allCosmetics)
+            foreach (var floor in SupportedCheatPremium.Where(row => !LocalDecks.HiddenClassicCard(row.Id)))
+            {
+                string key = PremiumKey(floor.Id, floor.Premium);
+                if (!projected.TryGetValue(key, out var row)) projected.Add(key, Copy(floor));
+                else { row.Count = Math.Max(row.Count, floor.Count); row.Acquired = Math.Max(row.Acquired, floor.Acquired); }
+            }
+        return projected.Values;
+    }
+
     public IReadOnlyList<LocalClassRewardGrant> ClassRewardGrants => data.ClassRewardGrants.Select(Copy).ToArray();
     public IReadOnlyList<LocalPortraitGrant> PortraitGrants => data.PortraitGrants.Select(Copy).ToArray();
 
@@ -1908,11 +1923,9 @@ public sealed partial class LocalProfile : IDisposable
     internal static Func<string, int, int> DeckOwnedCount(LocalProfileData profile, bool allCosmetics = false)
     {
         var normal = OwnedCollection(profile);
-        var premium = profile.PremiumCollection.ToDictionary(row => PremiumKey(row.Id, row.Premium), row => row.Count, StringComparer.Ordinal);
+        var premium = ProjectedPremiumCards(profile, allCosmetics).ToDictionary(row => PremiumKey(row.Id, row.Premium), row => row.Count, StringComparer.Ordinal);
         return (id, version) => version == 0 ? (normal.TryGetValue(id, out int count) ? count : 0)
-            : !LocalClassRewards.IsAvailable(id) ? 0
-            : Math.Max(premium.TryGetValue(PremiumKey(id, version), out int stored) ? stored : 0,
-                allCosmetics ? CheatPremiumCount(id, version) : 0);
+            : premium.TryGetValue(PremiumKey(id, version), out int stored) ? stored : 0;
     }
 
     internal static List<string> RepairDeckPremiums(LocalProfileData profile, bool allCosmetics = false)
@@ -2239,10 +2252,16 @@ public sealed partial class LocalProfile : IDisposable
     private static Dictionary<string, int> XpMap(LocalProfileData profile) => profile.ClassXp
         .ToDictionary(entry => entry.Hero, entry => entry.Xp, StringComparer.Ordinal);
 
-    private static Dictionary<string, int> OwnedCollection(LocalProfileData profile, bool availableOnly = true)
+    internal static Dictionary<string, int> OwnedCollection(LocalProfileData profile, bool availableOnly = true)
     {
-        var owned = CollectionMap(profile.Collection.Where(row => !availableOnly || !LocalDecks.HiddenClassicCard(row.Id)));
-        foreach (var card in LocalDecks.ClassicCards.Value.Where(c => c.Rarity == SabberStoneCore.Enums.Rarity.FREE)) owned[card.Id] = card.MaxAllowedInDeck;
+        var owned = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var row in profile.Collection)
+            foreach (string id in LocalDecks.VisibleCollectionPrintings(row.Id))
+                if (!availableOnly || !LocalDecks.HiddenClassicCard(id))
+                    owned[id] = checked((owned.TryGetValue(id, out int copies) ? copies : 0) + row.Count);
+        foreach (var card in LocalDecks.ClassicCards.Value.Where(c => c.Rarity == SabberStoneCore.Enums.Rarity.FREE))
+            foreach (string id in LocalDecks.VisibleCollectionPrintings(card.Id))
+                owned[id] = Math.Max(owned.TryGetValue(id, out int copies) ? copies : 0, card.MaxAllowedInDeck);
         foreach (var card in profile.CoreGrants)
             if (!availableOnly || LocalCoreProgression.IsAvailable(card.Id))
                 owned[card.Id] = card.Count;
@@ -3354,8 +3373,7 @@ public sealed partial class LocalProfile : IDisposable
     {
         var owned = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var pair in OwnedCollection(profile)) if (pair.Value > 0) owned[SeenKey(pair.Key, 0)] = pair.Value;
-        foreach (var card in profile.PremiumCollection.Where(card => card != null && card.Count > 0
-            && !LocalDecks.HiddenClassicCard(card.Id) && LocalClassRewards.IsAvailable(card.Id)))
+        foreach (var card in ProjectedPremiumCards(profile, false).Where(card => card.Count > 0))
         {
             string key = SeenKey(card.Id, card.Premium);
             owned[key] = checked((owned.TryGetValue(key, out int count) ? count : 0) + card.Count);

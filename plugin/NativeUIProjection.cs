@@ -115,7 +115,8 @@ internal static class NativeUIProjection
         Func<string, int> nativeNormal, string bonusCardId = null)
     {
         var grants = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var card in owned.Where(pair => pair.Key == bonusCardId || LocalCoreProgression.ById.ContainsKey(pair.Key)))
+        string counterpart = LocalDecks.ClassicCounterpart(bonusCardId);
+        foreach (var card in owned.Where(pair => pair.Key == bonusCardId || pair.Key == counterpart || LocalCoreProgression.ById.ContainsKey(pair.Key)))
         {
             int count = nativeNormal(card.Key);
             if (count < 0 || count > card.Value) throw new InvalidOperationException("Native reward ownership exceeds profile.");
@@ -130,7 +131,7 @@ internal static class NativeUIProjection
         IEnumerable<string> cardIds, Func<string, int> nativeNormal)
     {
         var grants = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (string id in cardIds.Distinct(StringComparer.Ordinal))
+        foreach (string id in cardIds.SelectMany(LocalDecks.VisibleCollectionPrintings).Distinct(StringComparer.Ordinal))
         {
             int delta = profileNormal[id] - nativeNormal(id);
             if (delta < 0) throw new InvalidOperationException("Native collection exceeds local shop ownership");
@@ -1020,10 +1021,12 @@ internal static class NativeUIProjection
         return !pendingReveal && FairPackRules.IsKnown(type) && type != FairPackRules.Legacy;
     }
     internal static LocalCardCount[] PackGrantDeltas(LocalProfile profile, IReadOnlyDictionary<string, int> grants, Func<string, int, int> nativeCount) =>
-        grants.Select(pair => { var card = LocalPackCard.FromKey(pair.Key);
-            return new LocalCardCount { Id = card.Id, Premium = card.Premium,
+        grants.Keys.Select(LocalPackCard.FromKey)
+            .SelectMany(card => LocalDecks.VisibleCollectionPrintings(card.Id).Select(id => (Id: id, card.Premium)))
+            .Distinct()
+            .Select(card => new LocalCardCount { Id = card.Id, Premium = card.Premium,
                 Count = Math.Max(0, Math.Max(profile.StoredOwnedCount(card.Id, card.Premium), profile.OwnedCount(card.Id, card.Premium))
-                    - nativeCount(card.Id, card.Premium)) }; })
+                    - nativeCount(card.Id, card.Premium)) })
             .Where(card => card.Count > 0).ToArray();
     // A dequeued native page must belong to the batch, including exact version quantities.
     internal static bool ReceiptContainsPage(string[] savedIds, string[] actorIds) =>
