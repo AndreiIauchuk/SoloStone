@@ -107,12 +107,12 @@ namespace SabberStoneCore.Actions
             var task = entered && playable.Zone == controller.HandZone ? playable.Power?.TopdeckTask : null;
             if (task != null)
             {
-                if (game.History)
-                    // Retail: TRIGGER, EffectIndex 0, TriggerKeyword TOPDECK. The keyword is what tells the client (through
-                    // NativeMatch's ShowInHistory) that this is a card drawn and cast, so it gets a history tile.
-                    game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, playable.Id, "", 0, 0,
-                        effectIndex: 0, triggerKeyword: (int)GameTag.TOPDECK));
-                if (LeavesHandWhenDrawn(controller, playable))
+                bool leavesHand = LeavesHandWhenDrawn(controller, playable);
+                bool summonedWhenDrawn = leavesHand && playable is Minion && playable.Card[(GameTag)3128] != 0;
+                // TOPDECK opens the cast history tile. Summoned When Drawn uses its own native trigger.
+                if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, playable.Id, "", 0, 0,
+                    effectIndex: 0, triggerKeyword: summonedWhenDrawn ? 3128 : (int)GameTag.TOPDECK));
+                if (leavesHand)
                 {
                     if (game.History) game.PowerHistory.RevealDrawShow(playable.Id);
                     controller.SetasideZone.Add(controller.HandZone.Remove(playable));
@@ -136,8 +136,8 @@ namespace SabberStoneCore.Actions
 
         // A when-drawn card leaves the hand for its TOPDECK effect (cast, summoned, or a summon that fails to the
         // graveyard); an Illusion with no room to summon keeps its hand residence. Such a draw is public: its draw SHOW
-        // carries REVEALED, as in retail, so the native client shows the drawn card face up (for the opponent too) and
-        // holds it there until the TOPDECK block moves it out of the hand. This is the only "leaves the hand" rule and it
+        // carries REVEALED so the native client presents the card face up, including for the opponent.
+        // This is the only "leaves the hand" rule and it
         // is read once, after the draw triggers, where the card really moves: a card held in hand is never revealed.
         // A minion whose draw effect does not summon it resolves the effect from its hand.
         internal static bool LeavesHandWhenDrawn(Controller controller, IPlayable playable) =>

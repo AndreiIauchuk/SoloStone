@@ -409,6 +409,8 @@ namespace SabberStoneCore.Triggers
             ISimpleTask task = SingleTask;
             int? keyword = _triggerType == TriggerType.INSPIRE && _owner.Card[GameTag.INSPIRE] != 0
                 ? (int)GameTag.INSPIRE : null;
+            if (_isSecret && _owner.Card.Id is "EX1_130" or "VAN_EX1_130")
+                keyword = (int)GameTag.SECRET;
             if (Actions.SigilRules.IsActive(_owner))
             {
                 keyword = (int)Actions.SigilRules.Sigil;

@@ -813,24 +813,28 @@ namespace SabberStoneCore.Model
 			if (State != State.COMPLETE)
 			{
                 if (Model.Rewind.TimeResetRules.CanRestartAfterDeath(this)) return;
-				if (Player1.Hero.ToBeDestroyed)
-				{
-					if (Player2.Hero.ToBeDestroyed)
-					{
-						Player1.PlayState = PlayState.TIED;
-						Player2.PlayState = PlayState.TIED;
-					}
-					else
-						Player1.PlayState = PlayState.LOSING;
+                bool first = Player1.Hero.ToBeDestroyed;
+                bool second = Player2.Hero.ToBeDestroyed;
+                if (!first && !second) return;
+                bool publishDeath = History && this[GameTag.NEXT_STEP] != (int)Step.FINAL_WRAPUP;
 
-					NextStep = Step.FINAL_WRAPUP;
-				}
-				else if (Player2.Hero.ToBeDestroyed)
-				{
-					Player2.PlayState = PlayState.LOSING;
+                // Retail sends a hero's PLAY -> GRAVEYARD transition inside DEATHS, before the
+                // result. That transition plays the hero's death effects. PLAYSTATE drives the explosion.
+                if (publishDeath)
+                {
+                    PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.DEATHS, Id, "", 0, 0));
+                    if (first) PowerHistory.Add(PowerHistoryBuilder.TagChange(Player1.Hero.Id, GameTag.ZONE, (int)Enums.Zone.GRAVEYARD));
+                    if (second) PowerHistory.Add(PowerHistoryBuilder.TagChange(Player2.Hero.Id, GameTag.ZONE, (int)Enums.Zone.GRAVEYARD));
+                }
+                if (first && second)
+                {
+                    Player1.PlayState = PlayState.TIED;
+                    Player2.PlayState = PlayState.TIED;
+                }
+                else (first ? Player1 : Player2).PlayState = PlayState.LOSING;
 
-					NextStep = Step.FINAL_WRAPUP;
-				}
+                if (publishDeath) PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
+                NextStep = Step.FINAL_WRAPUP;
 			}
         }
 

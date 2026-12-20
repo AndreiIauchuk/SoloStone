@@ -8,6 +8,8 @@ namespace SabberStoneCore.Actions
     /// <summary>Opt-in cumulative player counters; no separate balance or ledger.</summary>
     public static class CorpseRules
     {
+        internal const string ConsumeCorpsePrefab = "ReuseFX_Necrotic_DeathKnight_AE_ConsumeCorpse_Super:1e8034cc08bf6f6439ef92b7c0906c54";
+
         // Pinned RLK_008t/RLK_061t restriction; the client supplies no trustworthy enum name.
         private const GameTag NoCorpse = (GameTag)2217;
         /// <summary>Hero tag PLAYER_DEATHRATTLE: entity id of the card the client shows beside the hero's Deathrattle skull.</summary>

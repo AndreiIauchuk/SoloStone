@@ -6,7 +6,7 @@ using static Core2026Proof;
 
 internal static class RetailRulesProof
 {
-    private static readonly string[] Heads = Enumerable.Range(1, 4).Select(i => "CATA_432t" + i).ToArray();
+    private static readonly string[] Heads = new[] { "CATA_432t2", "CATA_432t4", "CATA_432t3", "CATA_432t1" };
 
     // Retail (Colossal + Knife Juggler clip): a played Colossal body summons its appendages first, and every
     // summon — appendage or body — fires the board's summon triggers once, so the Juggler deals five knives in

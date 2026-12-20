@@ -16,7 +16,7 @@ using static Core2026Proof;
 // block context it was taken from.
 internal static class RetailAnimationPlumbingProof
 {
-    private const int RecipeCount = 267; // 205 pinned 37.0/37.2 rows + 6 clean retail-XML rows + 56 retail 2024-2026 coverage rows.
+    private const int RecipeCount = 272; // Previous 267 rows plus five Dec 20 presentation recipes.
 
     [GroupProof("retail-animation-plumbing")]
     internal static void Run()

@@ -268,3 +268,9 @@ TLC_236	POWER	Draw	ReuseFX_Nature_BuffImpact_GrantMana_WildGrowth_Super_SourceHe
 TLC_468	TRIGGER	Summon	ReuseFX_Tar_OverrideSpawn_Super:39a9206ab5815bf4ea487188b3884df7	None	0	0	217	-1	None	2
 TLC_469	TRIGGER	Create	ReuseFX_Fel_Fire_SpawnToHand_Super:5603461e63e5a95468639fa89d222c1e	None	0	0	217	-1	Dying	0
 TLC_814	TRIGGER	Create	ReuseFX_Holy_SpawnToHand_Minion_Super:aa68eb34b7762164f9c6fc82e2c6602d	None	0	0	217	-1	Dying	0
+# Dec 20 checklist. Corpse spawns observed on retail 258741. Noble Sacrifice uses its pinned CardDef death override.
+RLK_060	POWER	Summon	ReuseFX_Necrotic_DeathKnight_OverrideSpawn_FromCorpse_Super_Random:e51c00c98fe156748a1e45b17b0fb182	None	0	0	0	-1	Hero	0
+CORE_RLK_745	TRIGGER	Summon	ReuseFX_Necrotic_DeathKnight_OverrideSpawn_FromCorpse_Super:5f189b59ddd96234ba95040813a40274	None	0	0	0	-1	Effect	0
+EX1_130	TRIGGER	Summon	NobleSacrifice_DeathOverrideSpawn:07a941032a702104dafc28c86eafd744	None	0	0	219	-1	Effect	0
+VAN_EX1_130	TRIGGER	Summon	NobleSacrifice_DeathOverrideSpawn:07a941032a702104dafc28c86eafd744	None	0	0	219	-1	Effect	0
+EDR_260t	TRIGGER	Summon	DRGFX_YseraUnleashed_DreamPortal_OverrideSpawn:0353965c6d3daec49b81cd3d80e60947	None	0	0	3128	-1	Effect	0

@@ -5685,6 +5685,53 @@ public sealed class NativeMatch
         }
     }
 
+    // A successful Summoned When Drawn minion can use the native deck-to-play animation.
+    // Keep gameplay's hand entry. Collapse the native move only when the draw and summon
+    // are in this packet and no intervening trigger could have presented the card in hand.
+    private static void NormalizeDrawSummonTransit(NativePowerHistory packet)
+    {
+        var list = packet.List;
+        for (int index = 0; index < list.Count; index++)
+        {
+            var start = list[index].PowerStart;
+            if (start?.Type != HistoryBlock.Type.TRIGGER || start.TriggerKeyword != 3128) continue;
+            int id = start.Source;
+            int reveal = -1;
+            for (int prior = index - 1; prior >= 0; prior--)
+            {
+                var row = list[prior];
+                if (row.HasPowerStart || row.HasPowerEnd || row.HasSubSpellStart || row.HasSubSpellEnd) break;
+                if (row.ShowEntity?.Entity != id) continue;
+                if (row.ShowEntity.Name.Length > 0
+                    && row.ShowEntity.Tags.Any(tag => tag.Name == (int)GameTag.ZONE && tag.Value == (int)EngineZone.DECK)
+                    && row.ShowEntity.Tags.Any(tag => tag.Name == (int)GameTag.REVEALED && tag.Value == 1)) reveal = prior;
+                break;
+            }
+            if (reveal < 0) continue;
+
+            bool summoned = false;
+            for (int ahead = index + 1, depth = 1; ahead < list.Count && depth > 0; ahead++)
+            {
+                var row = list[ahead];
+                if (row.HasPowerStart) depth++;
+                if (row.HasPowerEnd) depth--;
+                if (row.TagChange?.Entity != id || row.TagChange.Tag != (int)GameTag.ZONE) continue;
+                if (row.TagChange.Value == (int)EngineZone.SETASIDE) continue;
+                summoned = row.TagChange.Value == (int)EngineZone.PLAY;
+                break;
+            }
+            if (!summoned) continue;
+            for (int prior = index - 1; prior > reveal; prior--)
+            {
+                var tag = list[prior].TagChange;
+                if (tag?.Entity != id || tag.Tag != (int)GameTag.ZONE_POSITION
+                    && !(tag.Tag == (int)GameTag.ZONE && tag.Value == (int)EngineZone.HAND)) continue;
+                list.RemoveAt(prior);
+                index--;
+            }
+        }
+    }
+
     // SETASIDE has no Zone in the native client. Hand -> null calls Card.HideCard; null -> PLAY with
     // an existing, different actor falls through OnActorChanged and preserves that hidden state.
     // Engine tasks use SETASIDE as temporary storage. Keep the last real zone for a body that enters
@@ -5750,6 +5797,57 @@ public sealed class NativeMatch
             else if (row.HasTagChange && row.TagChange.Tag == (int)GameTag.ZONE) zones[id] = row.TagChange.Value;
             else if (row.HasHideEntity) zones[id] = row.HideEntity.Zone;
             if (reset && row.HasPowerEnd) reset = false;
+        }
+    }
+
+    // A summon from hand reveals the pulled card in PLAY in retail (Dirty Rat, Voidcaller).
+    // Join the identity update and zone move so the client never replaces the actor in HAND first.
+    private void NormalizeHandSummonReveals(NativePowerHistory packet)
+    {
+        var list = packet.List;
+        var blocks = new Stack<PowerHistoryStart>();
+        for (int index = 0; index < list.Count; index++)
+        {
+            var row = list[index];
+            if (row.HasPowerStart) { blocks.Push(row.PowerStart); continue; }
+            if (row.HasPowerEnd) { if (blocks.Count != 0) blocks.Pop(); continue; }
+            if (blocks.Count == 0 || !wireEntities.TryGetValue(blocks.Peek().Source, out var source)
+                || source.Card is not ("CFM_790" or "CORE_CFM_790" or "FP1_022" or "CORE_FP1_022")) continue;
+
+            var move = row.TagChange;
+            if (move == null || move.Tag != (int)GameTag.ZONE || move.Value != (int)EngineZone.PLAY) continue;
+            int id = move.Entity;
+            int snapshotIndex = -1;
+            for (int ahead = index + 1; ahead < list.Count; ahead++)
+            {
+                var next = list[ahead];
+                if (next.HasPowerStart || next.HasPowerEnd || next.HasSubSpellStart || next.HasSubSpellEnd) break;
+                if (next.ShowEntity?.Entity == id && next.ShowEntity.Name.Length > 0
+                    && next.ShowEntity.Tags.Any(tag => tag.Name == (int)GameTag.ZONE && tag.Value == (int)EngineZone.PLAY))
+                {
+                    snapshotIndex = ahead;
+                    break;
+                }
+            }
+            if (snapshotIndex < 0) continue;
+            var entry = list[snapshotIndex];
+            list.RemoveAt(snapshotIndex);
+            // Keep the native final slot update after SHOW, like retail, and preserve the original entity.
+            var slot = entry.ShowEntity.Tags.FirstOrDefault(tag => tag.Name == (int)GameTag.ZONE_POSITION);
+            if (slot != null && list.Skip(index + 1).Take(snapshotIndex - index - 1).Any(next =>
+                next.TagChange?.Entity == id && next.TagChange.Tag == (int)GameTag.ZONE_POSITION)) slot.Value = 0;
+            list[index] = entry;
+
+            for (int prior = index - 1; prior >= 0; prior--)
+            {
+                var previous = list[prior];
+                if (previous.HasPowerStart || previous.HasPowerEnd || previous.HasSubSpellStart || previous.HasSubSpellEnd) break;
+                if (previous.ShowEntity?.Entity != id) continue;
+                if (!previous.ShowEntity.Tags.Any(tag => tag.Name == (int)GameTag.ZONE && tag.Value == (int)EngineZone.HAND)) break;
+                list.RemoveAt(prior);
+                index--;
+                break;
+            }
         }
     }
 
@@ -7051,8 +7149,10 @@ public sealed class NativeMatch
 #if ENGINE_SOURCE
         PlaceGuessResult(packet);
         SuppressEmptyTriggers(packet);
+        NormalizeDrawSummonTransit(packet);
         NormalizeBoardTransit(packet);
         NormalizePublicIdentity(packet);
+        NormalizeHandSummonReveals(packet);
         NormalizeBurnTransitions(packet);
         NormalizeBurnedCards(packet);
         PrepareDormantEntries(packet.List);

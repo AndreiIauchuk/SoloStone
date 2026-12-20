@@ -456,6 +456,8 @@ namespace SabberStoneCore.Kettle
         internal void TargetRange(IEnumerable<int> targets, bool resolved = false, bool isHeader = false)
         {
             if (!_enabled || !(CurrentBlock?.BlockType == BlockType.POWER || resolved && CurrentBlock?.BlockType == BlockType.TRIGGER)) return;
+            // Shadowflame's native area effect plays at the sacrifice. Victims still get DAMAGE metadata.
+            if (!isHeader && CurrentBlock.SourceCardId is "EX1_303" or "VAN_EX1_303") return;
             var ids = targets.ToList();
             if (ids.Count == 0) return;
             var frame = _blocks.Peek();
@@ -885,6 +887,14 @@ namespace SabberStoneCore.Kettle
                 Last.InsertRange(last, prefix);
                 Add(new PowerHistorySubSpellEnd());
             });
+        }
+
+        internal IDisposable SubSpell(string prefab, int source, params int[] targets)
+        {
+            if (!_enabled || CurrentBlock == null) return null;
+            Add(new PowerHistorySubSpellStart { SpellPrefabGuid = prefab, Source = source,
+                Targets = new List<int>(targets) });
+            return new EffectSourceScope(() => Add(new PowerHistorySubSpellEnd()));
         }
 
         internal IDisposable CardSubSpell(string cardId, int actor, IEnumerable<int> targets = null, int effectIndex = 0)

@@ -44,14 +44,16 @@ namespace SabberStoneCore.Model
             public readonly bool HistoryTrigger;
             public readonly int? TriggerKeyword;
             public readonly int SubOption;
+            public readonly Card ReplayEffect;
             // History only: the source's own block that queued this task, which its rows rejoin (PowerHistory.JoinQueuedContinuation).
             public readonly PowerHistoryBlockStart HistoryParent;
 
 			public TaskInstance(in ISimpleTask task, in Controller controller, in IEntity source, in IPlayable target, ShadowResponse observation,
                 int deathId = 0, bool orderDeathByPlay = false, int? deathOrder = null, Trigger deathTrigger = null, QueuedSpellActivation historyCast = null,
-                bool historyTrigger = false, int? triggerKeyword = null, int subOption = -1, PowerHistoryBlockStart historyParent = null)
+                bool historyTrigger = false, int? triggerKeyword = null, int subOption = -1, PowerHistoryBlockStart historyParent = null, Card replayEffect = null)
 			{
                 HistoryParent = historyParent;
+                ReplayEffect = replayEffect;
 				Task = task;
 				Controller = controller;
 				Source = source;
@@ -157,7 +159,7 @@ namespace SabberStoneCore.Model
 		// History only: separateActivation keeps a queued repeat wave separate even when aura rows precede its DEATHS block.
 		public void Enqueue(in ISimpleTask task, in Controller controller, in IEntity source, in IPlayable target,
             int deathId = 0, bool orderDeathByPlay = false, int? deathOrder = null, Trigger deathTrigger = null, QueuedSpellActivation historyCast = null,
-            bool historyTrigger = false, int? triggerKeyword = null, int subOption = -1, bool separateActivation = false)
+            bool historyTrigger = false, int? triggerKeyword = null, int subOption = -1, bool separateActivation = false, Card replayEffect = null)
 		{
 			//if (_eventFlag)	// flag = true means Event starts and no tasks queue yet
 			//{
@@ -183,13 +185,13 @@ namespace SabberStoneCore.Model
             // captured Deathrattle, Overkill). Never a PLAY block, whose own lists' card zone changes the client ignores (R7), nor
             // an ATTACK block. A cast-again recast (HistoryCastKind.Repeat) or separateActivation keeps its own activation block.
             PowerHistoryBlockStart historyParent = null;
-            if (_game.History && !separateActivation && historyCast?.Kind != HistoryCastKind.Repeat && !historyTrigger && !triggerKeyword.HasValue && !task.IsTrigger
+            if (_game.History && replayEffect == null && !separateActivation && historyCast?.Kind != HistoryCastKind.Repeat && !historyTrigger && !triggerKeyword.HasValue && !task.IsTrigger
                 && _game.PowerHistory.CurrentBlock is PowerHistoryBlockStart open
                 && (open.BlockType == BlockType.POWER || open.BlockType == BlockType.TRIGGER) && open.Source == source?.Id)
                 historyParent = open;
             for (int i = 0; i < repeats; i++)
                 queue.Enqueue(new TaskInstance(task, controller, source, capturedTarget, _game.Resolution.Queued(task), deathId, orderDeathByPlay, deathOrder, deathTrigger, historyCast,
-                    historyTrigger, triggerKeyword, subOption, historyParent));
+                    historyTrigger, triggerKeyword, subOption, historyParent, replayEffect));
 		}
 
 		public void EnqueueBase(in ISimpleTask task, in Controller controller, in IEntity source, in IPlayable target)
@@ -323,11 +325,12 @@ namespace SabberStoneCore.Model
             {
                 parentHadEffects = _game.PowerHistory.CurrentBlockHasEffects;
                 parentHadEntries = _game.PowerHistory.CurrentBlockHasEntries;
-                int? effectIndex = !historyTrigger ? Enchants.Power.EffectIndexFor(source.Card) : null;
+                var replayEffect = CurrentQueue.Peek().ReplayEffect;
+                int? effectIndex = !historyTrigger ? Enchants.Power.EffectIndexFor(replayEffect ?? source.Card) : null;
                 // External granted Deathrattles run with the granting Enchantment as target on a card that already has its own printed Deathrattle;
                 // keep their slot at 0 instead of the host card's TriggerEffectSlots entry (while preserving companion enchantments like Frostmourne's ICC_314t1e).
                 bool grantedDeathrattle = IsGrantedDeathrattle(CurrentQueue.Peek().TriggerKeyword, source, target);
-				historyStart = PowerHistoryBuilder.BlockStart(historyTrigger ? BlockType.TRIGGER : BlockType.POWER, source.Id, "", historyTrigger ? -1 : CurrentQueue.Peek().SubOption, target?.Id ?? 0,
+				historyStart = PowerHistoryBuilder.BlockStart(historyTrigger ? BlockType.TRIGGER : BlockType.POWER, source.Id, replayEffect?.Id ?? "", historyTrigger ? -1 : CurrentQueue.Peek().SubOption, target?.Id ?? 0,
                     effectIndex: effectIndex, triggerKeyword: CurrentQueue.Peek().TriggerKeyword, sourceCardId: grantedDeathrattle ? null : source?.Card.Id);
 				_game.PowerHistory.Add(historyStart);
                 if (!CurrentQueue.Peek().HistoryTrigger) _game.PowerHistory.TargetHeader(source, target);

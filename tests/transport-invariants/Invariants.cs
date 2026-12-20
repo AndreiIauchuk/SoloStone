@@ -221,8 +221,13 @@ internal static class Invariants
                 ? Cards.FromAssetId(entity.Card[GameTag.MODULAR_ENTITY_PART_1]).Id : entity.Card.Id;
             if (!secretBack && shown.CardId != NativeMatch.TransportCardId(identity))
                 yield return new(entity.Card.Id, entity.Id, "CARD_ID", NativeMatch.TransportCardId(identity), shown.CardId);
+            // The defeated hero stays attached to its engine controller. Native death effects
+            // consume its terminal GRAVEYARD move, while a concession leaves the hero in PLAY.
+            bool defeatedHero = game.State == State.COMPLETE && !CoopRules.IsCoop(game)
+                && entity is Hero hero && hero == hero.Controller?.Hero && hero.ToBeDestroyed
+                && hero.Controller.PlayState is PlayState.LOST or PlayState.TIED;
             var expected = new Dictionary<GameTag, int> {
-                [GameTag.ZONE] = (int)Location(entity),
+                [GameTag.ZONE] = (int)(defeatedHero ? Zone.GRAVEYARD : Location(entity)),
                 // Indexed zones expose zero-based positions; native tags are one-based.
                 [GameTag.ZONE_POSITION] = entity.Zone != null ? entity.ZonePosition + 1 : entity[GameTag.ZONE_POSITION],
                 [GameTag.CONTROLLER] = entity.Controller?.PlayerId ?? 0
