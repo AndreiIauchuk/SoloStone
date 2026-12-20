@@ -27,13 +27,11 @@ public sealed class RunAdmission
     public IReadOnlyList<string> MissingExtraCards { get; private set; }
     public IReadOnlyList<RunBlocked> Blocked { get; private set; }
     private IReadOnlyDictionary<string, IReadOnlyList<string>> pools;
-    private Func<string, bool> playableCard, labelledCard;
+    private Func<string, bool> playableCard, loadoutHero;
 
     public bool CanPlay(string id) => !string.IsNullOrEmpty(id) && playableCard(id);
 
-    internal bool CanUse(RunLoadout loadout) =>
-        (Definition.UsesClientLoadouts ? Definition.Classes.Any(start => start.Hero == loadout.HeroId) && labelledCard(loadout.HeroId)
-            : CanPlay(loadout.HeroId))
+    internal bool CanUse(RunLoadout loadout) => loadoutHero(loadout.HeroId)
         && (loadout.HeroPowerId == null || CanPlay(loadout.HeroPowerId))
         && (loadout.SignatureTreasureId == null || CanPlay(loadout.SignatureTreasureId))
         && (loadout.Deck == null || loadout.Deck.All(CanPlay));
@@ -79,15 +77,24 @@ public sealed class RunAdmission
             new KeyValuePair<string, IEnumerable<string>>(id, cards);
 
         var pools = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        foreach (RunBucket bucket in definition.Buckets.Where(b => b.ClassPool))
-            pools[bucket.Id] = bucket.Cards.Concat((classCards?.Invoke(bucket.Class) ?? new string[0]).Where(Playable))
-                .Distinct(StringComparer.Ordinal).ToList();
+        foreach (RunBucket bucket in definition.Buckets)
+        {
+            if (bucket.ClassPool)
+                pools[bucket.Id] = bucket.Cards.Concat((classCards?.Invoke(bucket.Class) ?? new string[0]).Where(Playable))
+                    .Distinct(StringComparer.Ordinal).ToList();
+            else if (definition.DistinctLootCards)
+            {
+                var playableCards = bucket.Cards.Where(Playable).Distinct(StringComparer.Ordinal).ToList();
+                pools[bucket.Id] = playableCards.Count >= OfferSize ? (IReadOnlyList<string>)playableCards : bucket.Cards;
+            }
+        }
 
 #if ENGINE_SOURCE
         foreach (RunBucket bucket in definition.Buckets.Where(b => b.SampleDistinct))
             pools[bucket.Id] = HeistCatalog.Bundle(bucket, Playable);
 #endif
-        var bucketIds = Admit("bucket", definition.Buckets.Where(b => !b.SampleDistinct).Select(b => Entry(b.Id, b.Cards)),
+        var bucketIds = Admit("bucket", definition.Buckets.Where(b => !b.SampleDistinct).Select(b =>
+            Entry(b.Id, definition.DistinctLootCards && pools.TryGetValue(b.Id, out var pool) ? pool : b.Cards)),
             id => definition.Bucket(id).Title);
         foreach (RunBucket bucket in definition.Buckets.Where(b => b.SampleDistinct))
         {
@@ -110,18 +117,25 @@ public sealed class RunAdmission
         if (extraMissing.Count > 0)
             blocked.Add(new RunBlocked { Kind = "extra", Id = "extra", Missing = extraMissing });
 
+        // Campaigns can use data-only hero portraits. Their powers are admitted separately.
+        bool cardPortraits = definition.UsesCardPortraits;
+        bool classPortraits = definition.UsesClientLoadouts || cardPortraits;
+        bool BossPortrait(RunBoss boss) => boss.HeistDeck || (cardPortraits && !boss.TavernHost);
+        var classStarts = definition.Classes.Select(c => Entry(c.Class,
+            c.AllCards().Where(id => !classPortraits || id != c.Hero)));
+        var bossStarts = definition.Bosses.Select(b => Entry(b.Id,
+            b.AllCards().Where(id => !BossPortrait(b) || id != b.Hero)));
+
         return new RunAdmission {
             Definition = definition,
             pools = pools,
             playableCard = playable,
-            labelledCard = labelled,
-            // Heist's plain hero portraits carry printed stats. Their separate Hero Powers carry the card scripts.
-            Classes = Admit("class", definition.Classes.Select(c => Entry(c.Class,
-                definition.UsesClientLoadouts ? c.AllCards().Where(id => id != c.Hero) : c.AllCards())),
-                cls => definition.UsesClientLoadouts ? definition.ClassStart(cls).Hero : null),
-            Bosses = Admit("boss", definition.Bosses.Select(b => Entry(b.Id,
-                b.HeistDeck ? b.AllCards().Where(id => id != b.Hero) : b.AllCards())),
-                id => definition.Boss(id).HeistDeck ? definition.Boss(id).Hero : null),
+            loadoutHero = id => definition.UsesClientLoadouts
+                ? definition.Classes.Any(start => start.Hero == id) && labelled(id)
+                : cardPortraits ? labelled(id) : !string.IsNullOrEmpty(id) && playable(id),
+            Classes = Admit("class", classStarts, cls => classPortraits ? definition.ClassStart(cls).Hero : null),
+            Bosses = Admit("boss", bossStarts,
+                id => cardPortraits || definition.Boss(id).HeistDeck ? definition.Boss(id).Hero : null),
             Buckets = bucketIds,
             PassiveTreasures = Admit("passive", definition.PassiveTreasures.Select(t => Entry(t, new[] { t }))),
             ActiveTreasures = Admit("active", definition.ActiveTreasures.Select(t => Entry(t, new[] { t }))),

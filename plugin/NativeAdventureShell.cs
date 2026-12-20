@@ -97,7 +97,7 @@ internal static class NativeAdventureShell
 
         foreach (RunDefinition definition in RunCatalog.All)
         {
-            if (definition.Client.Adventure == TemplateAdventureId) continue;
+            if (definition.Client.Adventure == TemplateAdventureId || definition.Client.ScenarioWings) continue;
             AdventureDbfRecord adv = GameDbf.Adventure.GetRecord(definition.Client.Adventure);
             AdventureDataDbfRecord data = GameDbf.AdventureData.GetRecord(
                 r => r.AdventureId == definition.Client.Adventure && r.ModeId == definition.Client.Mode);

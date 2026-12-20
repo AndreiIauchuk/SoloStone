@@ -29,6 +29,7 @@ internal static class ShippedRuns
             ?? throw new InvalidOperationException(definition.ResourceName + " is not embedded in the progression tests");
         var json = System.Text.Json.Nodes.JsonNode.Parse(resource);
         json["enabled"] = enabled;
-        return RunDefinition.Parse(json.ToJsonString());
+        string text = json.ToJsonString();
+        return definition.UsesDynamicLoadouts ? TombsCampaign.Parse(text) : RunDefinition.Parse(text);
     }
 }

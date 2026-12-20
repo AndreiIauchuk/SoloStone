@@ -33,7 +33,7 @@ public static class RunEncounterSpec
         int bossHealth = encounter.BossHealth > 0 ? encounter.BossHealth : boss.Health;
         int phase = PhaseAt(bossHealth, boss.PhaseThresholds);
         var deckSlots = encounter.DeckSlots?.Where(slot => !slot.IsPassive).ToArray();
-        return new EncounterSpec {
+        var spec = new EncounterSpec {
             PlayerHero = encounter.Hero,
             PlayerDeck = Printed(encounter.Deck),
             PlayerHasNoDeck = encounter.Deck.Count == 0,
@@ -92,6 +92,10 @@ public static class RunEncounterSpec
             NpcCardBack = definition.Client.BossCardBack,
             Coop = encounter.Boss.Coop,
         };
+#if ENGINE_SOURCE
+        encounter.PrepareSpec?.Invoke(spec);
+#endif
+        return spec;
     }
 
     public static EncounterSpec ToBonusSpec(this RunBonusChallenge bonus, RunDefinition definition) => new EncounterSpec {

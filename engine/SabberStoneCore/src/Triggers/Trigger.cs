@@ -209,7 +209,7 @@ namespace SabberStoneCore.Triggers
 					}
 					if (TriggerSource == TriggerSource.HERO)
 					{
-						source.Controller.Hero.TakeDamageTrigger += instance._processHandler;
+						(source as Hero ?? source.Controller.Hero).TakeDamageTrigger += instance._processHandler;
 						break;
 					}
 					source.Game.TriggerManager.DamageTrigger += instance._processHandler;
@@ -241,7 +241,7 @@ namespace SabberStoneCore.Triggers
 					switch (TriggerSource)
 					{
 						case TriggerSource.HERO:
-							source.Controller.Hero.AfterAttackTrigger += instance._processHandler;
+							(source as Hero ?? source.Controller.Hero).AfterAttackTrigger += instance._processHandler;
 							break;
 						case TriggerSource.SELF:
 							((Minion)source).AfterAttackTrigger += instance._processHandler;
@@ -280,7 +280,7 @@ namespace SabberStoneCore.Triggers
 					switch (TriggerSource)
 					{
 						case TriggerSource.HERO:
-							source.Controller.Hero.PreDamageTrigger += instance._processHandler;
+							(source as Hero ?? source.Controller.Hero).PreDamageTrigger += instance._processHandler;
 							break;
 						case TriggerSource.SELF:
 							((Minion)source).PreDamageTrigger += instance._processHandler;

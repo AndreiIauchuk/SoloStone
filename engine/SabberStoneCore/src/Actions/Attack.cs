@@ -353,6 +353,8 @@ namespace SabberStoneCore.Actions
                     defender.HasStealth = false;
 
 				// remove durability from weapon if hero attack
+				if (hero?.Weapon != null)
+					SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror.TombsRules.RecordWeaponAttack(hero.Controller);
 				if (hero?.Weapon != null && !hero.Weapon.IsImmune)
 				{
 					//hero.Weapon.Durability -= hero.Weapon.Durability > 0 ? 1 : 0;

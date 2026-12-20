@@ -195,6 +195,14 @@ public static class RunSaveData
                 values[NextBossFight] = Enumerable.Repeat((long)dbf(boss.Hero), definition.UsesClientLoadouts ? definition.Chapters.Count : 1).ToArray();
                 values[NextBossHealth] = new long[] { tavern == null ? RunEngine.EffectiveBossHealth(definition, run, boss, health(boss.Hero))
                     : boss.Health > 0 ? boss.Health : health(boss.Hero) };
+                if (tavern == null && boss.PhaseThresholds.Count == 0 && definition.OrdinaryBossHealthOverride != null)
+                    values[NextBossHealth][0] = definition.OrdinaryBossHealthOverride(run.Round, difficulty);
+                if (definition.BossPhaseHeroResolver != null)
+                {
+                    int hp = (int)values[NextBossHealth][0];
+                    string shown = definition.BossPhaseHeroResolver(boss.Hero, RunEncounterSpec.PhaseAt(hp, boss.PhaseThresholds));
+                    values[NextBossFight] = Enumerable.Repeat((long)dbf(shown), definition.Chapters.Count).ToArray();
+                }
             }
             if (run.Offer != null && run.Offer.Kind == RunRewardKind.Loot)
             {

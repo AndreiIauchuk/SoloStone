@@ -39,6 +39,8 @@ namespace SabberStoneCore.Actions
             var owner = power.Controller;
             var game = owner.Game;
             var blade = EquippedPoisonedBlade(owner);
+            if (activation == PowerActivation.COMBO)
+                SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror.TombsRules.RecordExtraCombo(owner);
             if (power.ChooseOne && capturedChooseBoth == true)
                 foreach (var option in power.ChooseOnePlayables)
                     option.ActivateTask(activation, target, chooseOne, power);

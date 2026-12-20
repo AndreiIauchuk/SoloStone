@@ -67,6 +67,18 @@ public sealed partial class LocalProfile
     internal long RunCounter(RunDefinition definition, RunDifficulty difficulty, string heroId, string counterId) =>
         VisibleSlot(definition, difficulty)?.Counters.FirstOrDefault(row => row.HeroId == heroId && row.CounterId == counterId)?.Value ?? 0;
 
+    private static long RunProgress(RunDefinition definition, LocalRunSlot slot, string hero, string key)
+    {
+        if (slot == null) return 0;
+        if (definition?.HeroChapterClearsCounterId != null && key == definition.HeroChapterClearsCounterId)
+            return slot.ChapterProgress.Count(row => definition.Chapter(row.ChapterId)?.ExcludeFromHeroChapterClears != true
+                && row.ClearLoadouts.Any(clear => clear.HeroId == hero));
+        return slot.Counters.FirstOrDefault(row => row.HeroId == hero && row.CounterId == key)?.Value ?? 0;
+    }
+
+    internal long RunProgress(RunDefinition definition, RunDifficulty difficulty, string hero, string key) =>
+        RunProgress(definition, VisibleSlot(definition, difficulty), hero, key);
+
     internal bool CanPlayRunScenario(RunDefinition definition, int scenario, RunDifficulty difficulty = RunDifficulty.Normal) =>
         CanPlayRunScenario(definition, scenario, VisibleSlot(definition, difficulty), RunOf(definition, difficulty),
             difficulty, Cleared(VisibleSlot(definition)));
@@ -114,7 +126,7 @@ public sealed partial class LocalProfile
             .Select(w => new LocalRunClassWins { Class = w.Class, Bosses = w.Bosses, Runs = w.Runs }).ToList();
 
     // A new run. Refused while a ladder match or a run fight is pending, or while this mode's run is still active.
-    internal RunState StartRun(RunEngine engine, string cls, string hero, long seed, int? scenario = null, RunLoadout loadout = null) => CommitChange(next =>
+    internal RunState StartRun(RunEngine engine, string cls, string hero, long seed, int? scenario = null, RunLoadout loadout = null, IReadOnlyList<string> starterDeck = null) => CommitChange(next =>
     {
         RequireIdle(next);
         RunDefinition definition = engine.Definition;
@@ -128,7 +140,9 @@ public sealed partial class LocalProfile
         string chapterId = definition.ChapterFor(mission)?.Id;
         var progress = definition.Chapter(chapterId)?.PersistBossHealth == true
             ? slot.ChapterProgress.FirstOrDefault(row => row.ChapterId == chapterId) : null;
-        RunState state = engine.Start(cls, hero, seed, slot.UnlockedTreasures, chapterId, loadout, progress);
+        Func<string, string, long> unlockProgress = (heroId, key) => RunProgress(definition, slot, heroId, key);
+        RunState state = engine.Start(cls, hero, seed, slot.UnlockedTreasures, chapterId, loadout, progress,
+            Cleared(slot), unlockProgress, starterDeck);
         MarkDebugRun(engine, state);
         slot.Run = ToRecord(state);
         return state;
@@ -141,7 +155,8 @@ public sealed partial class LocalProfile
         LocalRunSlot slot = Slot(next, engine.Definition, false, engine.Difficulty);
         RunState state = Usable(engine.Definition, slot);
         if (state == null) throw new InvalidOperationException("No run of " + engine.Definition.Id + " to continue.");
-        RunEncounter encounter = engine.NextEncounter(state);
+        Func<string, string, long> unlockProgress = (heroId, key) => RunProgress(engine.Definition, slot, heroId, key);
+        RunEncounter encounter = engine.NextEncounter(state, unlockProgress);
         slot.FightId = Guid.NewGuid().ToString();
         return new LocalRunFight { Id = slot.FightId, Encounter = encounter };
     });
@@ -174,7 +189,15 @@ public sealed partial class LocalProfile
             int round = state.Round;
             bool bossFight = state.PendingTavernId == null;
             string bossId = state.NextBoss;
-            engine.ResolveFight(state, result, deckAdditions, passiveRemovals, edits);
+            var chapter = engine.Definition.Chapter(state.ChapterId);
+            bool excludedChapter = chapter?.ExcludeFromHeroChapterClears == true;
+            // Non-combat outcomes and excluded chapters award no hero unlock counters when the campaign opts in.
+            if (engine.Definition.SuppressNonCombatCounters
+                && (!bossFight || excludedChapter || result == RunFightResult.Escaped || result == RunFightResult.Tied))
+                counterDeltas = null;
+            bool awardXp = bossFight && result != RunFightResult.Escaped
+                && (!engine.Definition.ExcludeTiesFromXp || result != RunFightResult.Tied);
+            engine.ResolveFight(state, result, deckAdditions, passiveRemovals, edits, Cleared(slot));
             if (bossFight && engine.Definition.Chapter(state.ChapterId)?.Checkpoints(bossId) == true)
             {
                 if (result == RunFightResult.Won)
@@ -186,12 +209,13 @@ public sealed partial class LocalProfile
                         row.RemainingBossHealth = null;
                     }
                 }
-                else if (result != RunFightResult.Interrupted && remainingBossHealth is int hp && hp > 0
-                    && hp <= engine.Definition.Boss(bossId).Health)
+                else if (result != RunFightResult.Interrupted && remainingBossHealth is int hp
+                    && (engine.Definition.ClampCheckpointHealth || hp > 0 && hp <= engine.Definition.Boss(bossId).Health))
                 {
                     var row = ProgressFor(slot, state.ChapterId);
                     row.CheckpointBossId = bossId;
-                    row.RemainingBossHealth = hp;
+                    row.RemainingBossHealth = engine.Definition.ClampCheckpointHealth
+                        ? Math.Max(1, Math.Min(row.RemainingBossHealth ?? engine.Definition.Boss(bossId).Health, hp)) : hp;
                 }
                 LoadCheckpoint(state, slot);
             }
@@ -201,11 +225,7 @@ public sealed partial class LocalProfile
                 if (counterDeltas != null)
                     foreach (var delta in counterDeltas)
                     {
-                        if (delta.Value < 0) throw new ArgumentOutOfRangeException(nameof(counterDeltas));
-                        if (delta.Value == 0) continue;
-                        var counter = slot.Counters.FirstOrDefault(row => row.HeroId == state.Hero && row.CounterId == delta.Key);
-                        if (counter == null) slot.Counters.Add(counter = new LocalRunCounter { HeroId = state.Hero, CounterId = delta.Key });
-                        counter.Value = checked(counter.Value + delta.Value);
+                        AddRunCounter(slot, state.Hero, delta.Key, delta.Value);
                     }
             }
             if (bossFight && result == RunFightResult.Won)
@@ -215,6 +235,8 @@ public sealed partial class LocalProfile
                 LocalRunClassWins wins = slot.Wins.FirstOrDefault(w => w.Class == state.Class);
                 if (wins == null) slot.Wins.Add(wins = new LocalRunClassWins { Class = state.Class });
                 wins.Bosses++;
+                if (!excludedChapter && engine.Definition.BossWinCounterId != null)
+                    AddRunCounter(slot, state.Hero, engine.Definition.BossWinCounterId, 1);
                 if (state.Status == RunStatus.Won)
                 {
                     if (state.ChapterId != null)
@@ -230,6 +252,8 @@ public sealed partial class LocalProfile
                     }
                     wins.Runs++;
                     if (state.DebugRun) wins.DebugRuns++;
+                    if (!excludedChapter && engine.Definition.ChapterClearCounterId != null)
+                        AddRunCounter(slot, state.Hero, engine.Definition.ChapterClearCounterId, 1);
                     foreach (int back in engine.Definition.EarnedCardBacks(cls => slot.Wins.FirstOrDefault(w => w.Class == cls)?.Runs ?? 0))
                         if (!slot.CardBacks.Contains(back))
                         {
@@ -249,11 +273,20 @@ public sealed partial class LocalProfile
                 GrantSoloBrawlFeats(next, UnclaimedSoloBrawlFeats(next));
             if (state.Status != RunStatus.Active) PayRunReward(next, slot, state, engine.Definition);
             // Commit grants Core and class rewards from this updated snapshot before saving it.
-            return (State: state, Xp: bossFight && result != RunFightResult.Escaped
+            return (State: state, Xp: awardXp
                 ? AwardRunFightXp(next, state.Hero, state.Class, round, result, conceded) : default);
         });
         xp = settled.Xp;
         return settled.State;
+    }
+
+    private static void AddRunCounter(LocalRunSlot slot, string hero, string key, long amount)
+    {
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        if (amount == 0) return;
+        var counter = slot.Counters.FirstOrDefault(row => row.HeroId == hero && row.CounterId == key);
+        if (counter == null) slot.Counters.Add(counter = new LocalRunCounter { HeroId = hero, CounterId = key });
+        counter.Value = checked(counter.Value + amount);
     }
 
     internal LocalBonusFight BeginBonusFight(RunEngine engine) => CommitChange(next =>

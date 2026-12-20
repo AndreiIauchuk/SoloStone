@@ -3000,6 +3000,7 @@ M	Assembly-CSharp	RewindUIManager	get_IsShowingRewindUI	System.Boolean()
 M	Assembly-CSharp	SPJEntryButton	Awake	*
 M	Assembly-CSharp	SPJEntryButton	ShowButton	*
 M	Assembly-CSharp	SPJEntryButton	ShowSpj	*
+M	Assembly-CSharp	ScenarioDbfRecord	get_WingId	System.Int32()
 M	Assembly-CSharp	SceneMgr	Get	SceneMgr()
 M	Assembly-CSharp	SceneMgr	GetMode	SceneMgr+Mode()
 M	Assembly-CSharp	SceneMgr	GetNextMode	SceneMgr+Mode()

@@ -42,7 +42,7 @@ internal static partial class RunServiceTests
         return run;
     }
 
-    public static void Main()
+    internal static void Run()
     {
         var catalog = RunCatalog.All;
         var definition = Heist(true);

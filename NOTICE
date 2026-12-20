@@ -22,7 +22,9 @@ LICENSE-ADDITIONAL-PERMISSION.md. It does not apply to files in section 2.
 
 Our documentation (README.md, AGENTS.md, docs/INSTALL.md, docs/BUILDING.md, docs/TESTING.md, docs/GIT.md,
 .github/SECURITY.md, .github/CONTRIBUTING.md and this file) and our own data files are licensed under CC BY 4.0
-(LICENSES/CC-BY-4.0.txt). The card data files (section 5) and the data/adventure/ files (see section 2) are not.
+(LICENSES/CC-BY-4.0.txt). This grant excludes card data (section 5), the Dalaran Heist files described in
+section 2, and the Tombs pool, boss deck and loot bundle lists under data/adventure/uldum*. The Tombs lists
+identify their public Hearthstone Wiki sources in their headers and source fields.
 
 
 One file inside our own tests is not ours: tests/shared/MiniJSON.cs is MiniJSON, a JSON reader and writer by Calvin

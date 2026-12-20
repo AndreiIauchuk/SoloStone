@@ -13,6 +13,9 @@ public sealed class RunEncounter
     public IReadOnlyList<RunDeckSlot> DeckSlots;
     public int LastDeckSlot;
     public int Round, PlayerHealth, BossStartingMana;
+#if ENGINE_SOURCE
+    internal Action<EncounterSpec> PrepareSpec;
+#endif
     public string Class, Hero, ChapterId;
     public IReadOnlyList<string> Deck, Passives;
     public IReadOnlyList<string> PlayerBoard = Array.Empty<string>();
@@ -46,24 +49,28 @@ public sealed class RunEngine
 
     // The Round 1 boss a new run with this seed will face (identical to Start(cls, hero, seed).NextBoss), so the run screen
     // can preview the actual first opponent and its Health before the player picks a class.
-    public string PreviewFirstBoss(long seed, string cls = null, string chapterId = null)
+    public string PreviewFirstBoss(long seed, string cls = null, string chapterId = null, IReadOnlyCollection<string> cleared = null)
     {
         Definition.RequireEnabled();
         if (!Admission.IsReady && !AllowIncomplete) throw new InvalidOperationException(Definition.Id + " is not ready: " + string.Join("; ", Admission.Problems()));
         return PickBoss(new RunState { Definition = Definition.Id, DefinitionVersion = Definition.Version, Class = cls, Seed = seed, Difficulty = Difficulty, ChapterId = chapterId ?? Definition.Chapters.FirstOrDefault()?.Id },
-            preview: true);
+            preview: true, cleared: cleared);
     }
 
     public RunState Start(string cls, string hero, long seed, IReadOnlyList<string> unlockedTreasures = null, string chapterId = null, RunLoadout loadout = null,
-        LocalRunChapterProgress progress = null)
+        LocalRunChapterProgress progress = null, IReadOnlyCollection<string> cleared = null,
+        Func<string, string, long> unlockProgress = null, IReadOnlyList<string> starterDeck = null)
     {
         Definition.RequireEnabled();
         if (!Admission.IsReady && !AllowIncomplete) throw new InvalidOperationException(Definition.Id + " is not ready: " + string.Join("; ", Admission.Problems()));
         Definition.ScenarioFor(chapterId, Difficulty);
         RunClassStart start = Definition.ClassStart(cls) ?? throw new ArgumentException(Definition.Id + " has no class " + cls);
-        string resolvedHero = loadout?.HeroId ?? start.Hero ?? hero;
+        string resolvedHero = Definition.UseExplicitStartHero ? hero : loadout?.HeroId ?? start.Hero ?? hero;
         if (string.IsNullOrEmpty(resolvedHero)) throw new ArgumentException("A run needs a hero card.");
         var chapter = Definition.Chapter(chapterId);
+        if (Definition.ResolveStartingDeck != null)
+            starterDeck = Definition.ResolveStartingDeck(chapter, start, resolvedHero, loadout, unlockProgress, starterDeck, Admission, seed, Difficulty);
+        else
         if (loadout == null ? chapter?.Loadouts.Count > 0
             : (!Definition.UsesClientLoadouts && chapter?.Loadouts.Contains(loadout) != true) || loadout.HeroId != hero || (loadout.Difficulty.HasValue && loadout.Difficulty != Difficulty)
                 || !Admission.CanUse(loadout))
@@ -76,10 +83,10 @@ public sealed class RunEngine
             CheckpointBossId = progress?.CheckpointBossId, RemainingBossHealth = progress?.RemainingBossHealth,
             UnlockedTreasures = unlockedTreasures?.ToList() ?? new List<string>(),
         };
-        foreach (string id in loadout?.Deck ?? start.Deck) state.AddCard(id);
+        foreach (string id in starterDeck ?? loadout?.Deck ?? start.Deck) state.AddCard(id);
         foreach (string id in start.StartingPassives ?? Array.Empty<string>()) state.AddCard(id, passive: true);
         if (state.SignatureTreasureId != null) state.AddCard(state.SignatureTreasureId);
-        state.NextBoss = PickBoss(state);
+        state.NextBoss = PickBoss(state, cleared: cleared);
         state.BossesFought.Add(state.NextBoss);
         return state;
     }
@@ -98,7 +105,7 @@ public sealed class RunEngine
     public int FightStartHealth(RunState state) =>
         PlayerHealth(state) << state.Passives.Count(Definition.DoubleStartingHealth.Contains);
 
-    public RunEncounter NextEncounter(RunState state)
+    public RunEncounter NextEncounter(RunState state, Func<string, string, long> unlockProgress = null)
     {
         RequireBetweenFights(state);
         if (state.Offer != null) throw new InvalidOperationException("Choose the pending reward before the next fight.");
@@ -113,7 +120,7 @@ public sealed class RunEngine
 #if ENGINE_SOURCE
         if (boss.HeistDeck) boss = boss.WithDeck(HeistCatalog.Deck(boss, state, Definition, Admission));
 #endif
-        return new RunEncounter {
+        var encounter = new RunEncounter {
             Boss = boss, Round = state.Round, PlayerHealth = PlayerHealth(state), Difficulty = Difficulty,
             Kind = tavern == null ? RunEncounterKind.Boss : RunEncounterKind.Tavern,
             Mission = tavern?.Mission(Difficulty) ?? Definition.ScenarioFor(state.ChapterId, Difficulty),
@@ -129,6 +136,8 @@ public sealed class RunEngine
             Passives = tavern == null ? state.Passives : Array.Empty<string>(),
             PlayerBoard = Definition.ClassStart(state.Class)?.StartingBoard ?? Array.Empty<string>(),
         };
+        Definition.PrepareEncounter?.Invoke(encounter, state, Admission, unlockProgress);
+        return encounter;
     }
 
     internal static string TavernHost(RunState state, RunTavern tavern)
@@ -155,12 +164,12 @@ public sealed class RunEngine
         return boss.Health > 0 ? boss.Health : roundHealth > 0 ? roundHealth : defaultHealth;
     }
 
-    private void ApplyEdits(RunState state, IReadOnlyList<RunDeckEdit> edits, bool consumeBossBonuses = false)
+    private void ApplyEdits(RunState state, IReadOnlyList<RunDeckEdit> edits, bool consumeBossBonuses = false, bool keepBossDamage = false)
     {
         if (edits?.Count > 0)
         {
             var edited = state.Clone();
-            if (consumeBossBonuses) ConsumeBossBonuses(edited);
+            if (consumeBossBonuses) ConsumeBossBonuses(edited, keepBossDamage);
             foreach (var edit in edits) ApplyEdit(edited, edit);
             state.DeckSlots = edited.DeckSlots;
             state.NextDeckSlotId = edited.NextDeckSlotId;
@@ -170,11 +179,14 @@ public sealed class RunEngine
             state.NextBossExtraDraws = edited.NextBossExtraDraws;
             state.PendingBossDamage = edited.PendingBossDamage;
         }
-        else if (consumeBossBonuses) ConsumeBossBonuses(state);
+        else if (consumeBossBonuses) ConsumeBossBonuses(state, keepBossDamage);
     }
 
-    private static void ConsumeBossBonuses(RunState state) =>
-        state.NextBossBonusMana = state.NextBossExtraDraws = state.PendingBossDamage = 0;
+    private static void ConsumeBossBonuses(RunState state, bool keepBossDamage)
+    {
+        state.NextBossBonusMana = state.NextBossExtraDraws = 0;
+        if (!keepBossDamage) state.PendingBossDamage = 0;
+    }
 
     private void ApplyEdit(RunState edited, RunDeckEdit edit)
     {
@@ -221,7 +233,7 @@ public sealed class RunEngine
     // deckAdditions: cards the fight added to the run deck ("Add it to your Dungeon Deck"), kept only with a win.
     // passiveRemovals: passive treasures consumed during the fight (kept removed only with a win).
     public void ResolveFight(RunState state, RunFightResult result, IReadOnlyList<string> deckAdditions = null,
-        IReadOnlyList<string> passiveRemovals = null, IReadOnlyList<RunDeckEdit> edits = null)
+        IReadOnlyList<string> passiveRemovals = null, IReadOnlyList<RunDeckEdit> edits = null, IReadOnlyCollection<string> cleared = null)
     {
         RequireBetweenFights(state);
         if (state.Offer != null) throw new InvalidOperationException("No fight is pending while a reward is offered.");
@@ -233,19 +245,32 @@ public sealed class RunEngine
             RunTavern tavern = Definition.Tavern(state.ChapterId, state.PendingTavernId)
                 ?? throw new InvalidOperationException("Unknown pending tavern.");
             ApplyEdits(state, edits);
-            state.CompletedTavernIds.Add(tavern.Id);
-            if (state.TavernFromEscape && tavern.ReplaceBossOnEscape) ReplaceBoss(state, preserveCheckpoint: false);
+            if ((!tavern.OnEscape || !Definition.AllowRepeatEscapeTaverns) && !state.CompletedTavernIds.Contains(tavern.Id))
+                state.CompletedTavernIds.Add(tavern.Id);
+            if (state.TavernFromEscape && tavern.ReplaceBossOnEscape
+                && (!Definition.PreserveCheckpointBossOnEscape || chapter?.Checkpoints(state.NextBoss) != true))
+                ReplaceBoss(state, cleared, preserveCheckpoint: false);
             state.PendingTavernId = null;
             state.TavernFromEscape = false;
             return;
         }
 
         RunTavern escape = result == RunFightResult.Escaped
-            ? chapter?.Taverns.FirstOrDefault(t => t.OnEscape && !state.CompletedTavernIds.Contains(t.Id)) : null;
+            ? chapter?.Taverns.FirstOrDefault(t => t.OnEscape && (Definition.AllowRepeatEscapeTaverns || !state.CompletedTavernIds.Contains(t.Id))) : null;
+        if (result == RunFightResult.Escaped && escape == null && Definition.LoseOnEscapeWithoutTavern)
+        {
+            // Escaping a chapter with no escape tavern ends the attempt without a win, tavern, or fight XP.
+            state.Status = RunStatus.Lost;
+            state.LostTo = state.NextBoss;
+            state.NextBoss = null;
+            return;
+        }
         if (result == RunFightResult.Escaped && escape == null)
             throw new InvalidOperationException("No escape tavern is available.");
+        bool keepBossDamage = Definition.RetainBossDamageUntilPersistent
+            && chapter?.PersistentBossId != null && !chapter.Checkpoints(state.NextBoss);
         ApplyEdits(state, result == RunFightResult.Won || result == RunFightResult.Escaped ? edits : null,
-            consumeBossBonuses: true);
+            consumeBossBonuses: true, keepBossDamage: keepBossDamage);
         switch (result)
         {
             case RunFightResult.Escaped:
@@ -254,7 +279,7 @@ public sealed class RunEngine
                 return;
             case RunFightResult.Tied:
                 // A tie is fought again against another boss of the same round, when there is one.
-                if (chapter?.Checkpoints(state.NextBoss) != true) ReplaceBoss(state);
+                if (chapter?.Checkpoints(state.NextBoss) != true) ReplaceBoss(state, cleared);
                 return;
             case RunFightResult.Lost:
                 state.Status = RunStatus.Lost;
@@ -300,7 +325,7 @@ public sealed class RunEngine
                     return;
                 }
                 // The next boss is chosen with the win, so the client has it while the rewards are chosen and reveals it after.
-                state.NextBoss = PickBoss(state);
+                state.NextBoss = PickBoss(state, cleared: cleared);
                 state.BossesFought.Add(state.NextBoss);
                 state.PendingRewards = clearedRound.Rewards.ToList();
                 Advance(state);
@@ -417,7 +442,7 @@ public sealed class RunEngine
                     if (remaining.Count > 0) option.Cards.AddRange(Take(remaining, RunAdmission.OfferSize - option.Cards.Count, cards));
                     while (option.Cards.Count < RunAdmission.OfferSize) option.Cards.Add(bundlePool[cards.Next(bundlePool.Count)]);
                 }
-                else if (bucket.SampleDistinct) option.Cards.AddRange(Take(bundlePool.ToList(), needed, cards));
+                else if (bucket.SampleDistinct || Definition.DistinctLootCards) option.Cards.AddRange(Take(bundlePool.ToList(), needed, cards));
                 else
                     // A bundle draws with replacement: the same card can appear more than once.
                     while (option.Cards.Count < RunAdmission.OfferSize) option.Cards.Add(bundlePool[cards.Next(bundlePool.Count)]);
@@ -457,11 +482,19 @@ public sealed class RunEngine
 
     // A boss of the current round whose family was not fought yet this run; if every family was, any boss of the round
     // but the one just faced (a tie in a round with one boss faces it again).
-    private string PickBoss(RunState state, bool preview = false, bool preserveCheckpoint = true)
+    private string PickBoss(RunState state, bool preview = false, bool preserveCheckpoint = true, IReadOnlyCollection<string> cleared = null)
     {
-        var roster = Definition.Chapter(state.ChapterId)?.BossIds;
+        RunChapter chapter = Definition.Chapter(state.ChapterId);
+        var roster = chapter?.BossIds;
+        if (chapter?.BossesByRound != null)
+        {
+            roster = chapter.BossesByRound[state.Round - 1];
+            if (state.Round < chapter.BossesByRound.Count && cleared != null)
+                roster = roster.Concat(Definition.Chapters.Where(c => c != chapter && c.BossesByRound != null && cleared.Contains(c.Id))
+                    .SelectMany(c => c.BossesByRound[state.Round - 1])).Distinct(StringComparer.Ordinal).ToArray();
+        }
         var bosses = Definition.Bosses.Where(b => !b.TavernHost && (roster == null || roster.Contains(b.Id)));
-        var round = Definition.BossesFor(state.ChapterId, state.Round).Where(b => b.MatchesClass(state.Class) && Admission.Bosses.Contains(b.Id)).Select(b => b.Id).ToList();
+        var round = Definition.BossesFor(state.ChapterId, state.Round, roster).Where(b => b.MatchesClass(state.Class) && Admission.Bosses.Contains(b.Id)).Select(b => b.Id).ToList();
         if (preserveCheckpoint && round.Contains(state.CheckpointBossId) && !state.Defeated.Contains(state.CheckpointBossId))
             return state.CheckpointBossId;
         if (round.Count == 0 && AllowIncomplete)
@@ -517,9 +550,9 @@ public sealed class RunEngine
         return Enumerable.Range(0, rosters.Length).All(index => Assign(index, new HashSet<string>(StringComparer.Ordinal)));
     }
 
-    private void ReplaceBoss(RunState state, bool preserveCheckpoint = true)
+    private void ReplaceBoss(RunState state, IReadOnlyCollection<string> cleared, bool preserveCheckpoint = true)
     {
-        state.NextBoss = PickBoss(state, preserveCheckpoint: preserveCheckpoint);
+        state.NextBoss = PickBoss(state, preserveCheckpoint: preserveCheckpoint, cleared: cleared);
         state.BossesFought.Add(state.NextBoss);
     }
 

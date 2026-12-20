@@ -70,10 +70,15 @@ internal static class RunCatalog
 #endif
             .Select(name =>
             {
+#if ENGINE_SOURCE
+                if (name == TombsCampaign.Resource) return (name, TombsCampaign.Load());
+#else
+                if (name == "SoloStone.Runs.tombs-of-terror-v1.json") return (name, (RunDefinition)null);
+#endif
                 using (Stream stream = assembly.GetManifestResourceStream(name))
                 using (var reader = new StreamReader(stream))
                     return (name, RunDefinition.Parse(reader.ReadToEnd()));
-            }));
+            }).Where(entry => entry.Item2 != null));
         // The reward table loads with the definitions it pays (#27): every shipped round has a row, and no row — paid under
         // any pace a save can carry — exceeds the receipt amount cap a paid receipt must fit (LocalProfile's validation).
         RunRewardTable rewards = RunRewardTable.Rewards();

@@ -81,7 +81,7 @@ internal static class RunCatalogChecks
         if (NpcWorldJson.Parser == null) NpcWorldJson.Parser = text => MiniJSON.Json.Deserialize(text);
         string[] names = typeof(RunCatalog).Assembly.GetManifestResourceNames()
             .Where(n => n.StartsWith("SoloStone.Runs.", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-        (string, RunDefinition)[] Shipped() => names.Select(name => Entry(Embedded(name))).ToArray();
+        (string, RunDefinition)[] Shipped() => names.Select(name => name == TombsCampaign.Resource ? (name, TombsCampaign.Load()) : Entry(Embedded(name))).ToArray();
         (string, RunDefinition)[] With(params JsonObject[] extra) => Shipped().Concat(extra.Select(Entry)).ToArray();
         (string, RunDefinition)[] ShippedExcept(string id, params JsonObject[] extra) =>
             Shipped().Where(e => e.Item2.Id != id).Concat(extra.Select(Entry)).ToArray();
@@ -89,15 +89,19 @@ internal static class RunCatalogChecks
         // The catalog this build ships, with the chapter-test book this assembly adds, loads; Monster Hunt's bonus mission
         // sits on one of its own extra wings, which is no conflict.
         var shipped = RunCatalog.CheckDefinitions(Shipped());
-        Check(string.Join(",", shipped.Select(d => d.Id)) == "chapter-test,dalaran-heist,gil,loe-revival,loot", "the shipped catalog and the chapter-test book pass the catalog checks");
+        Check(string.Join(",", shipped.Select(d => d.Id)) == "chapter-test,dalaran-heist,gil,loe-revival,loot,tombs-of-terror", "the shipped catalog and the chapter-test book pass the catalog checks");
         RunDefinition gil = shipped.Single(d => d.Id == "gil");
         Check(gil.Client.AllWings().Contains(gil.BonusChallenge.Wing), "a bonus mission may sit on one of its own adventure's wings");
         var saved = RunCatalog.TestOverride;
         RunCatalog.TestOverride = null;
-        try { Check(RunCatalog.All.Count == 5, "RunCatalog loads the embedded catalog through the same checks"); }
+        try
+        {
+            Check(RunCatalog.All.Select(d => d.Id).SequenceEqual(shipped.Select(d => d.Id)),
+                "RunCatalog loads the embedded catalog through the same checks");
+        }
         finally { RunCatalog.TestOverride = saved; }
         var extended = RunCatalog.CheckDefinitions(With(OtherBook(), OtherHunt(9991)));
-        Check(extended.Count == 7, "definitions on ids of their own load beside the shipped ones");
+        Check(extended.Count == shipped.Count + 2, "definitions on ids of their own load beside the shipped ones");
         Check(extended.Single(d => d.Id == "hunt-test").AllWings().SequenceEqual(new[] { 9961, 9991 })
             && gil.AllWings().Count(wing => wing == gil.BonusChallenge.Wing) == 1,
             "the client sees a bonus-only wing and sees a shared bonus wing exactly once");

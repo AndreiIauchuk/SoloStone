@@ -5,7 +5,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
@@ -16,20 +15,8 @@ namespace SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror
     /// <summary>What one Tombs of Terror game knows about its run, and the hooks the engine core calls for its cards.</summary>
     public static class TombsRules
     {
-        private sealed class RunFacts
-        {
-            public Card HeroPowerChoice;
-            public int PlagueLordDamage;
-            public bool Escaped;
-            public int EscapeHealth = -1;
-            public List<Card> NextBossBonus = new List<Card>();
-        }
-
-        private static readonly ConditionalWeakTable<Game, RunFacts> Runs = new ConditionalWeakTable<Game, RunFacts>();
-
-        private static RunFacts Facts(Game game) => Runs.GetOrCreateValue(game);
-
-        private const int RunKey = 19023;
+        private const int RunKey = 19023, WeaponAttackKey = 19024, ExtraComboKey = 19025,
+            HeroPowerChoiceKey = 19026, PlagueLordDamageKey = 19027, NextBossBonusKey = 19028, EscapeKey = 19029;
         private static IPlayable Run(Game game) => PayloadRules.Entries(game.Player1, RunKey).FirstOrDefault();
 
         /// <summary>Prepares a game of a run: what the campaign tells the cards of this game.</summary>
@@ -47,44 +34,76 @@ namespace SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror
         public static bool TavernUpgraded(Game game) => Run(game)?[PayloadRules.Generation] == 1;
 
         /// <summary>The run's Hero Power from now on (Explorer Retraining, Stolen Titan Secrets); null when the run keeps its own.</summary>
-        public static Card HeroPowerChoice(Controller owner) => owner == null ? null : Facts(owner.Game).HeroPowerChoice;
+        public static Card HeroPowerChoice(Controller owner) =>
+            owner == null ? null : PayloadRules.Entries(owner.Game.Player1, HeroPowerChoiceKey).LastOrDefault()?.Card;
 
         public static void SetHeroPower(Controller owner, Card power)
         {
             if (owner == null || power == null) return;
-            Facts(owner.Game).HeroPowerChoice = power;
+            PayloadRules.StoreCard(owner.Game.Player1, HeroPowerChoiceKey, power, 0);
         }
 
         /// <summary>Damage carried over to the next fight with the chapter's Plague Lord (Gnomebliterator).</summary>
-        public static int PlagueLordDamage(Game game) => Facts(game).PlagueLordDamage;
+        public static int PlagueLordDamage(Game game) =>
+            game == null ? 0 : PayloadRules.Entries(game.Player1, PlagueLordDamageKey).FirstOrDefault()?[PayloadRules.Value] ?? 0;
 
         public static void AddPlagueLordDamage(Game game, int amount)
         {
-            if (amount > 0) Facts(game).PlagueLordDamage += amount;
+            if (game == null || amount <= 0) return;
+            var entry = PayloadRules.Entries(game.Player1, PlagueLordDamageKey).FirstOrDefault()
+                ?? PayloadRules.StoreCard(game.Player1, PlagueLordDamageKey, Cards.FromId("GAME_005"), 0);
+            entry[PayloadRules.Value] += amount;
         }
 
         /// <summary>Tea Time: cards whose bonus the next boss game receives.</summary>
         public static void AddNextBossBonus(Controller owner, Card card)
         {
-            if (owner != null && card != null) Facts(owner.Game).NextBossBonus.Add(card);
+            if (owner == null || card == null) return;
+            PayloadRules.StoreCard(owner.Game.Player1, NextBossBonusKey, card, 0);
         }
 
-        public static IReadOnlyList<Card> NextBossBonus(Game game) => Facts(game).NextBossBonus.ToArray();
+        public static IReadOnlyList<Card> NextBossBonus(Game game) =>
+            game == null ? Array.Empty<Card>() : PayloadRules.Entries(game.Player1, NextBossBonusKey).Select(e => e.Card).ToArray();
 
         /// <summary>Hearthstone: the player leaves the fight for a tavern. True when the run records the escape.</summary>
         public static bool EscapeToTavern(Controller owner)
         {
             if (owner == null || owner != owner.Game.Player1 || !HasRun(owner.Game)) return false;
-            var facts = Facts(owner.Game);
-            facts.Escaped = true;
-            facts.EscapeHealth = owner.Opponent.Hero?.Health ?? 0;
+            var entry = PayloadRules.Entries(owner, EscapeKey).FirstOrDefault()
+                ?? PayloadRules.StoreCard(owner, EscapeKey, Cards.FromId("GAME_005"), 0);
+            entry[PayloadRules.Value] = owner.Opponent.Hero?.Health ?? 0;
             return true;
         }
 
-        public static bool Escaped(Game game) => Facts(game).Escaped;
+        public static bool Escaped(Game game) =>
+            game != null && PayloadRules.Entries(game.Player1, EscapeKey).Length > 0;
 
         /// <summary>The boss's Health when the player escaped; -1 when they did not.</summary>
-        public static int EscapeHealth(Game game) => Facts(game).EscapeHealth;
+        public static int EscapeHealth(Game game) =>
+            game != null && PayloadRules.Entries(game.Player1, EscapeKey).FirstOrDefault() is IPlayable entry
+                ? entry[PayloadRules.Value] : -1;
+
+        private static void IncrementCounter(Controller owner, int key)
+        {
+            if (owner == null || owner != owner.Game.Player1 || !HasRun(owner.Game)) return;
+            var entry = PayloadRules.Entries(owner, key).FirstOrDefault()
+                ?? PayloadRules.StoreCard(owner, key, Cards.FromId("GAME_005"), 0);
+            entry[PayloadRules.Value]++;
+        }
+
+        private static int ReadCounter(Controller owner, int key) =>
+            owner != null && owner == owner.Game.Player1 && HasRun(owner.Game)
+                ? PayloadRules.Entries(owner, key).FirstOrDefault()?[PayloadRules.Value] ?? 0 : 0;
+
+        /// <summary>Records a hero attack performed with a weapon equipped during a Tombs run.</summary>
+        public static void RecordWeaponAttack(Controller owner) => IncrementCounter(owner, WeaponAttackKey);
+
+        public static int WeaponAttacks(Controller owner) => ReadCounter(owner, WeaponAttackKey);
+
+        /// <summary>Records a Combo activation outside standard card-play Combo tracking (hero powers, manual Combo spells).</summary>
+        public static void RecordExtraCombo(Controller owner) => IncrementCounter(owner, ExtraComboKey);
+
+        public static int ExtraCombos(Controller owner) => ReadCounter(owner, ExtraComboKey);
 
         /// <summary>The player is fighting a Bazaar Bob tavern, not a boss.</summary>
         public static bool IsTavern(Game game) =>

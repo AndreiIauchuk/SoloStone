@@ -127,7 +127,9 @@ namespace SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror
 			{
 				PowerTask = ComplexTask.Create(torch, new CustomTask((g, c, s, t, stack) =>
 				{
-					if (!c.IsComboActive || c.DeckZone.IsFull) return;
+					if (!c.IsComboActive) return;
+					TombsRules.RecordExtraCombo(c);
+					if (c.DeckZone.IsFull) return;
 					Generic.ShuffleIntoDeck(c, s, Entity.FromCard(c, ((IPlayable)s).Card, new EntityData
 					{
 						[GameTag.CREATOR] = s.Id, [GameTag.TAG_SCRIPT_DATA_NUM_1] = TombsNumber(s) + 2,

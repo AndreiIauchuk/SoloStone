@@ -28,7 +28,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror
 
     public static class TombsFinale
     {
-        internal const string BossId = "ULDA_BOSS_67h";
+        public const string BossId = "ULDA_BOSS_67h";
         // A persistent entry for the selection and each explorer. Each explorer owns the entries for their loadout.
         private const int ChoiceKey = 19013, ExplorerKey = 19014, PowerKey = 19015, DeckKey = 19016;
         private const int HeroicKey = 19017;
