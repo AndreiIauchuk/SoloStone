@@ -33,13 +33,16 @@ namespace SabberStoneCore.Actions
             return false;
         }
 
+        internal static bool BlocksTurnActions(Controller owner) =>
+            owner != null && owner.Game.CurrentPlayer == owner && CardSets.Client.Adventures.TombsOfTerror.TombsRules.MustPassTurn(owner);
+
         public static bool BlocksPlay(IPlayable target) => target.Zone == target.Controller.HandZone
-            && (Has(target, GameTag.CANT_PLAY) || CardSets.Client.Sets.ArrivalRules.BlocksPlay(target) || BossRules.HoldsCards(target)
+            && (BlocksTurnActions(target.Controller) || Has(target, GameTag.CANT_PLAY) || CardSets.Client.Sets.ArrivalRules.BlocksPlay(target) || BossRules.HoldsCards(target)
                 || BlocksHand(target.Controller, target.Controller.NumCardsPlayedThisTurn));
 
         internal static void HandEntry(IPlayable card)
         {
-            if (BlocksHand(card.Controller, card.Controller.NumCardsPlayedThisTurn)) Publish(card, GameTag.CANT_PLAY);
+            if (BlocksTurnActions(card.Controller) || BlocksHand(card.Controller, card.Controller.NumCardsPlayedThisTurn)) Publish(card, GameTag.CANT_PLAY);
         }
 
         internal static void ResetPlayedCount(Controller owner)
@@ -61,7 +64,8 @@ namespace SabberStoneCore.Actions
             if (!owner.Game.History) return;
             foreach (var card in owner.HandZone) Publish(card, GameTag.CANT_PLAY);
         }
-        public static bool IsSleeping(IEntity target) => target.Zone == target.Controller.BoardZone && Has(target, GameTag.CANT_ATTACK);
+        public static bool IsSleeping(IEntity target) => BlocksTurnActions(target.Controller)
+            || target.Zone == target.Controller.BoardZone && Has(target, GameTag.CANT_ATTACK);
 
         public static Enchantment LockHand(IPlayable target, IPlayable source, string enchantmentId, int ownerEnds = 1)
         {

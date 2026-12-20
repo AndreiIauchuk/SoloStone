@@ -630,6 +630,8 @@ namespace SabberStoneCore.Model
 
         private bool Process(PlayerTask gameTask, bool preserveHistory)
         {
+            if (PlayLockRules.BlocksTurnActions(CurrentPlayer)
+                && gameTask is not (ChooseTask or EndTurnTask or ConcedeTask)) return false;
             if (gameTask is ConcedeTask) Resolution.RequireQuiescent();
             if (Rewind?.Stage == RewindStage.Offered && !(gameTask is ConcedeTask))
             {
@@ -808,6 +810,7 @@ namespace SabberStoneCore.Model
         {
             Actions.CorpseRules.ResurrectHeroes(this);
             Actions.BossRules.TryReplaceDeaths(this);
+            if (!Player2.Hero.ToBeDestroyed) CardSets.Client.Adventures.TombsOfTerror.TombsFinale.RescueExplorer(this);
             Actions.BossRules.TagInPartners(this);
             CoopRules.CheckBoss(this);
 			// check dead heroes here again (TODO)
@@ -1179,6 +1182,7 @@ namespace SabberStoneCore.Model
 		public void MainReady()
 		{
 			Facts.TurnStarted();
+            if (PlayLockRules.BlocksTurnActions(CurrentPlayer)) PlayLockRules.PublishHand(CurrentPlayer);
             long extraTurnOperation=TurnQueueRules.ConsumeStarted(this);
             if(extraTurnOperation!=0) Facts.ExtraTurnStarted(extraTurnOperation);
 			if (History)
@@ -1255,6 +1259,7 @@ namespace SabberStoneCore.Model
 			foreach (Minion minion in CurrentPlayer.BoardZone.GetSpan())
                 if (!Actions.DormantRules.HasState(minion)) minion.TickDormant();
 			TriggerManager.OnTurnStartTrigger(CurrentPlayer);
+            CardSets.Client.Adventures.TombsOfTerror.TombsFinale.OfferExplorer(this);
 			ProcessTasks();
 
 			// A start-of-turn effect (e.g. Sphere of Sapience) suspended on a player decision:
@@ -1324,7 +1329,8 @@ namespace SabberStoneCore.Model
 				PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, CurrentPlayer.Id, "", 0, 0, effectIndex: -1)); // turn start effect
 
 			//CurrentPlayer.NumCardsToDraw = 1;
-			if (!Actions.BossRules.DrawsNothing(CurrentPlayer) && !Actions.BossRules.SkipsTurnDraw(CurrentPlayer)
+			if (!CardSets.Client.Adventures.TombsOfTerror.TombsFinale.IsSelectingExplorer(CurrentPlayer)
+                && !Actions.BossRules.DrawsNothing(CurrentPlayer) && !Actions.BossRules.SkipsTurnDraw(CurrentPlayer)
                 && !Actions.DrawReplacementRules.TryReplaceNormalDraw(CurrentPlayer))
                 using(Facts.TurnStartDraw()) Generic.Draw(CurrentPlayer);
 

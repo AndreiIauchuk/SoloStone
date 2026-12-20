@@ -74,6 +74,7 @@ internal static partial class Program
         FairViewHiddenOfferProof.CanonicalPrivacyAssertions();
         B16RetainedMapPrivacy();
         Unpinned_FairIllusionDamage();
+        TombsMirageFairView();
         EvTimeFairTimelines();
     }
 

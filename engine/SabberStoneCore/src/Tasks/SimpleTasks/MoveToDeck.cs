@@ -44,7 +44,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 				// by his death. Ordinary minions move as usual.
 				if (CoopRules.LockedOnBoard(game, p))
 					continue;
-				bool fromPlay = p.Zone?.Type == Zone.PLAY;
+				bool revealed = p.Zone?.Type == Zone.PLAY
+                    || p.Zone?.Type == Zone.GRAVEYARD && p.Id == source?.Id && p.Card.Id == "ULDA_034";
+                if (revealed && p.Zone?.Type == Zone.GRAVEYARD && c.DeckZone.IsFull) continue;
 				IPlayable removedEntity = p.Zone?.Remove(p) ?? p;
 				removedEntity.Reset();
 				if (removedEntity.Controller != c)
@@ -59,7 +61,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 				// Working assumption (departs from wiki Advanced rulebook Z1, which kills a board minion that cannot enter
 				// a full deck where it stands, with its Deathrattle): the card goes to the deck owner's graveyard without
 				// dying (no death event, no Deathrattle), as Typhoon does. It must never be left without a zone.
-				bool shuffled = fromPlay ? Generic.ShuffleFromBoardIntoDeck(c, source, p) : Generic.ShuffleIntoDeck(c, source, p);
+				bool shuffled = revealed ? Generic.ShuffleFromBoardIntoDeck(c, source, p) : Generic.ShuffleIntoDeck(c, source, p);
 				if (!shuffled)
 					c.GraveyardZone.Add(p);
 			}

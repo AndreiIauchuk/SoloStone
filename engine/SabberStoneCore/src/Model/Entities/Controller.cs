@@ -433,6 +433,7 @@ namespace SabberStoneCore.Model.Entities
 
 			//	EndTurnTask
 			var allOptions = new List<PlayerTask>(20) { EndTurnTask.Any(this) };
+			if (Actions.PlayLockRules.BlocksTurnActions(this)) return allOptions;
 
 			#region PlayCardTasks
 			int mana = RemainingMana;

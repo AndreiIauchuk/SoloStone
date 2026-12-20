@@ -18,6 +18,7 @@ namespace SabberStoneCore.Actions
             if (controller.BoardZone.Any(m => m.Card.Id == "TIME_617" && !m.IsSilenced && !m.IsDormant && !m.ToBeDestroyed))
                 return true;
             if (DiscoverRealRules.TryReplaceNormalDraw(controller)) return true;
+            if (CardSets.Client.Adventures.TombsOfTerror.TombsRules.ReplacesTurnDraw(controller)) return true;
             if (controller.DeckZone.IsEmpty) return false;
             var effect = controller.AppliedEnchantments?.FirstOrDefault(e => e.Card.Id == "BE_250e");
             if (effect == null) return false;

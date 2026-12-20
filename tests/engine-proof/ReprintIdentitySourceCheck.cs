@@ -123,6 +123,9 @@ internal static class ReprintIdentitySourceCheck
         ("CardSets/Client/Adventures/NefarianRises/NefarianBoss.cs", "m.Card.Id == RuneMinion", "literal id of a boss token with no reprint"),
         ("CardSets/Client/Adventures/NefarianRises/NefarianBoss.cs", "m.Card.Id != RuneMinion", "literal id of a boss token with no reprint"),
         ("CardSets/Client/Adventures/NefarianRisesCards.cs", "e.Card.Id == TeamPlayer", "enchantment id"),
+        ("CardSets/Client/Adventures/TombsOfTerror/TombsFinale.cs", "game.Player2?.Hero?.Card.Id != BossId", "exact Sanctum of the Sun finale boss"),
+        ("CardSets/Client/Adventures/TombsOfTerror/TombsRules.cs", "hero.Card.Id == TombsFinale.BossId", "exact Sanctum of the Sun finale boss"),
+        ("CardSets/Client/Adventures/TombsOfTerror/TombsSanctum.cs", "e.Card.Id == watcherId", "exact Sanctum Lackey watcher enchantment id"),
     };
 
     internal static void Run()

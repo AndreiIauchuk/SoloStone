@@ -99,7 +99,8 @@ namespace SabberStoneCore.Actions
                 if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
             }
 
-            var task = entered && playable.Zone == controller.HandZone ? playable.Power?.TopdeckTask : null;
+            var task = entered && playable.Zone == controller.HandZone && TopdeckReady(controller, playable)
+                ? playable.Power?.TopdeckTask : null;
             if (task != null)
             {
                 bool leavesHand = LeavesHandWhenDrawn(controller, playable);
@@ -137,8 +138,13 @@ namespace SabberStoneCore.Actions
         // A minion whose draw effect does not summon it resolves the effect from its hand.
         internal static bool LeavesHandWhenDrawn(Controller controller, IPlayable playable) =>
             playable.Power?.TopdeckTask != null
+            && TopdeckReady(controller, playable)
             && (!(playable is Minion) || playable.Card[(GameTag)3128] != 0)
             && (playable.Card.Id != "EDR_260t" || !controller.BoardZone.IsFull);
+
+        // A Sand Trap dealt in the opening hand is held as a spell; only a gameplay draw casts it.
+        private static bool TopdeckReady(Controller controller, IPlayable card) =>
+            card.Card.Id != "ULDA_030" || controller.Game.Step >= Step.MAIN_BEGIN;
 
         private static bool PreDrawPhase(Controller controller, bool emptySource = false)
         {

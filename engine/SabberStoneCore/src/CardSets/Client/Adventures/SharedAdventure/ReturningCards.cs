@@ -25,6 +25,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
             var cards = new Dictionary<string, CardDef>(StringComparer.Ordinal);
             Define(cards);
             cards.Add("GBL_001e", new CardDef(new Power { Enchant = new Enchant(Effects.SetCost(1)) }));
+            cards.Add("GBL_009e", new CardDef(new Power { Enchant = new Enchant(Effects.SetCost(0)) }));
             foreach (var entry in cards)
                 register(entry.Key, card =>
                 {

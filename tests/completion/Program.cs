@@ -6,7 +6,7 @@ using System.Reflection;
 using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Model;
 
-// Runs the Heist and shared adventure card scenarios.
+// Runs the Heist, Tombs and shared adventure card scenarios.
 //   CompletionTests                 run everything
 //   CompletionTests --only DALA_    only scenarios that name a card ID starting with this text
 //   CompletionTests --receipts FILE also write "cardId<TAB>scenario" for every proven card
@@ -67,9 +67,9 @@ internal static class Program
         return failures.Count == 0 ? 0 : 1;
     }
 
-    // Both modules use DALA identities except for these returning boss cards and enchantments.
+    // Adventure-specific identities and returning boss cards and enchantments.
     private static SortedSet<string> RegisteredAdventureIds() => new SortedSet<string>(
-        EffectModules.ByDbfId.Values.Where(id => id.StartsWith("DALA_", StringComparison.Ordinal))
+        EffectModules.ByDbfId.Values.Where(id => id.StartsWith("DALA_", StringComparison.Ordinal) || id.StartsWith("ULDA_", StringComparison.Ordinal))
             .Concat(new[] { "BRMA01_3", "GBL_001e", "GBL_009e", "ICCA01_007", "ICCA01_008", "ICCA01_009", "ICCA01_010", "ICCA01_011" }),
         StringComparer.Ordinal);
 }

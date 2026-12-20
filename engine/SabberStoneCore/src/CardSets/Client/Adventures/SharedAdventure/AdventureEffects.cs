@@ -68,9 +68,10 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
             return picks;
         }
 
-        internal static DiscoverThenContinueTask DiscoverOffers(Func<Game, Controller, IEnumerable<Card>> pool) =>
+        internal static DiscoverThenContinueTask DiscoverOffers(Func<Game, Controller, IEnumerable<Card>> pool, Func<TaskStack, bool> when = null) =>
             new DiscoverThenContinueTask((game, owner, source, stack) =>
             {
+                if (when != null && !when(stack)) return Array.Empty<Card>();
                 var candidates = pool(game, owner).Distinct(Identity.CardIdentity.Comparer).ToArray();
                 if (candidates.Length > 3) game.OnRandomHappened(true);
                 return DiscoverTask.GetChoices(new[] { candidates }, 3, game.Random);

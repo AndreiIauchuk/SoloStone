@@ -37,13 +37,13 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
 
         internal static bool IsHost(Card hero) => hero != null && Hosts.ContainsKey(hero.AssetId);
 
-        internal static void RefreshTavern(Game game, Controller player, IEntity source)
+        internal static void RefreshTavern(Game game, Controller player, IEntity source, int? count = null)
         {
             var host = player.Opponent;
             if (!Hosts.TryGetValue(host.Hero.Card.AssetId, out var display)) return;
             var deck = player.DeckZone.OfType<Minion>()
                 .Where(m => !m.Untouchable && RunDeckRules.Slot(player, m) > 0).ToArray();
-            foreach (var minion in Sample(game, deck, display.Count))
+            foreach (var minion in Sample(game, deck, count ?? display.Count))
             {
                 if (player.BoardZone.IsFull) break;
                 Generic.RemoveFromZone(player, minion);
@@ -55,7 +55,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
                 }
             }
 
-            for (int i = 0; i < display.Count && !host.BoardZone.IsFull; i++)
+            for (int i = 0; i < (count ?? display.Count) && !host.BoardZone.IsFull; i++)
             {
                 Card card = RandomBoardMinion(game, candidate => !candidate.Untouchable && (display.Filter?.Invoke(candidate) ?? true));
                 if (card == null) break;
@@ -108,11 +108,12 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
             return true;
         }
 
-        internal static void TavernDismiss(Controller owner, Minion minion)
+        internal static bool TavernDismiss(Controller owner, Minion minion)
         {
-            if (TavernTarget(owner, minion) == null || !RunDeckRules.Remove(owner, minion)) return;
+            if (TavernTarget(owner, minion) == null || !RunDeckRules.Remove(owner, minion)) return false;
             minion[PlacedBy] = 0;
             Generic.RemoveMinionFromGame(minion);
+            return true;
         }
 
         internal static void ReturnTavernMinion(IEntity source, Minion minion)

@@ -92,6 +92,9 @@ namespace SabberStoneCore.Actions
             foreach (var listener in c.BoardZone.Interactable.Where(m => CompletionListeners.Contains(m.Card)
                 && !m.IsSilenced && !m.IsDormant).OrderBy(m => m.OrderOfPlay).ToArray())
                 listener.Power.PowerTask.Process(c.Game, c, listener, chosen);
+            foreach (var listener in c.AppliedEnchantments?.Where(e => CompletionListeners.Contains(e.Card)).ToArray()
+                ?? Array.Empty<Enchantment>())
+                listener.Power.PowerTask.Process(c.Game, c, listener, chosen);
         }
 
         private static bool IsMap(Enchantment e) => e.Card.Id == "TLC_515e" || e.Card.Id == "TLC_464e";

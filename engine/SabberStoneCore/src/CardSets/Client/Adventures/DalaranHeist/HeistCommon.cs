@@ -33,7 +33,6 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DalaranHeist
             HeistTavern(definitions);
             HeistDeckCards.AddDefinitions(definitions);
 
-            definitions.Add("GBL_009e", new CardDef(new Power { Enchant = new Enchant(Effects.SetCost(0)) }));
             definitions.Add("DALA_BOSS_30h", new CardDef { Configure = card => BossRules.ReplaceDeath(card, HeistRules.SucceedRatKing) });
             foreach (var id in new[] { "DALA_833t", "DALA_833t2", "DALA_833t3", "DALA_833t4" })
                 definitions.Add(id, new CardDef(new Power()));
