@@ -207,8 +207,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
                 })
             }));
 
-            // [DALA_912] Brood (0) — Fill the tavern with new minions. (every minion goes back to its owner's deck, then 4 minions of the
-            // player's deck and 4 new ones for the host)
+            // [DALA_912] Brood (0) — Fill the tavern with new minions. Both sides refill to the tavern's current capacity.
             cards.Add("DALA_912", new CardDef(new Power
             {
                 PowerTask = new CustomTask((g, c, s, t, stack) =>

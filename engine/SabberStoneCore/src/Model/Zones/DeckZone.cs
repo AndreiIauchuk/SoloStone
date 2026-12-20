@@ -128,7 +128,7 @@ namespace SabberStoneCore.Model.Zones
 			newEntity.Zone = this;
 		}
 
-		public IPlayable TopCard => _entities[_count - 1];
+		public IPlayable TopCard => IsEmpty ? null : _entities[_count - 1];
 
 		public void Fill(IReadOnlyCollection<string> excludeIds = null)
 		{

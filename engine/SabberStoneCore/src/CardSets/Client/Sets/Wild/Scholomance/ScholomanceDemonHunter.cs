@@ -178,14 +178,22 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
         // until the defender dies or leaves play. Each swing rechecks both ends.
         private static void TrueaimCrescent(Game g, Controller c, IEntity s, IPlayable t, TaskStack stack)
         {
-            if (!(g.CurrentEventData?.EventTarget is Minion defender)) return;
+            var attackEvent = g.CurrentEventData;
+            if (!(attackEvent?.EventTarget is Minion defender)) return;
             var attackers = c.BoardZone.Interactable.OrderBy(m => m.OrderOfPlay).ToArray();
             foreach (var attacker in attackers)
             {
                 if (defender.Zone != c.Opponent.BoardZone || defender.IsDead || defender.ToBeDestroyed) break;
                 if (attacker.Zone != c.BoardZone || attacker.IsDead || attacker.ToBeDestroyed || attacker.Untouchable) continue;
-                if (Generic.AttackBlock(attacker.Controller, attacker, defender, true, false))
-                    attacker.Controller.NumOptionsPlayedThisTurn--;
+                try
+                {
+                    if (Generic.AttackBlock(attacker.Controller, attacker, defender, true, false))
+                        attacker.Controller.NumOptionsPlayedThisTurn--;
+                }
+                finally
+                {
+                    g.CurrentEventData = attackEvent;
+                }
             }
         }
 

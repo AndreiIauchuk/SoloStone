@@ -171,4 +171,70 @@ internal static partial class Program
         Check(egg.Zone == p.Opponent.GraveyardZone && second.IsExhausted && second.NumAttacksThisTurn == 1,
             "#675/#434 native pre-attack kill spends the Rush attack");
     }
+
+    [GroupProof("dec21-stargazing", ProofKind.Native)]
+    private static void StargazingHeroPowerExhaustionSync()
+    {
+        NativeMatch.ClockFreeBot = true;
+        var (match, capture) = AnimationMatch();
+        var g = match.Game;
+        var p = g.CurrentPlayer;
+        var power = p.Hero.HeroPower;
+        p.BaseMana = 10;
+        p.UsedMana = 0;
+        var stargazing = EngineEntity.FromCard(p, Cards.FromId("DALA_736"), zone: p.SetasideZone);
+        SabberStoneCore.Model.Entities.Enchantment.GetInstance(p, stargazing, p, Cards.FromId("DALA_736e"));
+        g.DeathProcessingAndAuraUpdate();
+        FlushFieldHistory(match);
+        PublishCardRulesOptions(match);
+
+        var options = capture.Last<AllOptions>(14);
+        int hpIdx = options.Options.FindIndex(o => o.MainOption?.Id == power.Id);
+        Check(hpIdx >= 0, "Stargazing first Hero Power option available");
+        int target = options.Options[hpIdx].MainOption.Targets.FirstOrDefault()?.Id ?? 0;
+        int cursor = capture.WirePackets.Count;
+        match.SendOption(options.Id, hpIdx, target, -1, 0);
+
+        var firstExhaustTags = capture.HistorySnapshots(cursor).SelectMany(packet => packet.List)
+            .Where(row => row.HasTagChange && row.TagChange.Entity == power.Id && row.TagChange.Tag == (int)GameTag.EXHAUSTED)
+            .Select(row => row.TagChange.Value).ToArray();
+        Check(!power.IsExhausted && firstExhaustTags.Length >= 2 && firstExhaustTags[0] == 1 && firstExhaustTags[firstExhaustTags.Length - 1] == 0,
+            "Stargazing 1st Hero Power use emits EXHAUSTED 1->0 so client prediction flips back open: [" + string.Join(",", firstExhaustTags) + "]");
+
+        options = capture.Last<AllOptions>(14);
+        hpIdx = options.Options.FindIndex(o => o.MainOption?.Id == power.Id);
+        Check(hpIdx >= 0, "Stargazing offers second Hero Power use on the same turn");
+        target = options.Options[hpIdx].MainOption.Targets.FirstOrDefault()?.Id ?? 0;
+        cursor = capture.WirePackets.Count;
+        match.SendOption(options.Id, hpIdx, target, -1, 0);
+
+        var secondExhaustTags = capture.HistorySnapshots(cursor).SelectMany(packet => packet.List)
+            .Where(row => row.HasTagChange && row.TagChange.Entity == power.Id && row.TagChange.Tag == (int)GameTag.EXHAUSTED)
+            .Select(row => row.TagChange.Value).ToArray();
+        Check(power.IsExhausted && secondExhaustTags.Length >= 1 && secondExhaustTags[secondExhaustTags.Length - 1] == 1,
+            "Stargazing 2nd Hero Power use leaves EXHAUSTED=1 on engine and wire: [" + string.Join(",", secondExhaustTags) + "]");
+
+        // Guard coverage: if a human Hero Power ends unexhausted without an EXHAUSTED=0 row in the packet,
+        // EnsureHeroPowerPredictionSettled appends EXHAUSTED=0 (must match HumanSeat, not entity id 2 vs seat 1).
+        var emptyPacket = new PegasusGame.PowerHistory();
+        match.EnsureHeroPowerPredictionSettled(emptyPacket, power.Id);
+        Check(emptyPacket.List.Count == 0, "prediction guard stays silent when Hero Power is exhausted");
+
+        power.IsExhausted = false;
+        match.EnsureHeroPowerPredictionSettled(emptyPacket, power.Id);
+        Check(emptyPacket.List.Count == 1 && emptyPacket.List[0].HasTagChange
+            && emptyPacket.List[0].TagChange.Entity == power.Id
+            && emptyPacket.List[0].TagChange.Tag == (int)GameTag.EXHAUSTED
+            && emptyPacket.List[0].TagChange.Value == 0,
+            "prediction guard appends EXHAUSTED=0 when an unexhausted human Hero Power lacked a reopen row");
+
+        // No duplicate when EXHAUSTED=0 is already present; never fires for opposing Hero Power.
+        match.EnsureHeroPowerPredictionSettled(emptyPacket, power.Id);
+        Check(emptyPacket.List.Count == 1, "prediction guard does not duplicate an existing EXHAUSTED=0 row");
+        var enemyPower = g.Player2.Hero.HeroPower;
+        enemyPower.IsExhausted = false;
+        var enemyPacket = new PegasusGame.PowerHistory();
+        match.EnsureHeroPowerPredictionSettled(enemyPacket, enemyPower.Id);
+        Check(enemyPacket.List.Count == 0, "prediction guard ignores opposing Hero Power");
+    }
 }

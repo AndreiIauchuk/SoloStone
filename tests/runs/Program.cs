@@ -55,6 +55,7 @@ internal static class Program
     {
         NpcWorldJson.Parser = text => MiniJSON.Json.Deserialize(text);
         var shipped = ShippedDefinitions();
+        ReleaseAdmission();
         RewardTable(shipped);
         DungeonRunDraft(shipped.Single(d => d.Id == "loot"));
         CurrentPrintings(shipped);
@@ -70,6 +71,47 @@ internal static class Program
         ParserRejects();
         Console.WriteLine("PASS runs (" + checks + " checks)");
         return 0;
+    }
+
+    private static void ReleaseAdmission()
+    {
+        var drift = System.Text.Json.Nodes.JsonNode.Parse(Read("violet-hold-2026-09.json"));
+        var absent = new HashSet<string>(drift["allowlist"].AsArray()
+            .Where(row => (string)row["class"] == "absent").Select(row => (string)row["id"]), StringComparer.Ordinal);
+        DefLoader.Definitions = new ClientDefinitions(absent);
+        bool Known(string id) => ClientBridge.ClientKnowsCard(id);
+        Check(!Known(null) && !Known("") && !Known("AT_045eee"), "client lookup rejects empty and genuinely absent ids");
+        var engines = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "data", "runs"), "*.json")
+            .Where(file => Path.GetFileName(file) != "rewards-v1.json")
+            .Select(file => RunDefinition.Parse(File.ReadAllText(file))).Append(TombsCampaign.Load())
+            .Where(definition => definition.Enabled)
+            .ToDictionary(definition => definition.Id, definition =>
+                new RunEngine(RunAdmission.Evaluate(definition, id => Known(id) && Playable(id), Known, RunClassCards.ClassCards),
+                    allowIncomplete: false), StringComparer.Ordinal);
+        Check(new[] { "loot", "gil", "dalaran-heist", "tombs-of-terror", "loe-revival" }.All(engines.ContainsKey),
+            "all five release adventures are enabled");
+        foreach (var engine in engines.Values)
+            Check(engine.Admission.IsReady, engine.Definition.Id + " strict admission: " + string.Join("; ", engine.Admission.Problems()));
+
+        var heist = engines["dalaran-heist"];
+        Check(heist.Definition.Boss("dala-boss-75h").Source == "https://hearthstone.wiki.gg/wiki/Commander_Bolan",
+            "embedded Bolan deck attributes its wiki source");
+        var powers = new[] {
+            ("MAGE", "CS2_034", "HERO_08bp"), ("WARRIOR", "CS2_102", "HERO_01bp"), ("PRIEST", "CS1h_001", "HERO_09bp"),
+            ("PALADIN", "CS2_101", "HERO_04bp"), ("DRUID", "CS2_017", "HERO_06bp"), ("HUNTER", "DS1h_292", "HERO_05bp"),
+            ("ROGUE", "CS2_083b", "HERO_03bp"), ("WARLOCK", "CS2_056", "HERO_07bp"), ("SHAMAN", "CS2_049", "HERO_02bp")
+        };
+        foreach (var (cardClass, power, nativePower) in powers)
+        {
+            Check(absent.Contains(power) && NativeMatch.TransportCardId(power) == nativePower && Known(power),
+                cardClass + " classic power resolves to its current client definition");
+            Check(EngineCards.FromAssetId(Find(power).AssetId).Id == power, cardClass + " client DBF selection returns classic ID");
+            var start = heist.Definition.ClassStart(cardClass);
+            var loadout = new RunLoadout { HeroId = start.Hero, HeroPowerId = power, StarterDeckId = "1", Deck = start.Deck };
+            var run = heist.Start(cardClass, start.Hero, 123, chapterId: "dalaran-bank", loadout: loadout);
+            Check(run.Status == RunStatus.Active && run.SelectedHeroPowerId == power && run.Deck.Count == 10,
+                cardClass + " can start the Heist with its basic hero power");
+        }
     }
 
     private static List<RunDefinition> ShippedDefinitions()
@@ -1388,4 +1430,19 @@ internal static class Program
         Rejects("\"passive\": [\"CS2_182\"", "\"locked\": [\"NOT_IN_POOL\"], \"passive\": [\"CS2_182\"", "locked treasure missing from pools");
         Rejects("\"passive\": [\"CS2_182\"", "\"passiveByClass\": { \"UNKNOWN\": [] }, \"passive\": [\"CS2_182\"", "passiveByClass unknown class");
     }
+}
+
+// The drift list reports known absences in the pinned client, including the legacy power IDs.
+internal sealed class ClientDefinitions
+{
+    private readonly HashSet<string> absent;
+    internal ClientDefinitions(HashSet<string> absent) { this.absent = absent; }
+    internal bool ContainsKey(string id) => !absent.Contains(id);
+}
+
+internal sealed class DefLoader
+{
+    internal static ClientDefinitions Definitions;
+    internal static DefLoader Get() => new DefLoader();
+    internal ClientDefinitions GetAllEntityDefs() => Definitions;
 }

@@ -357,6 +357,30 @@ internal static class RunProfileChecks
                 counterDeltas: new Dictionary<string, long> { ["damage"] = 65 });
             profile.BeginRunFight(heroicEngine);
         }
+        foreach (int version in new[] { 27, 28 })
+        {
+            string prior = Path.Combine(dir, "typed-layout-v" + version + ".xml");
+            // V27 and V28 share this layout. No V28 expansion packs or V29 Monster Hunt skins are in this save.
+            var xml = XDocument.Load(path);
+            xml.Root.Element("Version").Value = version.ToString();
+            xml.Save(prior);
+            byte[] original = File.ReadAllBytes(prior);
+            using var upgraded = new LocalProfile(prior);
+            var active = upgraded.RunOf(book, heroic);
+            var saved = XDocument.Load(prior);
+            Check((int)saved.Root.Element("Version") == 29 && XNode.DeepEquals(xml.Root.Element("Runs"), saved.Root.Element("Runs"))
+                && active is { Status: RunStatus.Active, Difficulty: RunDifficulty.Heroic, NextDeckSlotId: > 1 }
+                && active.DeckSlots.Count > 0 && upgraded.ChapterCleared(book, "first")
+                && upgraded.RunCounter(book, heroic, "HERO_08", "damage") == 65
+                && upgraded.RunFightUnderway(book, heroic)
+                && File.ReadAllBytes(prior + ".v" + version + ".bak").SequenceEqual(original),
+                "V" + version + " typed XML upgrades to V29 with both run slots, the fight marker and the original backup");
+            string fight = LocalProfile.ReadFile(prior).Runs.Single(slot => slot.Difficulty == heroic).FightId;
+            upgraded.CancelRunFight(book, fight, heroic);
+            Check(!upgraded.RunFightUnderway(book, heroic) && Describe(upgraded.RunOf(book, heroic)) == Describe(active)
+                && upgraded.BeginRunFight(heroicEngine).Encounter.ToSpec(book).BossPhase == 2,
+                "Cancelling the active fight keeps its deck and checkpoint available for immediate replay");
+        }
         var originalCatalog = RunCatalog.TestOverride;
         try
         {

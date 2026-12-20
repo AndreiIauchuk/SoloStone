@@ -96,7 +96,7 @@ internal static partial class Program
 
             profile.SetFavoriteHeroSkin("HERO_05", "GILA_400h");
             var mhCapture = new Capture();
-            var mhMatch = new NativeMatch(mhCapture.Send, "hunter", "warrior", 4242);
+            var mhMatch = new NativeMatch(mhCapture.Send, "player-core-hunter", "warrior", 4242);
             try
             {
                 mhMatch.Start();
@@ -109,7 +109,7 @@ internal static partial class Program
 
             profile.SetFavoriteHeroSkin("HERO_02", "TB_EVILBRM_HagathaH");
             var hagathaCapture = new Capture();
-            var hagathaMatch = new NativeMatch(hagathaCapture.Send, "shaman", "warrior", 4242);
+            var hagathaMatch = new NativeMatch(hagathaCapture.Send, "player-core-shaman", "warrior", 4242);
             try
             {
                 hagathaMatch.Start();

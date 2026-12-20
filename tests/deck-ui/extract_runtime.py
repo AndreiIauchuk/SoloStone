@@ -48,3 +48,24 @@ with Path(sys.argv[1]).open("a") as output:
         raise ValueError("Missing production Phone plank placement code")
     output.write("\nstatic partial class PhonePlacementHarness {\n" + "\n".join(placement)
                  .replace("Quaternion.identity", "Quaternion.Identity").replace("Matrix4x4.identity", "Matrix4x4.Identity") + "\n}\n")
+
+plugin = Path(__file__).parents[2] / "plugin"
+with Path(sys.argv[1]).open("a") as output:
+    output.write("\nstatic partial class MatchRuntimeChecks {\n")
+    for name, methods in (
+        ("ClientBridge", ("RecoverSpecialMatchStart", "ReleaseMatch")),
+        ("NativeRunModes", ("IsStarting", "InterruptFight", "GiveUpFight", "ResetFight")),
+        ("NativeCoopMode", ("OwnsMatch", "RecoverStartFailure", "UpdateStartRecovery", "Leave")),
+        ("NativeMatchTracker", ("Tick",)),
+    ):
+        source = (plugin / (name + ".cs")).read_text()
+        output.write(f"private static partial class {name} {{\n")
+        for method in methods:
+            declaration = re.search(
+                r"^    (?:private|internal) static (?:bool|void) " + method
+                + r"\([^\n]*\)(?: =>.*?;|\n    \{.*?^    })", source, re.M | re.S)
+            if declaration is None:
+                raise ValueError(f"Missing production match method: {name}.{method}")
+            output.write(declaration.group() + "\n")
+        output.write("}\n")
+    output.write("}\n")

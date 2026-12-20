@@ -99,6 +99,18 @@ internal static class MonsterHuntFeatChecks
             .Concat(new[] { MonsterHuntAchievements.HagathaHeroSkin }).ToArray();
         Check(allHuntSkins.All(skin => !legacy.OwnedHeroSkins.Contains(skin) && !legacy.FavoriteHeroSkins.Any(row => row.HeroCardId == skin)),
             "The legacy fixture carries the feats but zero Monster Hunt skins");
+        string pausedPath = Path.Combine(root, "monster-hunt-paused-v28.xml");
+        var pausedXml = System.Xml.Linq.XDocument.Load(migratedPath);
+        pausedXml.Root.Element("Version").Value = "28";
+        pausedXml.Save(pausedPath);
+        DungeonRunFeatChecks.WhilePaused(MonsterHuntAchievements.Mode, () =>
+        {
+            using var paused = new LocalProfile(pausedPath);
+            Check(!allHuntSkins.Any(paused.OwnsHeroSkin) && LocalProfile.ReadFile(pausedPath).Version == LocalProfile.SaveVersion,
+                "Paused Monster Hunt upgrades a V28 save with earned feats and defers the skin backfill");
+        });
+        using (var resumed = new LocalProfile(pausedPath))
+            Check(allHuntSkins.All(resumed.OwnsHeroSkin), "Re-enabled Monster Hunt backfills the deferred skins");
         using (var snapshot = (LocalProfile)typeof(LocalProfile).GetConstructor(
                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
                    null, new[] { typeof(string), typeof(bool) }, null)!.Invoke(new object[] { migratedPath, true }))

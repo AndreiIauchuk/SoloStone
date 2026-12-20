@@ -441,6 +441,7 @@ namespace SabberStoneCore.Model.Entities
                 Clear(GameTag.HAS_BEEN_REBORN);
                 if (!Game.LegacyPoolReplay) Clear(GameTag.SILENCED);
                 Clear(GameTag.DEATHRATTLE);
+                Clear(GameTag.SPELLBURST);
             }
             Clear(GameTag.CANT_BE_TARGETED_BY_SPELLS);
 

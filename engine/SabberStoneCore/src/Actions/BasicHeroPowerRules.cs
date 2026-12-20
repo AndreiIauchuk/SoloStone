@@ -58,7 +58,10 @@ namespace SabberStoneCore.Actions
             var game = owner.Game;
             int extraUses = ExtraUseEnchantments.IsEmpty ? 0
                 : owner.AppliedEnchantments?.Count(actor => ExtraUseEnchantments.Includes(actor.Card)) ?? 0;
-            power.IsExhausted = owner.HeroPowerActivationsThisTurn >= extraUses;
+            bool reopenForExtraUse = owner.HeroPowerActivationsThisTurn < extraUses;
+            // Always transition EXHAUSTED 0->1 first: the client predicts EXHAUSTED=1 on Hero Power activation,
+            // so a remaining extra use must emit a 1->0 TagChange or the button stays visually closed across turns.
+            power.IsExhausted = true;
             owner.HeroPowerActivationsThisTurn++;
             owner.NumTimesHeroPowerUsedThisGame++;
 
@@ -68,6 +71,8 @@ namespace SabberStoneCore.Actions
             game.TaskQueue.EndEvent();
             game.DeathProcessingAndAuraUpdate();
             AfterUse(power);
+            if (reopenForExtraUse && owner.HeroPowers.Contains(power))
+                power.IsExhausted = false;
             FinishRefresh(power);
             game.CurrentEventData = null;
         }

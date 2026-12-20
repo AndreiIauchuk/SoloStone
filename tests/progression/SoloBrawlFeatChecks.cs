@@ -95,6 +95,12 @@ internal static class SoloBrawlFeatChecks
         File.WriteAllText(v25BackfillPath, System.Text.RegularExpressions.Regex.Replace(
             File.ReadAllText(v25Path + ".v25.bak").Replace("<string>TB_LEAGUE_REVIVAL_Elise</string>", ""),
             @"<LocalHeroFavorite>\s*<Class>HERO_06</Class>\s*<HeroCardId>TB_LEAGUE_REVIVAL_Elise</HeroCardId>\s*</LocalHeroFavorite>", ""));
+        DungeonRunFeatChecks.WhilePaused(definition.Id, () =>
+        {
+            using var paused = new LocalProfile(v25BackfillPath);
+            Check(!paused.OwnsHeroSkin("TB_LEAGUE_REVIVAL_Elise") && LocalProfile.ReadFile(v25BackfillPath).Version == LocalProfile.SaveVersion,
+                "Paused League Revival upgrades a V25 save with the feat and defers the Elise skin backfill");
+        });
         using (var backfilled = new LocalProfile(v25BackfillPath))
         {
             Check(backfilled.OwnsHeroSkin("TB_LEAGUE_REVIVAL_Elise")

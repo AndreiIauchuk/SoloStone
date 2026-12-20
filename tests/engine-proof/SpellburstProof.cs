@@ -34,6 +34,7 @@ internal static class SpellburstProof
         SummonedByItsSpell();
         SilenceClearsAndBlocks();
         CopyOfSpentMinion();
+        FreshTransformRestoresSpellburst();
         CloneExactPreservesState();
         CloneAndSnapshotDuringChoice();
         NotetakerFullHand();
@@ -196,6 +197,26 @@ internal static class SpellburstProof
         Play(g, p, "CS2_029", p.Opponent.Hero);
         Verify(Blocks(g, cursor) == 1 && fresh[Keyword] == 0 && copy[Keyword] == 0 && plain[Keyword] == 0,
             "only the fresh Notetaker fired; the spent copies stayed silent and spent");
+    }
+
+    private static void FreshTransformRestoresSpellburst()
+    {
+        foreach (bool silence in new[] { false, true })
+        {
+            var g = HistoryFactsProof.Fixture();
+            var owner = g.Player1;
+            var original = Summon(owner, "SCH_236");
+            if (silence) original.Silence();
+            else Play(g, owner, "CS2_029", owner.Opponent.Hero);
+            Verify(original[Keyword] == 0, "the old form has no remaining Spellburst");
+
+            var transformed = (Minion)Generic.ChangeEntityBlock(owner, original, Cards.FromId("SCH_242"), true);
+            Verify(transformed.Id == original.Id && transformed[Keyword] == 1, "fresh Gibberling gets Spellburst");
+            int cursor = g.PowerHistory.Full.Count;
+            Play(g, owner, "CS2_029", owner.Opponent.Hero);
+            Verify(Blocks(g, cursor) == 1 && transformed[Keyword] == 0
+                && owner.BoardZone.Count(m => m.Card.Id == "SCH_242") == 2, "the new form spends Spellburst and summons");
+        }
     }
 
     private static void CloneExactPreservesState()

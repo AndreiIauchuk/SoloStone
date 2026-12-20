@@ -147,25 +147,32 @@ internal static class BackupChecks
                 && entries[1].Sha256 == LocalProfileBackups.Hash(settled), "Backups lost their enqueue-time bytes or their order");
             Exact(path, entries[1], settled);
 
-            // A synchronous backup waits for the one in flight, then writes after it.
+            // The synchronous caller times out while the worker still holds the write gate.
             entered.Reset(); release.Reset();
             profile.CreateDraft("Third", "HERO_08");
             byte[] third = File.ReadAllBytes(path);
+            int beforeStall = LocalProfileBackups.List(path).Count;
             LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
             Check(entered.Wait(10000), "Worker did not start");
-            var synchronous = Task.Run(() => LocalProfileBackups.Automatic(path, "pack", LocalProfile.SaveVersion));
-            Check(!synchronous.Wait(300), "Synchronous backup overlapped the one in flight");
             profile.CreateDraft("Fourth", "HERO_08");
             byte[] fourth = File.ReadAllBytes(path);
+            var synchronous = Task.Run(() => LocalProfileBackups.Automatic(path, "pack", LocalProfile.SaveVersion, waitMilliseconds: 50));
+            Check(synchronous.Wait(2000), "Synchronous backup stayed blocked after its wait expired");
+            Check(LocalProfileBackups.List(path).Count == beforeStall, "Synchronous backup overtook the stalled match backup");
+            profile.CreateDraft("Fifth", "HERO_08");
+            byte[] fifth = File.ReadAllBytes(path);
+            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
             release.Set();
-            Check(synchronous.Wait(10000), "Synchronous backup never finished");
+            Check(LocalProfileBackups.WaitForBackground(), "Backups did not drain after storage recovered");
             entries = LocalProfileBackups.List(path);
-            Check(entries[0].Reason == "pack" && entries[0].Sha256 == LocalProfileBackups.Hash(fourth)
-                && entries[1].Sha256 == LocalProfileBackups.Hash(third), "Synchronous backup was not written after the background one");
+            Check(entries[0].Reason == "match" && entries[0].Sha256 == LocalProfileBackups.Hash(fifth)
+                && entries[1].Reason == "pack" && entries[1].Sha256 == LocalProfileBackups.Hash(fourth)
+                && entries[2].Reason == "match" && entries[2].Sha256 == LocalProfileBackups.Hash(third),
+                "A timed-out synchronous snapshot kept its bytes and FIFO position between match backups");
 
             // Dispose keeps the profile lock until the queued backup is done.
             entered.Reset(); release.Reset();
-            profile.CreateDraft("Fifth", "HERO_08");
+            profile.CreateDraft("Sixth", "HERO_08");
             LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
             Check(entered.Wait(10000), "Worker did not start");
             var closing = Task.Run(profile.Dispose);

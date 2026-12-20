@@ -22,6 +22,14 @@ internal static class TurnLimitProof
             && game.CurrentPlayer == game.Player1, "turn limit: turn 89 starts for the first player");
         Core2026Proof.Check(game.CurrentPlayer.Options().Any(task => task.PlayerTaskType == PlayerTaskType.PLAY_CARD),
             "turn limit: turn 89 is playable");
+        var lethal = game.CloneExact(history: true);
+        lethal.Player2.Hero.Armor = 0;
+        lethal.Player2.Hero.Damage = lethal.Player2.Hero.BaseHealth - 2;
+        Core2026Proof.Summon(lethal.Player1, "EX1_249"); // Baron Geddon deals 2 at end of turn.
+        Core2026Proof.Check(lethal.Process(EndTurnTask.Any(lethal.CurrentPlayer)), "turn limit: end turn 89 with lethal");
+        Core2026Proof.Check(lethal.State == State.COMPLETE && lethal.Turn == Game.MaxTurns
+            && lethal.Player1.PlayState == PlayState.WON && lethal.Player2.PlayState == PlayState.LOST,
+            "turn limit: end-of-turn lethal ends at turn 89 with the winner intact");
         var second = game.Player2;
         second.BaseMana = 5; // below the cap, so a mana crystal gain would show
         int hand = second.HandZone.Count, deck = second.DeckZone.Count, fatigue = second.Hero.Fatigue,

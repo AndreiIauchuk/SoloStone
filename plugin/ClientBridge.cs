@@ -32,6 +32,7 @@ internal static partial class ClientBridge
     private static bool staged, relaunchAbandoned;
     private static bool requested;
     private static bool localConnected;
+    private static bool gameplayDisconnected;
     private static float stageTime;
     private static NativeMatch match;
     // The match tracker's view of the running match (null outside one).
@@ -202,7 +203,7 @@ internal static partial class ClientBridge
         {
             try
             {
-                using var card = DefLoader.Get()?.GetCardDef(cardId);
+                using var card = DefLoader.Get()?.GetCardDef(NativeMatch.TransportCardId(cardId));
                 var effects = card?.CardDef?.m_SubSpellEffectDefs;
                 if (effects == null || index < 0 || index >= effects.Count) return null;
                 // A partial stream could leave a persistent beam on the board.
@@ -540,15 +541,27 @@ internal static partial class ClientBridge
     {
         ConfirmStartupAtHome();
         NativeMatchmaking.Update();
-        bool gameplay = SceneMgr.IsInitialized() && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.GAMEPLAY;
+        var scene = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
+        bool gameplay = scene?.GetMode() == SceneMgr.Mode.GAMEPLAY;
         NativeBigCardWatchdog.Update(staged && requested && localConnected && gameplay && match?.Game != null,
             match?.HumanChoiceId >= 0, matchId, log, opposingChoicePending: match?.OpposingChoiceId >= 0);
-        if (requested && gameplay) npcGameplaySeen = true;
+        if (staged && gameplay) npcGameplaySeen = true;
+        bool leftGameplay = npcGameplaySeen && scene != null && !gameplay && !scene.IsTransitionNowOrPending();
+        if (NativeRunModes.InterruptFight(match, leftGameplay, gameplayDisconnected))
+        {
+            match?.CancelHandover();
+            ReleaseMatch(match);
+        }
+        if ((leftGameplay || gameplayDisconnected) && (NativeCoopMode.OwnsMatch(match) || match?.HotSeat == true))
+        {
+            if (requested) LeaveHotSeat(match);
+            else RecoverSpecialMatchStart(new InvalidOperationException("Gameplay closed before co-op started."));
+        }
+        NativeCoopMode.UpdateStartRecovery();
         if (match?.Game != null && requested && (!localConnected || npcGameplaySeen && !gameplay))
         {
             match.StopNpc();
             playtestRecord?.Dispose();
-            if (match.HotSeat && npcGameplaySeen && !gameplay) LeaveHotSeat(match);
         }
         if (!npcFailed)
         {
@@ -577,7 +590,7 @@ internal static partial class ClientBridge
         if (staged && !requested && Time.realtimeSinceStartup - stageTime > 90)
         {
             log.LogError("LOCAL_STAGE_TIMEOUT: native gameplay never requested match state");
-            if (RecoverRunStart(new TimeoutException("Gameplay did not request the run match state."))) return;
+            if (RecoverSpecialMatchStart(new TimeoutException("Gameplay did not request the match state."))) return;
             LocalLadder.CancelUnstartedStage(message => log.LogError(message));
             Application.Quit(44);
             return;
@@ -627,7 +640,7 @@ internal static partial class ClientBridge
         foreach (var checkedDeck in player != null ? decks.Concat(new[] { player }) : arena ? decks.Concat(new[] { LocalDecks.ArenaDeck }) : decks)
         {
             foreach (var card in checkedDeck.Build())
-                if (!defs.ContainsKey(card.Id)) throw new InvalidOperationException("Current card definition missing: " + card.Id);
+                if (!defs.ContainsKey(NativeMatch.TransportCardId(card.Id))) throw new InvalidOperationException("Current card definition missing: " + card.Id);
             if (!defs.ContainsKey(checkedDeck.Hero + "bp")) throw new InvalidOperationException("Current hero power definition missing: " + checkedDeck.Hero);
         }
         return new PreparedLocalMatch(deck, opponent, seed, player, prepared);
@@ -636,7 +649,8 @@ internal static partial class ClientBridge
     // The native client has an entity definition for this card (debug scenario ids must be playable by the pinned client).
     internal static bool ClientKnowsCard(string cardId)
     {
-        try { return DefLoader.Get()?.GetAllEntityDefs()?.ContainsKey(cardId) == true; }
+        if (string.IsNullOrEmpty(cardId)) return false;
+        try { return DefLoader.Get()?.GetAllEntityDefs()?.ContainsKey(NativeMatch.TransportCardId(cardId)) == true; }
         catch (Exception) { return false; }
     }
 
@@ -816,6 +830,7 @@ internal static partial class ClientBridge
         Concede = match.Concede;
         requested = false;
         npcGameplaySeen = false;
+        gameplayDisconnected = false;
         boardLoadRetried = false;
         staged = true;
         localConnected = true;
@@ -849,28 +864,36 @@ internal static partial class ClientBridge
     {
         log.LogError("LOCAL_STAGE_FAILED " + error);
         NativeMatchmaking.Abort();
-        match?.StopNpc();
+        ReleaseMatch(match);
+        throw new InvalidOperationException("Native match could not be staged: " + error.Message, error);
+    }
+
+    private static bool RecoverSpecialMatchStart(Exception error)
+    {
+        NativeMatch failed = match;
+        if (NativeCoopMode.OwnsMatch(failed))
+        {
+            ReleaseMatch(failed);
+            NativeCoopMode.RecoverStartFailure(failed, error);
+            return true;
+        }
+        if (!NativeRunModes.IsStarting(failed)) return false;
+        ReleaseMatch(failed);
+        NativeRunModes.RecoverStartFailure(failed, error);
+        return true;
+    }
+
+    internal static void ReleaseMatch(NativeMatch active)
+    {
+        if (active == null || !ReferenceEquals(match, active)) return;
+        active.StopNpc();
         playtestRecord?.Dispose();
         playtestRecord = null;
         match = null;
         matchId = null;
-        staged = false;
-        localConnected = false;
-        StartMatch = null; Option = null; Choices = null; Concede = null;
-        throw new InvalidOperationException("Native match could not be staged: " + error.Message, error);
-    }
-
-    private static bool RecoverRunStart(Exception error)
-    {
-        if (!NativeRunModes.IsStarting(match)) return false;
-        NativeMatch failed = match;
-        failed.StopNpc();
-        match = null;
-        matchId = null;
         staged = requested = localConnected = false;
+        npcGameplaySeen = gameplayDisconnected = false;
         StartMatch = null; Option = null; Choices = null; Concede = null;
-        NativeRunModes.RecoverStartFailure(failed, error);
-        return true;
     }
 
     // A run mode's boss fight (NativeRunModes): the encounter replaces both decks and heroes; the match keeps the player's cosmetics,
@@ -1484,12 +1507,15 @@ internal static partial class ClientBridge
     // reconnect UI is stopped at its own source, InactivePlayerKicker.CheckInactivity (SuppressIdleKick below).
     internal static void LeaveHotSeat(NativeMatch active)
     {
-        if (active?.HotSeat != true || !ReferenceEquals(match, active)) return;
-        NativeCoopMode.Leave(active);
-        match = null;
-        matchId = null;
-        staged = requested = localConnected = false;
-        StartMatch = null; Option = null; Choices = null; Concede = null;
+        if (active == null || !ReferenceEquals(match, active)) return;
+        if (NativeCoopMode.OwnsMatch(active))
+        {
+            NativeCoopMode.Leave(active);
+            LocalLadder.RewardPresentationComplete();
+        }
+        else if (active.HotSeat) active.CancelHandover();
+        else return;
+        ReleaseMatch(active);
     }
 
     private static bool Disconnect(Network.DisconnectReason __0)
@@ -1500,7 +1526,13 @@ internal static partial class ClientBridge
         match?.StopNpc();
         match?.CancelHandover();
         // The client disconnects as it opens the result screen. Keep its owner until Continue or scene exit.
-        if (__0 != Network.DisconnectReason.EndGameScreen) LeaveHotSeat(match);
+        if (__0 != Network.DisconnectReason.EndGameScreen)
+        {
+            if (requested || npcGameplaySeen || NativeCoopMode.OwnsMatch(match)
+                || SceneMgr.IsInitialized() && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.GAMEPLAY)
+                gameplayDisconnected = true;
+            if (requested || !NativeCoopMode.OwnsMatch(match)) LeaveHotSeat(match);
+        }
         log.LogWarning("LOCAL_DISCONNECT " + __0);
         return false;
     }
@@ -1535,12 +1567,13 @@ internal static partial class ClientBridge
         if (!requested)
         {
             requested = true;
+            if (SceneMgr.Get()?.GetMode() == SceneMgr.Mode.GAMEPLAY) npcGameplaySeen = true;
             log.LogInfo("LOCAL_GAME_STATE_REQUESTED");
             try { StartMatch(); }
             catch (Exception error)
             {
                 log.LogError("LOCAL_MATCH_START_FAILED " + error);
-                if (RecoverRunStart(error)) return false;
+                if (RecoverSpecialMatchStart(error)) return false;
                 LocalLadder.CancelUnstartedStage(message => log.LogError(message));
                 Application.Quit(45);
                 return false;
@@ -1554,15 +1587,17 @@ internal static partial class ClientBridge
     // The client's own record lookups decide whether an NPC cosmetic can be shown; anything else falls back.
     private static bool NativeCardKnown(string cardId)
     {
-        try { return GameDbf.GetIndex().GetCardRecord(cardId) != null; } catch (Exception) { return false; }
+        try { return GameDbf.GetIndex().GetCardRecord(NativeMatch.TransportCardId(cardId)) != null; } catch (Exception) { return false; }
     }
     private static string NativeCardType(string cardId)
     {
-        try { return DefLoader.Get().GetEntityDef(cardId)?.GetCardType().ToString(); } catch (Exception) { return null; }
+        try { return ClientKnowsCard(cardId) ? DefLoader.Get().GetEntityDef(NativeMatch.TransportCardId(cardId))?.GetCardType().ToString() : null; }
+        catch (Exception) { return null; }
     }
     private static string NativeCardClass(string cardId)
     {
-        try { return DefLoader.Get().GetEntityDef(cardId)?.GetClass().ToString(); } catch (Exception) { return null; }
+        try { return ClientKnowsCard(cardId) ? DefLoader.Get().GetEntityDef(NativeMatch.TransportCardId(cardId))?.GetClass().ToString() : null; }
+        catch (Exception) { return null; }
     }
     private static bool NativeCardBackKnown(int id)
     {

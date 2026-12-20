@@ -705,11 +705,7 @@ internal static class NativeRunModes
         var engine = fightEngine;
         bool bonus = fightIsBonus;
         failedStart = (engine.Definition, fightId, bonus, engine.Difficulty);
-        phase = FightPhase.None;
-        fightMatch = null;
-        fightId = null;
-        fightEngine = null;
-        fightIsBonus = false;
+        ResetFight();
         FlushFailedStart();
         log?.LogError("RUNMODE staged fight could not start: " + error);
         if (SceneMgr.Get()?.GetMode() == SceneMgr.Mode.ADVENTURE && SceneMgr.Get()?.IsTransitionNowOrPending() == false)
@@ -942,7 +938,7 @@ internal static class NativeRunModes
             if (!seen.Add(id)) throw new InvalidOperationException("Cycle in starter deck.");
             var row = GameDbf.DeckCard.GetRecord(id)
                 ?? throw new InvalidOperationException("Missing starter deck card " + id);
-            ids.Add(row.CardRecord.NoteMiniGuid);
+            ids.Add(SabberStoneCore.Model.Cards.FromAssetId(row.CardId)?.Id ?? row.CardRecord.NoteMiniGuid);
             id = row.NextCard;
         }
         cards = ids;
@@ -1017,6 +1013,15 @@ internal static class NativeRunModes
     internal static void Observe(NativeMatch match)
     {
         if (phase == FightPhase.Staged && ReferenceEquals(match, fightMatch)) TrySettleFight();
+    }
+
+    internal static bool InterruptFight(NativeMatch match, bool leftGameplay, bool disconnected)
+    {
+        if ((!leftGameplay && !disconnected) || !IsStarting(match)
+            || match.Game?.State == SabberStoneCore.Enums.State.COMPLETE) return false;
+        GiveUpFight();
+        ResetFight();
+        return true;
     }
 
     private static bool TrySettleFight()
@@ -1128,12 +1133,10 @@ internal static class NativeRunModes
         return true;
     }
 
-    // The save refused the fight's result at every attempt. The player is not held in the finished game for it: the fight is
-    // given up. It counts for nothing and the same boss is fought again, as after a game that closed mid-fight; the run stands
-    // as it was, and only the fight's marker rolls back (as soon as the save takes that: FlushFailedStart).
+    // Keep the run at its pre-fight checkpoint when play was interrupted or the result could not be saved.
     private static void GiveUpFight()
     {
-        Trace("fight " + fightId + " given up: its result was never saved");
+        Trace("fight " + fightId + " given up: replay from the pre-fight save");
         phase = FightPhase.Ended;
         failedStart = (fightEngine.Definition, fightId, fightIsBonus, fightEngine.Difficulty);
         FlushFailedStart();
@@ -1165,14 +1168,13 @@ internal static class NativeRunModes
             foreach (var key in pendingServes.ToArray()) RefreshSaveKey(key);
         }
         var scene = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
-        if (scene == null || scene.GetMode() == SceneMgr.Mode.GAMEPLAY || scene.IsTransitioning()) return;
+        if (scene == null || scene.GetMode() == SceneMgr.Mode.GAMEPLAY || scene.IsTransitionNowOrPending()) return;
         if (phase == FightPhase.Settling && !TrySettleFight()) GiveUpFight();
         if (phase != FightPhase.Ended) return;
         Trace("fight " + fightId + " left its game scene for " + scene.GetMode());
-        phase = FightPhase.None; fightId = null; fightEngine = null; fightMatch = null; fightIsBonus = false; leaving = false;
-        petMomentAttempted = false;
+        ClientBridge.ReleaseMatch(fightMatch);
         var xp = fightXp;
-        fightXp = null;
+        ResetFight();
         if (!(xp is { } settled)) return;
         bool heroChanged = settled.ClassXpAfter > settled.ClassXpBefore;
         bool petChanged = settled.PetXpAfter > settled.PetXpBefore;
@@ -1182,6 +1184,13 @@ internal static class NativeRunModes
         if (petChanged) NativeUIProbe.PendingSilentPets = true;
         try { NativeUIProbe.RefreshCoreProgression(); }
         catch (Exception error) { log?.LogWarning("RUNMODE collection refresh: " + error.Message); }
+    }
+
+    private static void ResetFight()
+    {
+        phase = FightPhase.None; fightId = null; fightEngine = null; fightMatch = null; fightIsBonus = false; leaving = false;
+        petMomentAttempted = false;
+        fightXp = null;
     }
 
     private static bool InPetScene(SceneMgr scene) => scene != null

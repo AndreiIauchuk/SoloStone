@@ -78,7 +78,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror
 					host[GameTag.TAG_SCRIPT_DATA_NUM_1] = 1;
 					Controller player = c.Opponent;
 					bool vip = TombsRules.TavernUpgraded(g);
-					RefreshTavern(g, player, host, vip ? 7 : 4);
+					RefreshTavern(g, player, host);
 					player.BaseMana = vip ? 6 + g.Random.Next(2) : TombsRules.BossesDefeated(g) >= 5 ? 3 : 2;
 					player.UsedMana = 0;
 					TombsTavernDealHand(g, player, host, vip ? 9 : 5, vip);
@@ -235,7 +235,8 @@ namespace SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror
 			{
 				PowerTask = new CustomTask((g, c, s, t, stack) =>
 				{
-					foreach (IPlayable card in TavernRunDeckCards(c).Where(p => p.Card.Cost <= 2).ToList()) TombsTavernRemoveCard(c, s, card);
+					foreach (IPlayable card in TavernRunDeckCards(c).Where(p => TavernRunDeckCost(c, p) <= 2))
+						TombsTavernRemoveCard(c, s, card);
 				})
 			}));
 

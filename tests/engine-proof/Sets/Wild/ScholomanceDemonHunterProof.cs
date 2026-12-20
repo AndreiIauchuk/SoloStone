@@ -62,6 +62,7 @@ internal static class ScholomanceDemonHunterProof
         TrueaimCrescentPlayOrder();
         TrueaimCrescentZeroAttack();
         TrueaimCrescentDefenderDies();
+        TrueaimCrescentKeepsInquisitorTarget();
         AncientVoidHound();
         ShardshatterMystic();
         ShardshatterMysticNoFragment();
@@ -193,6 +194,22 @@ internal static class ScholomanceDemonHunterProof
         Check(game.Process(HeroAttackTask.Any(p1, defender)), "the hero attacks");
         Check(zero.Zone != p1.BoardZone, "the 0-Attack friendly minion still joins the forced attack");
         Check(defender.Health == 3 - 1, "it dealt no damage, but it took the defender's retaliation");
+    }
+
+    private static void TrueaimCrescentKeepsInquisitorTarget()
+    {
+        var game = NewGame(7);
+        var owner = game.Player1;
+        Play(owner, "SCH_279");
+        var inquisitor = Summon(owner, "CS3_020");
+        var defender = Summon(game.Player2, "CS2_182");
+        defender.BaseHealth = 30;
+        defender.AttackDamage = 1;
+        int attack = inquisitor.AttackDamage;
+
+        Check(game.Process(HeroAttackTask.Any(owner, defender)), "the hero attacks with Trueaim");
+        Check(defender.Damage == 1 + 2 * attack && inquisitor.NumAttacksThisTurn == 0,
+            $"both forced attacks hit the original target without spending an attack (damage {defender.Damage})");
     }
 
     private static void TrueaimCrescentDefenderDies()

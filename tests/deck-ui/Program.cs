@@ -409,5 +409,6 @@ PhonePlacementHarness.Run(Check);
 }
 
 DeckRecordLayoutChecks.Run((value, label) => Check(value, label));
+MatchRuntimeChecks.Run(Check);
 
 Console.WriteLine($"Handheld UI: {checks} checks passed");

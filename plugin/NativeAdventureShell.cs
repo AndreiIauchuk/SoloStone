@@ -223,7 +223,7 @@ internal static class NativeAdventureShell
         if (string.IsNullOrEmpty(cardId)) return null;
         try
         {
-            using (DefLoader.DisposableCardDef cardDef = DefLoader.Get()?.GetCardDef(cardId))
+            using (DefLoader.DisposableCardDef cardDef = DefLoader.Get()?.GetCardDef(NativeMatch.TransportCardId(cardId)))
                 return cardDef?.CardDef?.m_PortraitTexturePath;
         }
         catch (Exception error)
@@ -267,7 +267,7 @@ internal static class NativeAdventureShell
                 if (methodSetUpDeckList != null)
                 {
                     var cardDbIds = start.Deck.Concat(start.StartingPassives ?? Array.Empty<string>())
-                        .Select(id => (long)GameUtils.TranslateCardIdToDbId(id))
+                        .Select(id => (long)GameUtils.TranslateCardIdToDbId(NativeMatch.TransportCardId(id)))
                         .Where(id => id > 0)
                         .ToList();
                     var deckList = CardWithPremiumStatus.ConvertList(cardDbIds);
@@ -305,7 +305,8 @@ internal static class NativeAdventureShell
         if (fieldNotCompleteHeader == null) return;
         object header = fieldNotCompleteHeader.GetValue(counter);
         if (header == null) return;
-        string heroName = DefLoader.Get()?.GetEntityDef(start.Hero)?.GetName();
+        string heroName = ClientBridge.ClientKnowsCard(start.Hero)
+            ? DefLoader.Get()?.GetEntityDef(NativeMatch.TransportCardId(start.Hero))?.GetName() : null;
         if (string.IsNullOrEmpty(heroName)) return;
         int space = heroName.IndexOf(' ');
         string shortName = space > 0 ? heroName.Substring(0, space) : heroName;
@@ -338,7 +339,7 @@ internal static class NativeAdventureShell
         if (failedFallbacks.Contains(fallbackCardId)) return null;
         try
         {
-            DefLoader.DisposableCardDef def = DefLoader.Get()?.GetCardDef(fallbackCardId);
+            DefLoader.DisposableCardDef def = DefLoader.Get()?.GetCardDef(NativeMatch.TransportCardId(fallbackCardId));
             CardDef cardDef = def != null ? AccessTools.PropertyGetter(typeof(DefLoader.DisposableCardDef), "CardDef")?.Invoke(def, null) as CardDef : null;
             object rawTexture = cardDef?.PortraitTexture(TAG_PREMIUM.NORMAL);
             Texture texture = rawTexture as Texture ?? (rawTexture != null ? AccessTools.PropertyGetter(rawTexture.GetType(), "Asset")?.Invoke(rawTexture, null) as Texture : null);

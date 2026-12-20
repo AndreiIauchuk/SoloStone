@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SabberStoneCore.Actions;
+using SabberStoneCore.CardSets.Client.Adventures.TombsOfTerror;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
@@ -37,13 +38,14 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
 
         internal static bool IsHost(Card hero) => hero != null && Hosts.ContainsKey(hero.AssetId);
 
-        internal static void RefreshTavern(Game game, Controller player, IEntity source, int? count = null)
+        internal static void RefreshTavern(Game game, Controller player, IEntity source)
         {
             var host = player.Opponent;
             if (!Hosts.TryGetValue(host.Hero.Card.AssetId, out var display)) return;
+            int count = host.Hero.Card.Id == "ULDA_BOSS_99h" && TombsRules.TavernUpgraded(game) ? 7 : display.Count;
             var deck = player.DeckZone.OfType<Minion>()
                 .Where(m => !m.Untouchable && RunDeckRules.Slot(player, m) > 0).ToArray();
-            foreach (var minion in Sample(game, deck, count ?? display.Count))
+            foreach (var minion in Sample(game, deck, count))
             {
                 if (player.BoardZone.IsFull) break;
                 Generic.RemoveFromZone(player, minion);
@@ -55,7 +57,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
                 }
             }
 
-            for (int i = 0; i < (count ?? display.Count) && !host.BoardZone.IsFull; i++)
+            for (int i = 0; i < count && !host.BoardZone.IsFull; i++)
             {
                 Card card = RandomBoardMinion(game, candidate => !candidate.Untouchable && (display.Filter?.Invoke(candidate) ?? true));
                 if (card == null) break;
@@ -77,6 +79,20 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
         internal static List<IPlayable> TavernRunDeckCards(Controller owner) =>
             owner.DeckZone.Concat<IPlayable>(owner.BoardZone.Interactable)
                 .Where(card => RunDeckRules.Slot(owner, card) > 0).ToList();
+
+        internal static int TavernRunDeckCost(Controller owner, IPlayable card)
+        {
+            int cost = RunDeckRules.OriginalDefinition(owner, card).Cost;
+            foreach (var upgrade in RunDeckRules.EnchantmentsOf(owner, card))
+            {
+                var enchant = upgrade.Power?.Enchant;
+                if (enchant == null || enchant.IsOneTurnEffect) continue;
+                foreach (var effect in enchant.Effects)
+                    if (effect.Tag == GameTag.COST)
+                        cost = AttributeArithmetic.Apply(cost, effect.Operator, effect.Value);
+            }
+            return Math.Max(0, cost);
+        }
 
         internal static void TavernRunBuff(Controller owner, IEntity source, IPlayable card, string enchantment)
         {

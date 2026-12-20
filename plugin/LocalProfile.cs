@@ -719,6 +719,7 @@ public sealed partial class LocalProfile : IDisposable
     // V25: older readers silently discard ChapterId and ClearedChapters on the next save.
     // V26 (#638): League Revival persists TB_LEAGUE_REVIVAL_Elise ownership and favourites, which V25 rejects.
     // V27: difficulty slots, typed chapter progress, deck slots, and tavern/checkpoint fields.
+    private const int RunLayoutVersion = 27;
     // V28: Wild expansion packs persist per-expansion unopened packs and counters, which a V27 build cannot read;
     // every V27 save upgrades with a .v27.bak backup.
     // V29: Monster Hunt clear/Final Challenge feats persist hunter/Hagatha hero skin ownership and favourites, which
@@ -975,7 +976,7 @@ public sealed partial class LocalProfile : IDisposable
                 bool huntSkinsBackfilled = BackfillMonsterHuntHeroSkins(loaded);
                 bool brawlSkinsBackfilled = BackfillSoloBrawlHeroSkins(loaded);
                 bool classicLegendBackRestored = RestoreClassicLegendCardBack(loaded);
-                if (upgrade) MigrateRunLayout(loaded);
+                if (fromVersion < RunLayoutVersion) MigrateRunLayout(loaded);
                 ValidateV14(loaded, profileOptions.AllCosmetics, profileOptions.LegendRating, profileOptions.AllDecks);
                 if (upgrade && !snapshot) {
                     EnsureBackup(File.ReadAllBytes(this.path), fromVersion);
@@ -1014,7 +1015,7 @@ public sealed partial class LocalProfile : IDisposable
                 BackfillRunFeats();
             }
         }
-        catch { lease.Dispose(); throw; }
+        catch { ReleaseLease(); throw; }
     }
 
     public LocalMatchRecord Begin(string deck, string opponent, int seed) => Begin(deck, opponent, seed, null, null, null);
@@ -3592,11 +3593,16 @@ public sealed partial class LocalProfile : IDisposable
         using (var profile = new LocalProfile(path, false, false, null, options)) { }
     }
 
+    private void ReleaseLease()
+    {
+        if (LocalProfileBackups.WaitForBackground()) lease.Dispose();
+        else LocalProfileBackups.AfterBackground(lease.Dispose);
+    }
+
     public void Dispose()
     {
         try { FlushSeen(); } catch { } // Best effort: a lost write only brings NEW markers back.
-        if (LocalProfileBackups.WaitForBackground()) lease.Dispose();
-        else LocalProfileBackups.AfterBackground(lease.Dispose);
+        ReleaseLease();
     }
 }
 
@@ -3699,29 +3705,35 @@ internal static class LocalProfileBackups
         return valid.OrderByDescending(entry => entry.Seq).ThenByDescending(entry => entry.Id, StringComparer.Ordinal).ToArray();
     }
 
-    internal static void Automatic(string profilePath, string reason, int version)
+    private const int BackupWaitMilliseconds = 15000;
+
+    internal static void Automatic(string profilePath, string reason, int version, int waitMilliseconds = BackupWaitMilliseconds)
     {
-        SaveHold.Require("backing up a save");
-        WaitForBackground();
-        LastError = null;
-        try { Create(profilePath, File.ReadAllBytes(profilePath), reason, version); }
-        catch (Exception error) { LastError = error; Report("Automatic backup failed: " + error.Message); }
+        WaitForBackup(QueueAutomatic(profilePath, reason, version), waitMilliseconds);
     }
 
     // The plugin writes the end-of-match backup off the main thread: the profile bytes are read here, only the slow verified
-    // write (fsync, read-back, pruning) runs later, one at a time and in order. Tests leave this off and stay synchronous.
+    // write (fsync, read-back, pruning) runs on the worker. Other automatic backups enqueue the same way, then wait.
     internal static bool BackgroundMatchBackups;
     private static readonly object BackgroundGate = new object();
     private static System.Threading.Tasks.Task background = System.Threading.Tasks.Task.CompletedTask;
 
-    internal static void AutomaticInBackground(string profilePath, string reason, int version)
+    internal static void AutomaticInBackground(string profilePath, string reason, int version) =>
+        QueueAutomatic(profilePath, reason, version);
+
+    private static System.Threading.Tasks.Task QueueAutomatic(string profilePath, string reason, int version)
     {
         SaveHold.Require("backing up a save");
         byte[] bytes;
         try { bytes = File.ReadAllBytes(profilePath); }
-        catch (Exception error) { LastError = error; Report("Automatic backup failed: " + error.Message); return; }
+        catch (Exception error)
+        {
+            LastError = error;
+            Report("Automatic backup failed: " + error.Message);
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
         lock (BackgroundGate)
-            background = background.ContinueWith(_ =>
+            return background = background.ContinueWith(_ =>
             {
                 LastError = null;
                 try { Create(profilePath, bytes, reason, version); }
@@ -3729,15 +3741,19 @@ internal static class LocalProfileBackups
             }, System.Threading.Tasks.TaskScheduler.Default);
     }
 
-    // True when every queued background backup finished; false (and logged) after the bounded wait. Writes stay serialized
-    // by WriteGate either way, so a timeout can delay a later backup but never overlap it.
+    // After a timeout, the worker still owns the queued writes and the caller can continue.
     internal static bool WaitForBackground()
     {
         System.Threading.Tasks.Task pending;
         lock (BackgroundGate) pending = background;
+        return WaitForBackup(pending, BackupWaitMilliseconds);
+    }
+
+    private static bool WaitForBackup(System.Threading.Tasks.Task pending, int waitMilliseconds)
+    {
         bool finished;
-        try { finished = pending.Wait(15000); } catch { finished = true; }
-        if (!finished) Report("Background backup still running after 15 s");
+        try { finished = pending.Wait(waitMilliseconds); } catch { finished = true; }
+        if (!finished) Report("Automatic backup still queued after " + waitMilliseconds + " ms");
         return finished;
     }
 

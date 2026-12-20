@@ -50,6 +50,18 @@ internal static class TombsRunTests
             var random = TombsCampaign.RandomStart(explorer, admission, new Random(41));
             Check(random.Length == 10 && random.Count(id => Cards.FromId(id).Class == CardClass.NEUTRAL) == 4, "random starter split");
             CheckPool(random);
+            // Live client DeckIds (e.g. Reno 2605) are validated against GameDbf in ResolveDynamicLoadout and must not fail hardcoded range checks.
+            var built = TombsCampaign.BuildLoadout(explorer.Hero, RunDifficulty.Normal, 2605, Starter, explorer.Powers[0], explorer.Treasures[0]);
+            Check(built.HeroId == explorer.Hero && built.StarterDeckId == "2605"
+                && built.HeroPowerId == explorer.Powers[0] && built.SignatureTreasureId == explorer.Treasures[0],
+                "Tombs BuildLoadout accepts real client DeckId for " + explorer.Hero);
+            var builtRandom = TombsCampaign.BuildLoadout(explorer.Hero, RunDifficulty.Normal, 2608, new[] { explorer.RandomMarker }, null, null);
+            Check(builtRandom.HeroPowerId == explorer.Powers[0] && builtRandom.SignatureTreasureId == explorer.Treasures[0],
+                "Tombs BuildLoadout accepts random starter marker for " + explorer.Hero);
+            Reject(() => TombsCampaign.BuildLoadout(explorer.Hero, RunDifficulty.Normal, 0, Starter, null, null),
+                "Tombs BuildLoadout rejects non-positive deck id");
+            Reject(() => TombsCampaign.BuildLoadout(explorer.Hero, RunDifficulty.Normal, 2605, Starter.Take(9).ToArray(), null, null),
+                "Tombs BuildLoadout rejects short non-random starter deck");
         }
         CheckPool(TombsCampaign.Fallback("ULDA_BOSS_24h", 25, admission, new Random(41)));
         CheckReturningCards(definition, admission);

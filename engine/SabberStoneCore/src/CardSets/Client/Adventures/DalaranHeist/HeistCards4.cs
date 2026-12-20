@@ -633,7 +633,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DalaranHeist
 			}));
 			// [DALA_721] Duplatransmogrifier (4) — Choose a friendly minion. Replace all minions in your Adventure deck with copies of it.
 			// Live (live-session-20260929-183021 75509): in the game only DISPLAYED_CREATOR = the card on the minions of the deck; the run's
-			// deck changes after the game. Ours: every other minion of the run deck leaves it and a copy of the chosen one takes a new slot
+			// deck changes after the game. Each run minion slot is replaced unless it already holds the chosen minion in its current form
 			// (RunDeckRules records the edits); in this game the deck's minions are only marked.
 			cards.Add("DALA_721", new CardDef(new Dictionary<PlayReq, int> { { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_FRIENDLY_TARGET, 0 }, { PlayReq.REQ_MINION_TARGET, 0 } },
 				new Power
@@ -641,14 +641,17 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DalaranHeist
 					PowerTask = new CustomTask((g, c, s, t, stack) =>
 					{
 						if (t is not Minion chosen || chosen.Untouchable || !RunDeckRules.HasSlots(c)) return;
-						var runMinions = g.IdEntityDic.Values.Where(p => p != chosen
-							&& RunDeckRules.OriginalDefinition(c, p)?.Type == CardType.MINION).OrderBy(p => p.Id).ToList();
+						var upgrades = RunDeckRules.EnchantmentsOf(c, chosen);
+						var runMinions = g.IdEntityDic.Values.Where(p =>
+							RunDeckRules.OriginalDefinition(c, p) is Card original && original.Type == CardType.MINION
+							&& (p != chosen || !original.IsSameCardAs(chosen.Card))).OrderBy(p => p.Id).ToList();
 						foreach (IPlayable old in runMinions)
 						{
 							if (!RunDeckRules.Remove(c, old)) continue;
 							var copy = Entity.FromCard(c, chosen.Card, new EntityData { [GameTag.CREATOR] = s.Id }, c.SetasideZone);
 							RunDeckRules.Add(c, copy);
-							TavernCopyUpgrades(c, s, chosen, copy);
+							foreach (var upgrade in upgrades)
+								TavernRunBuff(c, s, copy, upgrade.Id);
 							if (old.Zone?.Type == Zone.DECK) old[GameTag.DISPLAYED_CREATOR] = s.Id;
 						}
 					})

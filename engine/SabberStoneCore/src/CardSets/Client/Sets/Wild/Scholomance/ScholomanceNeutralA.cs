@@ -301,7 +301,8 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
 
         private static Card[] SphereOffers(Game g, Controller c, IEntity s, TaskStack stack)
         {
-            var top = ((Controller)c).DeckZone.TopCard;
+            var top = c.DeckZone.TopCard;
+            stack.Number = top?.Id ?? 0;
             return top == null ? Array.Empty<Card>() : new[] { top.Card, Cards.FromId(NewFate) };
         }
 
@@ -325,14 +326,13 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
             var picked = stack.Playables?.LastOrDefault();
             if (picked == null || !picked.Card.IsSameCardAs(Cards.FromId(NewFate))) return;
             if (!(s is Weapon equipped) || c.Hero.Weapon != equipped) return;
-            equipped.Damage += 1;
             // The natural draw has not happened yet (the turn start suspended): the looked-at card
-            // goes to the bottom now and the draw takes the card behind it — it is never burned
-            // or drawn into the hand first, so on-draw effects never trigger on it.
-            var top = c.DeckZone.TopCard;
-            if (top == null) return;
-            c.DeckZone.Remove(top);
-            c.DeckZone.Add(top, 0);
+            // can still be bottomed if another turn-start effect has not drawn it.
+            if (c.DeckZone.IsEmpty || !g.IdEntityDic.TryGetValue(stack.Number, out var offered)
+                || offered.Zone != c.DeckZone) return;
+            c.DeckZone.Remove(offered);
+            c.DeckZone.Add(offered, 0);
+            equipped.Damage += 1;
         }
 
         // Animated Broomstick: every other friendly interactable minion gains Rush. GrantRush

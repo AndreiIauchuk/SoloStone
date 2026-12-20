@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using SabberStoneCore.Actions;
+using SabberStoneCore.CardSets.Client.Adventures.SharedAdventure;
 using SabberStoneCore.Config;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
@@ -299,6 +300,28 @@ internal static class HeistRegressionTests
         H.Eq(Yeti, removed.Card.Id, "journal names the original definition");
         H.Eq(Wisp, edits.Single(e => e.Kind == RunDeckRules.EditKind.AddCard).Card.Id, "replacement uses the chosen minion");
         H.Eq(1, RunDeckRules.Slot(owner, game.IdEntityDic[shiftedBox.Id]), "the transformed spell slot survives");
+    }
+
+    [CardTest("DALA_721")]
+    private static void DuplatransmogrifierReplacesTheChosenTransformedSlot()
+    {
+        var game = H.NewGame();
+        var owner = game.Player1;
+        var chosen = H.Give(owner, Yeti);
+        var other = H.Top(owner, Wisp);
+        RunDeckRules.InitializeSlots(owner, new[] { (chosen, 1), (other, 2) });
+        H.Play(game, chosen);
+        Generic.ChangeEntityBlock(owner, chosen, H.Card(Raptor), true);
+        AdventureTavernRules.ApplyUpgrade(owner, chosen, chosen, H.Card("DALA_913e"), fromSetup: true);
+        H.Play(game, "DALA_721", (Minion)chosen);
+
+        var edits = RunDeckRules.EditsOf(owner);
+        H.Check(edits.Where(e => e.Kind == RunDeckRules.EditKind.RemoveCard).Select(e => e.Slot).SequenceEqual(new[] { 1, 2 }),
+            "both original minion slots are retired");
+        var replacements = edits.Where(e => e.Kind == RunDeckRules.EditKind.AddCard).ToArray();
+        H.Check(replacements.Length == 2 && replacements.All(e => e.Card.Id == Raptor
+            && edits.Any(upgrade => upgrade.Slot == e.Slot && upgrade.Kind == RunDeckRules.EditKind.AddEnchantment
+                && upgrade.Card.Id == "DALA_913e")), "each replacement keeps the chosen form and its run upgrade");
     }
 
     [CardTest("DALA_721")]

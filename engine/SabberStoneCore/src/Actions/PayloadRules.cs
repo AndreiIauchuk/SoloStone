@@ -163,8 +163,8 @@ namespace SabberStoneCore.Actions
         // pool catalog (the native test fails when one appears there). tests/native-match/entity-text-builders.tsv
         // must list exactly these plus the declared hosts.
         private static readonly HashSet<string> MaskedEntityBuilderCards = new HashSet<string>(StringComparer.Ordinal) {
-            "BOT_243e", "DRG_031e", "DRG_308e", "KAR_041e", "LOE_019e", "LOOT_161e",
-            "LOOT_520e", "TRL_409e", "BOTA_231e", "GILA_411e" };
+            "BOT_243e", "BT_126e", "BT_212e", "DRG_031e", "DRG_308e", "KAR_041e", "LOE_019e", "LOOT_161e",
+            "LOOT_520e", "SCH_162e", "TRL_409e", "BOTA_231e", "GILA_411e" };
         /// <summary>
         /// References to originals that can leave storage or move out of public view. Name them only while the viewer can see the entity.
         /// </summary>

@@ -69,6 +69,8 @@ internal static class ScholomanceNeutralAProof
         SphereFullHandNoBurn();
         SphereEmptyDeck();
         SphereSnapshotSafe();
+        SpherePagleDrawsOffer(1);
+        SpherePagleDrawsOffer(2);
         PrimordialStudies();
         PrimordialStudiesPersistAndConsume();
         RasFrostwhisper();
@@ -446,6 +448,31 @@ internal static class ScholomanceNeutralAProof
         }
         DiscoverRealProof.Answer(game, fate, p1);
         Check(p1.DeckZone.Count == deck - 1, "the original game drew the replacement");
+    }
+
+    private static void SpherePagleDrawsOffer(int deckSize)
+    {
+        var game = NewGame(19);
+        var owner = game.Player1;
+        Play(owner, "SCH_259");
+        Play(owner, "EX1_557");
+        while (owner.DeckZone.Count > deckSize)
+            owner.SetasideZone.Add(owner.DeckZone.Remove(0));
+        var offered = owner.DeckZone.TopCard;
+        var behind = deckSize == 2 ? owner.DeckZone[0] : null;
+        End(game);
+        game.Random.SetSeed(1, 1); // The next 50% roll hits Pagle's draw.
+        End(game);
+        int fate = PickOffer(owner, option => option.Card.Id == "SCH_259t");
+        Check(offered.Zone == owner.HandZone && owner.DeckZone.Count == deckSize - 1,
+            "Pagle drew the offered card while Sphere's choice was open");
+
+        int fatigue = owner.Hero.Fatigue;
+        DiscoverRealProof.Answer(game, fate, owner);
+        Check(owner.Choice == null && owner.Hero.Weapon.Damage == 0,
+            "A New Fate resolves without charging durability for the missing offer");
+        Check(behind == null ? owner.Hero.Fatigue == fatigue + 1 : behind.Zone == owner.HandZone,
+            "the normal draw still resolves after the choice");
     }
 
     private static void PrimordialStudies()

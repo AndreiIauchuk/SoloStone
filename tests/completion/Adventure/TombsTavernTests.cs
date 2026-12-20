@@ -28,12 +28,14 @@ internal static class TombsTavernTests
     private static readonly string[] VipSpells = { "ULDA_504", "ULDA_024", "ULDA_607" };
 
     /// <summary>A tavern game with Bazaar Bob: the run deck, the player's first turn under way, enough gold for any spell.</summary>
-    private static Game Tavern(int bossesDefeated = 3, bool vip = false, string hero = "HERO_08", string power = null, int seed = 11, bool gold = true)
+    private static Game Tavern(int bossesDefeated = 3, bool vip = false, string hero = "HERO_08", string power = null,
+        int seed = 11, bool gold = true, string[] runDeck = null)
     {
+        runDeck ??= RunDeck;
         var setup = new MatchSetup
         {
-            IsTavern = true, PlayerHeroCardId = hero, PlayerHeroPowerCardId = power, PlayerStartHealth = 20, PlayerDeck = RunDeck,
-            PlayerDeckSlotCount = RunDeck.Length, PlayerDeckSlots = Enumerable.Range(1, RunDeck.Length).ToArray(),
+            IsTavern = true, PlayerHeroCardId = hero, PlayerHeroPowerCardId = power, PlayerStartHealth = 20, PlayerDeck = runDeck,
+            PlayerDeckSlotCount = runDeck.Length, PlayerDeckSlots = Enumerable.Range(1, runDeck.Length).ToArray(),
             BossHeroCardId = "ULDA_BOSS_99h", BossHeroPowerCardId = "CS2_034", BossHealth = 40, BossDeck = Enumerable.Repeat(Wisp, 5).ToArray(),
             BossesDefeated = bossesDefeated, TavernUpgraded = vip,
         };
@@ -41,7 +43,7 @@ internal static class TombsTavernTests
         {
             RandomSeed = seed, StartPlayer = 1, Shuffle = false, SkipMulligan = true, History = true, Logging = false,
             FillDecks = false, Player1HeroClass = CardClass.MAGE, Player2HeroClass = CardClass.MAGE,
-            Player1Deck = RunDeck.Select(H.Card).ToList(), Player2Deck = Enumerable.Repeat(H.Card(Wisp), 5).ToList(),
+            Player1Deck = runDeck.Select(H.Card).ToList(), Player2Deck = Enumerable.Repeat(H.Card(Wisp), 5).ToList(),
         });
         TombsTK.Setup(game, setup);
         game.StartGame();
@@ -264,6 +266,21 @@ internal static class TombsTavernTests
         H.Check(game.State == State.COMPLETE && p.PlayState == PlayState.WON, "Bob leaves: the player wins");
     }
 
+    [CardTest("DALA_912")]
+    private static void BroodPreservesTavernCapacity()
+    {
+        foreach (bool vip in new[] { false, true })
+        {
+            var game = Tavern(vip: vip);
+            var before = game.Player2.BoardZone.Interactable;
+            H.Play(game, Spell(game, "DALA_912"));
+            int capacity = vip ? 7 : 4;
+            H.Eq(capacity, game.Player1.BoardZone.Count, "Brood refills the player's display");
+            H.Eq(capacity, game.Player2.BoardZone.Count, "Brood refills Bob's display");
+            H.Check(before.All(m => m.Zone != game.Player2.BoardZone), "Brood rerolls Bob's minions");
+        }
+    }
+
     [CardTest("ULDA_911")]
     private static void KindleRemovesAChosenSpellFromTheRunDeck()
     {
@@ -396,6 +413,27 @@ internal static class TombsTavernTests
         H.Check(game.Player1.DeckZone.Concat<IPlayable>(game.Player1.BoardZone).Where(c => TombsTK.Slot(c) > 0).All(c => c.Card.Cost > 2),
             "the costlier ones stay");
         H.Eq(RunDeck.Length - cheap, game.Player1.DeckZone.Concat<IPlayable>(game.Player1.BoardZone).Count(c => TombsTK.Slot(c) > 0), "all of them");
+    }
+
+    [CardTest("ULDA_608", "DALA_913", "ULDA_019")]
+    private static void DoTheMathUsesTallTalesAndPackMuleCosts()
+    {
+        const string ArcaneIntellect = "CS2_023";
+        var game = Tavern(vip: true, runDeck: RunDeck.Select(id => id == Bolt ? ArcaneIntellect : id).ToArray());
+        var owner = game.Player1;
+        var raised = owner.BoardZone.Interactable.First(m => m.Card.Id == Raptor);
+        var reduced = owner.DeckZone.Single(card => card.Card.Id == ArcaneIntellect);
+        int raisedSlot = TombsTK.Slot(raised), reducedSlot = TombsTK.Slot(reduced);
+        H.Play(game, Spell(game, "DALA_913"), raised);
+        H.Play(game, Spell(game, "ULDA_019"));
+        H.Eq(3, raised.Cost, "Tall Tales keeps Raptor above the cutoff after Pack Mule");
+        H.Eq(2, reduced.Cost, "Pack Mule lowers the other card to the cutoff");
+        H.Play(game, Spell(game, "ULDA_608"));
+        var edits = RunDeckRules.EditsOf(owner);
+        H.Check(!edits.Any(e => e.Kind == RunDeckRules.EditKind.RemoveCard && e.Slot == raisedSlot),
+            "the permanently increased cost saves that slot");
+        H.Check(edits.Any(e => e.Kind == RunDeckRules.EditKind.RemoveCard && e.Slot == reducedSlot),
+            "the permanently discounted slot is removed");
     }
 
     [CardTest("ULDA_019", "ULDA_019e", "ULDA_024", "ULDA_024e")]

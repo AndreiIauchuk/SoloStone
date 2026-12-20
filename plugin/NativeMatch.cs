@@ -1278,6 +1278,10 @@ public sealed class NativeMatch
 #if ENGINE_SOURCE
         // A minion or location dropped on a board slot: the client has already put it there (see AnchorPredictedDrop).
         predictedDrop = task is PlayCardTask { Source: Minion or BoardObject } && pos > 0 ? (WireReturnId(task.Source.Id), pos) : default;
+        // InputManager predicts EXHAUSTED=1 on any human Hero Power activation without HEROPOWER_UNLIMITED_USES (4088).
+        var activatedPower = task is HeroPowerTask hp ? hp.Source as HeroPower ?? hp.Controller.Hero?.HeroPower : null;
+        predictedHeroPowerExhaust = activatedPower != null && activatedPower[(GameTag)4088] == 0
+            ? WireReturnId(activatedPower.Id) : 0;
         try
         {
 #endif
@@ -1289,7 +1293,7 @@ public sealed class NativeMatch
         SendHistory(Game.PowerHistory.Last);
 #if ENGINE_SOURCE
         }
-        finally { predictedDrop = default; }
+        finally { predictedDrop = default; predictedHeroPowerExhaust = 0; }
 #endif
         DriveUntilHumanInput();
     }
@@ -7255,6 +7259,12 @@ public sealed class NativeMatch
         PrepareDormantEntries(packet.List);
         NestPredictedPlayCreations(packet);
         AnchorPredictedDrop(packet);
+        if (predictedHeroPowerExhaust != 0)
+        {
+            int wireId = predictedHeroPowerExhaust;
+            predictedHeroPowerExhaust = 0;
+            EnsureHeroPowerPredictionSettled(packet, wireId);
+        }
         // PowerProcessor.BuildTaskList: END as a packet's last row falls out of its switch, enqueues the list twice and
         // replays the prefab. Blocks stay open across choices, so any recipe can reach this; zero SLUSH_TIME is inert.
         if (packet.List.Count > 0 && packet.List[packet.List.Count - 1].HasSubSpellEnd)
@@ -7413,6 +7423,33 @@ public sealed class NativeMatch
 
     // Wire id and one-based drop slot of the human's dragged minion or location, while SendOption runs.
     private (int Source, int Slot) predictedDrop;
+    // Wire id of the human's activated Hero Power when InputManager predicted EXHAUSTED=1 on click/target.
+    private int predictedHeroPowerExhaust;
+
+    internal void EnsureHeroPowerPredictionSettled(NativePowerHistory packet, int wireId)
+    {
+        if (wireId == 0) return;
+        if (!Game.IdEntityDic.TryGetValue(EngineReturnId(wireId), out var entity) || entity is not HeroPower power
+            || power.Controller != HumanSeat || !power.Controller.HeroPowers.Contains(power) || power.IsExhausted)
+            return;
+        for (int i = packet.List.Count - 1; i >= 0; i--)
+        {
+            var row = packet.List[i];
+            if (row.HasTagChange && row.TagChange.Entity == wireId && row.TagChange.Tag == (int)GameTag.EXHAUSTED)
+            {
+                if (row.TagChange.Value == 0) return;
+                break;
+            }
+            if ((row.HasFullEntity && row.FullEntity.Entity == wireId)
+                || (row.HasChangeEntity && row.ChangeEntity.Entity == wireId))
+                return;
+        }
+        packet.List.Add(new PowerHistoryData
+        {
+            TagChange = new PegasusGame.PowerHistoryTagChange
+                { Entity = wireId, Tag = (int)GameTag.EXHAUSTED, Value = 0 }
+        });
+    }
 
     // #194: the client pairs its drop prediction with the PLAY list that moves the card to PLAY only when that list's position for
     // the card equals the drop slot (ZoneMgr.FindLocalChangeListMatchingServerChangeList takes the card's next position row in the

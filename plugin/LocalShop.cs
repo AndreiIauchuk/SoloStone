@@ -828,19 +828,16 @@ public sealed partial class LocalProfile
         return changed;
     }
 
-    // Older saves that cleared a Solo Brawl before its hero skin was attached have the feat without the skin.
-    // A paused adventure holds its backfill, like its feats; turning it back on runs it on a later load.
+    // A paused adventure holds its skin backfill until a later load with the adventure enabled.
     private static bool BackfillSoloBrawlHeroSkins(LocalProfileData profile)
     {
         if (profile?.SoloBrawlFeatUnlocks == null || profile.OwnedHeroSkins == null) return false;
         bool changed = false;
         foreach (var row in profile.SoloBrawlFeatUnlocks)
         {
-            string skin = SoloBrawlAchievements.BrawlHeroSkin(row?.Id);
             var brawl = SoloBrawlAchievements.Brawls.FirstOrDefault(entry => string.Equals(entry.FeatId, row?.Id, StringComparison.Ordinal));
-            if (skin == null || profile.OwnedHeroSkins.Contains(skin)
-                || (brawl.Mode != null && RunModePaused(brawl.Mode))) continue;
-            GrantHeroSkin(profile, skin);
+            if (brawl.HeroSkin == null || profile.OwnedHeroSkins.Contains(brawl.HeroSkin) || RunModePaused(brawl.Mode)) continue;
+            GrantHeroSkin(profile, brawl.HeroSkin);
             changed = true;
         }
         return changed;
@@ -1581,10 +1578,17 @@ public sealed partial class LocalProfile
         backs.UnionWith(p.Achievements.Grants.Where(row => row.CardBackId > 0).Select(row => row.CardBackId));
         backs.UnionWith((p.Runs ?? new List<LocalRunSlot>()).SelectMany(slot => slot.CardBacks ?? new List<int>()));
         skins.UnionWith(p.Achievements.Grants.Where(row => row.HeroSkinId != null).Select(row => row.HeroSkinId));
-        skins.UnionWith((p.MonsterHuntFeatUnlocks ?? new List<LocalMonsterHuntFeatUnlock>())
-            .Select(row => MonsterHuntAchievements.HunterHeroSkin(row?.Id)).Where(id => id != null));
-        skins.UnionWith((p.SoloBrawlFeatUnlocks ?? new List<LocalSoloBrawlFeatUnlock>())
-            .Select(row => SoloBrawlAchievements.BrawlHeroSkin(row?.Id)).Where(id => id != null));
+        // Paused adventures can have an earned skin or a feat still waiting for its backfill.
+        foreach (var row in p.MonsterHuntFeatUnlocks ?? Enumerable.Empty<LocalMonsterHuntFeatUnlock>())
+        {
+            string skin = MonsterHuntAchievements.HunterHeroSkin(row?.Id);
+            if (skin != null && (p.OwnedHeroSkins.Contains(skin) || !RunModePaused(MonsterHuntAchievements.Mode))) skins.Add(skin);
+        }
+        foreach (var brawl in SoloBrawlAchievements.Brawls)
+        {
+            if (brawl.HeroSkin != null && p.SoloBrawlFeatUnlocks?.Any(row => row?.Id == brawl.FeatId) == true
+                && (p.OwnedHeroSkins.Contains(brawl.HeroSkin) || !RunModePaused(brawl.Mode))) skins.Add(brawl.HeroSkin);
+        }
         // #602 bonus post-game drops: the settled match receipt itself is the cosmetic's provenance.
         foreach (var match in p.Matches)
         {

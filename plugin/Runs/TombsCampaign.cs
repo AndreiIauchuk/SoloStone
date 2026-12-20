@@ -394,8 +394,8 @@ internal sealed class TombsCampaign
     {
         var explorer = Explorers.SingleOrDefault(e => e.Hero == heroId)
             ?? throw new InvalidOperationException("Choose a Tombs explorer.");
-        if (!(deckCards.Count == 1 && deckCards[0] == explorer.RandomMarker)
-            && (deckId < explorer.FirstDeck || deckId >= explorer.FirstDeck + 3))
+        bool isRandom = deckCards != null && deckCards.Count == 1 && deckCards[0] == explorer.RandomMarker;
+        if (deckId <= 0 || deckCards == null || (!isRandom && deckCards.Count != 10))
             throw new InvalidOperationException("Choose a starter deck for this explorer.");
         return new RunLoadout {
             HeroId = heroId, Difficulty = difficulty,
