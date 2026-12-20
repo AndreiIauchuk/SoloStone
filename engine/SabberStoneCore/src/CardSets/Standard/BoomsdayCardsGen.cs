@@ -260,24 +260,9 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("BOT_434", new CardDef(new Power
 			{
-				Trigger = new Trigger(TriggerType.AFTER_PLAY_CARD)
-				{
-					TriggerActivation = TriggerActivation.HAND,
-					TriggerSource = TriggerSource.MINIONS,
-					SingleTask = ComplexTask.Create(
-						new IncludeTask(EntityType.SOURCE),
-						new IncludeTask(EntityType.TARGET, addFlag: true),
-						new FuncPlayablesTask(list =>
-						{
-							IPlayable s = list[0];
-							IPlayable t = list[1];
-							Generic.ChangeEntityBlock.Invoke(s.Controller, s, t.Card, false);
-							return null;
-						}),
-						new AddEnchantmentTask("BOT_434e", EntityType.SOURCE),
-						new AddEnchantmentTask("BOT_434e2", EntityType.SOURCE))
-				}
-			}));
+				HandEntryTask = new CustomTask((g, c, s, t, stack) =>
+					HandProgressRules.EnrollHeldForm((IPlayable)s, "BOT_434e"))
+			}) { Configure = card => card.Implemented = true });
 
 			// ----------------------------------------- MINION - DRUID
 			// [BOT_507] Gloop Sprayer - COST:8 [ATK:4/HP:4]
@@ -395,21 +380,51 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("BOT_434e", new CardDef(new Power
 			{
-				Trigger = new Trigger(TriggerType.AFTER_PLAY_CARD)
+				RetainInHeldForm = true,
+				Enchant = new Enchant(GameTag.SHIFTING_MINION, EffectOperator.SET, 1),
+				Trigger = new Trigger(TriggerType.AFTER_PLAY_MINION)
 				{
-					TriggerSource = TriggerSource.MINIONS,
-					SingleTask = ComplexTask.Create(
-						new IncludeTask(EntityType.SOURCE),
-						new IncludeTask(EntityType.TARGET, addFlag: true),
-						new FuncPlayablesTask(list =>
+					TriggerSource = TriggerSource.FRIENDLY,
+					SingleTask = new CustomTask((g, c, s, t, stack) =>
+					{
+						if (!(s is Enchantment actor) || !(actor.Target is IPlayable held))
+							return;
+						if (held.Zone != c.HandZone || !(t is Minion) || t.Id == held.Id)
+							return;
+
+						Card playedCard = null;
+						bool matchedPlay = false;
+						for (int i = c.PlayHistory.Count - 1; i >= 0; i--)
 						{
-							IPlayable t = (IPlayable)((Enchantment)list[0]).Target;
-							IPlayable s = list[1];
-							Generic.ChangeEntityBlock.Invoke(s.Controller, t, s.Card, false);
-							return null;
-						}))
+							var entry = c.PlayHistory[i];
+							if (entry.SourceId == t.Id)
+							{
+								if (entry.SourceController != c.PlayerId)
+									return;
+								playedCard = entry.SourceCard;
+								matchedPlay = true;
+								break;
+							}
+						}
+						if (!matchedPlay && c.PlayHistory.Count > 0)
+						{
+							var last = c.PlayHistory[c.PlayHistory.Count - 1];
+							if (last.SourceController == c.PlayerId && last.SourceCard?.Type == CardType.MINION && last.SourceId != held.Id)
+								playedCard = last.SourceCard;
+						}
+						playedCard ??= t.Card;
+						if (playedCard == null || playedCard.Type != CardType.MINION)
+							return;
+
+						var result = HandProgressRules.TransformHeld(held, playedCard, actor);
+						if (result == null)
+							return;
+
+						Generic.AddEnchantmentBlock(g, Cards.FromId("BOT_434e2"), result, result);
+						CostRules.RefreshHandAuras(g);
+					})
 				}
-			}));
+			}) { Configure = card => { card.CopyHandTrigger = true; card.ExpiresOnHandExit = true; } });
 
 			// ------------------------------------ ENCHANTMENT - DRUID
 			// [BOT_434e2] Floopy (*) - COST:0
@@ -419,7 +434,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("BOT_434e2", new CardDef(new Power
 			{
-				Enchant = new Enchant(Effects.SetAttack(3), Effects.SetMaxHealth(4)),
+				Enchant = new Enchant(Effects.SetAttack(3), Effects.SetMaxHealth(4), Effects.SetCost(4)),
 			}));
 
 			// ------------------------------------ ENCHANTMENT - DRUID
