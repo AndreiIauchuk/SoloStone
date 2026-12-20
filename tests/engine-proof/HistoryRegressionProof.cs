@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Serialization;
 using SabberStoneCore.Actions;
+using SabberStoneCore.Config;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
@@ -293,16 +294,36 @@ internal static class HistoryRegressionProof
     private static void Prelate()
     {
         var g = HistoryFactsProof.Fixture(); var p = g.Player1; var source = Summon(p, "TRL_306");
-        var control = g.CloneExact();
-        int index = control.Random.Next(control.Player1.DeckZone.Count);
-        int count = p.DeckZone.Count; int triggers = 0;
-        g.TriggerManager.ShuffleIntoDeckTrigger += _ => triggers++;
+        int count = p.DeckZone.Count;
+        while (g.Random.Clone().Next(count + 1) != count) g.Random.Next();
+        var control = g.Random.Clone();
+        control.Next(count + 1);
+        var triggers = new List<IEntity>();
+        g.TriggerManager.ShuffleIntoDeckTrigger += card => triggers.Add(card);
         SpecificTask.ImmortalPrelate.Process(g, p, source, null);
-        var inserted = p.DeckZone[index];
-        Check(p.DeckZone.Count == count + 1 && inserted.Card.Id == source.Card.Id, "Prelate inserts at same random position");
+        var inserted = p.DeckZone[count];
+        Check(p.DeckZone.Count == count + 1 && inserted.Card.Id == source.Card.Id, "Prelate can shuffle to the top of the deck");
         Check(g.HistoryFacts.Query.Shuffles().Count() == 1
             && g.HistoryFacts.Query.Events<ShuffleOperationFact>().Single().EntityId == inserted.Id,
-            "actual Prelate direct insertion records one shuffle");
-        Check(triggers == 0 && g.Random.Next() == control.Random.Next(), "Prelate keeps legacy triggers and RNG");
+            "Prelate records one shuffle");
+        Check(triggers.Single() == inserted && g.Random.Next() == control.Next(), "Prelate fires one shuffle trigger and consumes one RNG draw");
+
+        var archive = new Game(new GameConfig
+        {
+            RandomSeed = 73, StartPlayer = 1, Shuffle = false, SkipMulligan = true,
+            FormatType = FormatType.FT_WILD, UnversionedRandomPoolReplay = true,
+            Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 15).ToList(),
+            Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 15).ToList()
+        });
+        archive.StartGame();
+        var owner = archive.Player1;
+        var archivedSource = Summon(owner, "TRL_306");
+        var archivedRng = archive.Random.Clone();
+        int archivedIndex = archivedRng.Next(owner.DeckZone.Count);
+        int archivedTriggers = 0;
+        archive.TriggerManager.ShuffleIntoDeckTrigger += _ => archivedTriggers++;
+        SpecificTask.ImmortalPrelate.Process(archive, owner, archivedSource, null);
+        Check(owner.DeckZone[archivedIndex].Card.Id == archivedSource.Card.Id
+            && archivedTriggers == 0 && archive.Random.Next() == archivedRng.Next(), "archived Prelate preserves insertion, listeners and RNG");
     }
 }

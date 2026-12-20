@@ -4685,9 +4685,12 @@ public sealed class NativeMatch
         for (int index = 0; index < packet.List.Count; index++)
         {
             var row = packet.List[index];
-            if (!row.HasTagChange || row.TagChange.Tag != (int)GameTag.TAG_SCRIPT_DATA_NUM_1 || row.TagChange.Value == 0) continue;
+            if (!row.HasTagChange || row.TagChange.Value == 0 ||
+                (row.TagChange.Tag != (int)GameTag.TAG_SCRIPT_DATA_NUM_1 && row.TagChange.Tag != (int)GameTag.TAG_SCRIPT_DATA_NUM_2)) continue;
             int id = row.TagChange.Entity;
             if (!Game.IdEntityDic.TryGetValue(id, out var host)) continue;
+            // Rebuild the Horror once, after both taught spells have been named.
+            if (row.TagChange.Tag != (int)(SabberStoneCore.Actions.PayloadRules.ReferencesEntity(host.Card, GameTag.TAG_SCRIPT_DATA_NUM_2) ? GameTag.TAG_SCRIPT_DATA_NUM_2 : GameTag.TAG_SCRIPT_DATA_NUM_1)) continue;
             int builder = SabberStoneCore.Actions.PayloadRules.ReferenceBuilderType(host.Card);
             if (builder == 0) continue;
             bool shownLater = false;
@@ -4802,6 +4805,12 @@ public sealed class NativeMatch
         int number2 = entity[GameTag.TAG_SCRIPT_DATA_NUM_2];
         // The client resolves these through GameState.GetEntity; an entity this viewer cannot name prints "another card".
         number = ProjectReference(entity.Game, entity.Card, number);
+        if (SabberStoneCore.Actions.PayloadRules.ReferencesEntity(entity.Card, GameTag.TAG_SCRIPT_DATA_NUM_2))
+        {
+            number2 = ProjectReference(entity.Game, entity.Card, number2);
+            yield return new KeyValuePair<GameTag, int>(GameTag.TAG_SCRIPT_DATA_ENT_1,
+                ProjectReference(entity.Game, entity.Card, entity[GameTag.TAG_SCRIPT_DATA_ENT_1]));
+        }
         if (entity.Card.Id == "BE_850t" && entity is Minion grimlynx)
         {
             number = grimlynx.Health;
@@ -4884,8 +4893,13 @@ public sealed class NativeMatch
                 && (zone == EngineZone.PLAY || (entity.Controller?.PlayerId == HumanPlayerId
                     && (zone == EngineZone.HAND || zone == EngineZone.SECRET)));
             // A final move can leave a historical actor visible while its engine object has reset.
+            // A defeated hero's terminal GRAVEYARD move is tag-only: the engine object stays in PLAY while the
+            // client holds the published GRAVEYARD, and that consumed move must not block the hero's final
+            // stat refresh (an equipped weapon's Attack leaves with the turn).
             if (!visibleTransportTags[id].TryGetValue((int)GameTag.ZONE, out int sentZone)
-                || sentZone != (int)zone) continue;
+                || sentZone != (int)zone
+                    && !(entity is SabberStoneCore.Model.Entities.Hero && Game.State == State.COMPLETE
+                        && zone == EngineZone.PLAY && sentZone == (int)EngineZone.GRAVEYARD)) continue;
             foreach (var stat in active ? PresentedStats(entity)
                 : PrintedDefinitionTags.Select(tag => new KeyValuePair<GameTag, int>(NativeStatTag(entity, tag), PresentedTagValue(entity, tag))))
             {
@@ -6869,8 +6883,9 @@ public sealed class NativeMatch
                 value = HiddenHistoryZone(tag.EntityId, value);
 #if ENGINE_SOURCE
             // Entity-reference text: a stored entity the human's client may not name is sent as 0.
-            if (tag.Tag == GameTag.TAG_SCRIPT_DATA_NUM_1 && value != 0
-                && Game.IdEntityDic.TryGetValue(tag.EntityId, out var referenceHost))
+            if (value != 0 && (tag.Tag == GameTag.TAG_SCRIPT_DATA_NUM_1 || tag.Tag == GameTag.TAG_SCRIPT_DATA_NUM_2
+                || tag.Tag == GameTag.TAG_SCRIPT_DATA_ENT_1) && Game.IdEntityDic.TryGetValue(tag.EntityId, out var referenceHost)
+                && (tag.Tag == GameTag.TAG_SCRIPT_DATA_NUM_1 || SabberStoneCore.Actions.PayloadRules.ReferencesEntity(referenceHost.Card, tag.Tag)))
             {
                 // Enchantments whose engine tag 2 is a stat or dbfId (Feed Me! copies) project their reference entity instead.
                 if (SabberStoneCore.Actions.PayloadRules.UsesReferenceTag(referenceHost.Card))
@@ -8201,7 +8216,16 @@ public sealed class NativeMatch
             bool formattedText = raceDefinition.Text?.Contains("@") == true
                 || System.Text.RegularExpressions.Regex.IsMatch(raceDefinition.Text ?? "", @"\{[0-9]+\}");
             // Entity-reference text (Reference*Entity builders): a stored entity this viewer cannot name is sent as 0.
-            number = resetEntities != null ? ProjectResetReference(raceDefinition, number, resetEntities) : ProjectLiveReference(Game, raceDefinition, number);
+            int ProjectTextReference(int reference) => resetEntities != null
+                ? ProjectResetReference(raceDefinition, reference, resetEntities)
+                : ProjectLiveReference(Game, raceDefinition, reference);
+            number = ProjectTextReference(number);
+            if (SabberStoneCore.Actions.PayloadRules.ReferencesEntity(raceDefinition, GameTag.TAG_SCRIPT_DATA_NUM_2))
+            {
+                number2 = ProjectTextReference(number2);
+                foreach (var arrow in tags.Where(tag => tag.Name == (int)GameTag.TAG_SCRIPT_DATA_ENT_1))
+                    arrow.Value = ProjectTextReference(arrow.Value);
+            }
             foreach (GameTag textTag in CardTextTags)
             {
                 int value = textTag == GameTag.TAG_SCRIPT_DATA_NUM_1 ? number
@@ -8777,8 +8801,8 @@ public sealed class NativeMatch
 
     private static bool IsDecisionInternalTag(GameTag tag)
     {
-        // Infinite turn, Defile wave trackers and companion roster are private on every transport path.
-        if ((int)tag == 31020 || (int)tag == 31143 || ((int)tag >= 31060 && (int)tag <= 31073)) return true;
+        // Infinite turn, Defile wave trackers, Prelate pending triggers and companion roster are private on every transport path.
+        if ((int)tag == 31020 || (int)tag == 31143 || (int)tag == 32816 || ((int)tag >= 31060 && (int)tag <= 31073)) return true;
         if (tag == GameTag.HIDDEN_CHOICE) return true; // Publish only the derived owner value.
 #if ENGINE_SOURCE
         return SabberStoneCore.Actions.CompanionRules.IsInternalTag(tag) || SabberStoneCore.Actions.NativeTailRules.IsInternalTag(tag) || SabberStoneCore.Actions.ObjectiveRules.IsInternalTag(tag) || SabberStoneCore.Actions.DeathContextRules.IsInternalTag(tag) || SabberStoneCore.Actions.StartOfGameRules.IsInternalTag(tag) || SabberStoneCore.CardSets.Client.Sets.DragonSoulShattered.IsInternalTag(tag) || SabberStoneCore.Actions.CombatRules.IsInternalTag(tag) || SabberStoneCore.Actions.BasicHeroPowerRules.IsInternalTag(tag) || SabberStoneCore.Actions.QuestRules.IsInternalTag(tag) || SabberStoneCore.Actions.CostRules.IsInternalTag(tag) || SabberStoneCore.Actions.Generic.IsDecisionInternalTag(tag) || SabberStoneCore.Actions.LeylineRules.IsInternalTag(tag)

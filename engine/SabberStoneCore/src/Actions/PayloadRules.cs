@@ -144,7 +144,7 @@ namespace SabberStoneCore.Actions
         // neither declared here nor explicitly classified.
         private const string MerchantDiscard = "ULD_163e", Shadow = "ULD_286t";
         private static readonly Dictionary<string, int> EntityReferenceCards = new Dictionary<string, int>(StringComparer.Ordinal)
-            { ["MEND_046t"] = 23, ["TIME_704t"] = 23, ["BE_055t"] = 23, ["EDR_454t"] = 20,
+            { [Horror] = 23, ["MEND_046t"] = 23, ["TIME_704t"] = 23, ["BE_055t"] = 23, ["EDR_454t"] = 20,
               ["CATA_563e2"] = 23, ["CATA_897e3"] = 19, ["EDR_494e"] = 19, ["EDR_259e1"] = 19, ["TLC_841e"] = 19,
               ["CATA_567e"] = 19, ["EDR_491e"] = 19, ["BE_731e"] = 19, ["BE_044e"] = 23,
               ["GIL_614e2"] = 19, ["ICC_314t1e"] = 19, [MerchantDiscard] = 19, [Shadow] = 19 };
@@ -163,7 +163,7 @@ namespace SabberStoneCore.Actions
         // pool catalog (the native test fails when one appears there). tests/native-match/entity-text-builders.tsv
         // must list exactly these plus the declared hosts.
         private static readonly HashSet<string> MaskedEntityBuilderCards = new HashSet<string>(StringComparer.Ordinal) {
-            "BOT_243e", "DAL_431t", "DRG_031e", "DRG_308e", "KAR_041e", "LOE_019e", "LOOT_161e",
+            "BOT_243e", "DRG_031e", "DRG_308e", "KAR_041e", "LOE_019e", "LOOT_161e",
             "LOOT_520e", "TRL_409e", "BOTA_231e", "DALA_BOSS_59t3", "GILA_411e" };
         /// <summary>
         /// References to public originals. Name them only while the viewer can see the entity.
@@ -173,7 +173,22 @@ namespace SabberStoneCore.Actions
         public static bool MasksReference(Card card) => card != null && MaskedEntityBuilderCards.Contains(card.Id);
         public static IReadOnlyCollection<string> MaskedEntityBuilderCardIds => MaskedEntityBuilderCards;
         public static bool ReferencesEntity(Card card, GameTag tag) =>
-            tag == GameTag.TAG_SCRIPT_DATA_NUM_1 && card != null && EntityReferenceCards.ContainsKey(card.Id);
+            tag == GameTag.TAG_SCRIPT_DATA_NUM_1 && card != null && EntityReferenceCards.ContainsKey(card.Id)
+            || card?.Id is Horror && (tag == GameTag.TAG_SCRIPT_DATA_NUM_2 || tag == GameTag.TAG_SCRIPT_DATA_ENT_1);
+
+        private const string Horror = "DAL_431t";
+        internal const int HorrorSpellsKey = 52812;
+
+        // Builder 23 reads two spell entities in teaching order. The targeting arrow separately
+        // names the one targeted spell, which can be the second pick. Copies own new entities.
+        private static void RefreshHorror(IEntity host)
+        {
+            var spells = Entries(host, HorrorSpellsKey);
+            host[GameTag.TAG_SCRIPT_DATA_ENT_1] = spells.FirstOrDefault(e => e.Card.TargetingType != TargetingType.None)?.Id ?? 0;
+            host[GameTag.TAG_SCRIPT_DATA_NUM_1] = spells.ElementAtOrDefault(0)?.Id ?? 0;
+            host[GameTag.TAG_SCRIPT_DATA_NUM_2] = spells.ElementAtOrDefault(1)?.Id ?? 0;
+        }
+
         /// <summary>DBF CardTextBuilderType of a declared entity-reference definition; 0 otherwise.</summary>
         public static int ReferenceBuilderType(Card card) =>
             card != null && EntityReferenceCards.TryGetValue(card.Id, out int type) ? type : 0;
@@ -384,6 +399,7 @@ namespace SabberStoneCore.Actions
                 throw new ArgumentOutOfRangeException(nameof(policy));
             entry[Owner] = owner.Id; entry[Key] = key; entry[Policy] = (int)policy;
             entry[Stored] = 1;
+            if (key == HorrorSpellsKey && owner.Card.Id is Horror) RefreshHorror(owner);
         }
         public static void Remove(IPlayable entry)
         {
@@ -397,6 +413,7 @@ namespace SabberStoneCore.Actions
             foreach (var entry in RawEntries(owner))
                 if (!only.HasValue || ((PayloadPolicy)entry[Policy] & only.Value) != 0)
                 { Remove(entry); removed = true; }
+            if (removed && owner.Card.Id is Horror) RefreshHorror(owner);
             if (removed && owner is IPlayable playable) owner.Card.UpdateHistoryDisplays(playable);
         }
         internal static void CopyState(IPlayable source, IPlayable copy, bool handCopy = false, bool resummon = false)
@@ -419,7 +436,7 @@ namespace SabberStoneCore.Actions
             if (source.Card.Id is Shadow)
                 copy[GameTag.TAG_SCRIPT_DATA_NUM_1] = source[GameTag.TAG_SCRIPT_DATA_NUM_1];
             // Retain present hand script state; existing mechanic-specific reset rules run afterward.
-            if (source.Zone?.Type == Zone.HAND && handCopy)
+            if (source.Zone?.Type == Zone.HAND && handCopy && source.Card.Id is not Horror)
                 foreach (var tag in new[] { GameTag.TAG_SCRIPT_DATA_NUM_1, GameTag.TAG_SCRIPT_DATA_NUM_2, GameTag.TAG_SCRIPT_DATA_NUM_6 })
                     // A Lookout preview belongs to its controller; assignment would leak through TAG_CHANGE.
                     if (!(source.Card.Id == "EDR_950" && tag == GameTag.TAG_SCRIPT_DATA_NUM_6))

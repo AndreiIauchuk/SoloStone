@@ -1126,6 +1126,7 @@ namespace SabberStoneCore.Model
 			// and a coin
 			//Generic.DrawCard(FirstPlayer.Opponent, Cards.FromId("GAME_005"));
 
+			TurnQueueRules.CaptureMulliganHand(this);
 			StartOfGameRules.Resolve(this);
 			AddStartingHand(Player1);
 			AddStartingHand(Player2);
@@ -1563,6 +1564,7 @@ namespace SabberStoneCore.Model
 		private readonly List<Minion> _rebornMinions = new List<Minion>();
         // Only populated inside the existing non-snapshotable death/Reborn transaction.
         internal readonly Dictionary<int, DarkGifts.Rebirth> DarkGiftRebirths = new Dictionary<int, DarkGifts.Rebirth>();
+        internal readonly Dictionary<int, Enchantment[]> PrelateDeathEnchantments = new Dictionary<int, Enchantment[]>();
 
 		/// <summary>
 		/// Move destroyed entities from <see cref="Zone.PLAY"/> <see cref="Zone{T}"/> into 
@@ -1674,6 +1676,9 @@ namespace SabberStoneCore.Model
 		public void AuraUpdate()
 		{
             using var resolution = Resolution.Enter(ResolutionKind.AuraUpdate);
+            // Effect summons update auras before dispatching after-summon reactions.
+            foreach (var minion in Player1.BoardZone) minion.ActivatePrelateTriggers();
+            foreach (var minion in Player2.BoardZone) minion.ActivatePrelateTriggers();
 			List<IAura> auras = Auras;
 			for (int i = auras.Count - 1; i >= 0; i--)
 				auras[i].Update();
@@ -1735,7 +1740,16 @@ namespace SabberStoneCore.Model
 			// The outermost cleanup starts the cycle budget; nested cleanups spend from it.
 			if (_cleanupDepth++ == 0 && !CycleBudgetExhausted) _cleanupCycles = 0;
 			try { DeathProcessingSteps(); }
-			finally { _cleanupDepth--; }
+			finally
+			{
+				if (--_cleanupDepth == 0)
+				{
+					foreach (var attachments in PrelateDeathEnchantments.Values)
+						foreach (var attachment in attachments)
+							attachment.NativeTags.Remove(Minion.PendingPrelateTrigger);
+					PrelateDeathEnchantments.Clear();
+				}
+			}
 		}
 
 		private void DeathProcessingSteps()

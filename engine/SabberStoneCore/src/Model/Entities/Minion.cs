@@ -54,6 +54,16 @@ namespace SabberStoneCore.Model.Entities
 
         // Readiness granted by Rush/Charge must not erase the underlying summoning sickness.
         internal int BoardEntryTurn = -1;
+        internal const GameTag PendingPrelateTrigger = (GameTag)32816;
+
+        internal void ActivatePrelateTriggers()
+        {
+            if (IsSilenced || IsDormant || AppliedEnchantments == null) return;
+            foreach (var attachment in AppliedEnchantments)
+                if (attachment.NativeTags.Remove(PendingPrelateTrigger) && attachment.ActivatedTrigger == null)
+                    attachment.Power.Trigger?.Activate(attachment);
+        }
+
         internal HistoryDeathCause PendingHistoryDeathCause;
         internal int HistoryDeathSourceId,HistoryDeathSourceControllerId;
         internal long HistoryDeathCastId,HistoryDeathResolutionId,HistoryDeathDamageSequence;

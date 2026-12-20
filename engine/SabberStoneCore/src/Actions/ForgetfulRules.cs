@@ -13,14 +13,19 @@ namespace SabberStoneCore.Actions
     // attack step with Secrets (an on-attack trigger), in the order the cards came into play.
     public static class ForgetfulRules
     {
-        public static Trigger Trigger(TriggerSource attacks = TriggerSource.SELF) => new Trigger(TriggerType.ATTACK) {
+        public static Trigger DefenderTrigger() => Create(TriggerSource.SELF_AS_TARGET, defender: true);
+
+        public static Trigger Trigger(TriggerSource attacks = TriggerSource.SELF) => Create(attacks, defender: false);
+
+        private static Trigger Create(TriggerSource attacks, bool defender) => new Trigger(TriggerType.ATTACK) {
             TriggerSource = attacks,
             SingleTask = new CustomTask((game, controller, source, target, stack) => {
                 var attack = game.CurrentEventData;
                 if (!(attack?.EventSource is ICharacter attacker) || !(attack.EventTarget is ICharacter current)) return;
+                if (defender && (attacker.Controller == controller || current != source)) return;
                 var enemy = attacker.Controller.Opponent;
                 var others = new List<ICharacter>();
-                if (enemy.Hero != current) others.Add(enemy.Hero);
+                if (enemy.Hero != current && !enemy.Hero.IsDead) others.Add(enemy.Hero);
                 others.AddRange(enemy.BoardZone.Interactable.Where(m => m != current && !m.IsDead));
                 if (others.Count == 0) return;
                 game.OnRandomHappened(true);

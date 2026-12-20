@@ -441,6 +441,8 @@ namespace SabberStoneCore.Triggers
             // Grant metadata is scoped to the event; mirrors must resolve before the recipient is drawn.
             // A waiting Sigil fires as a SIGIL-keyed TRIGGER block and leaves SECRET at its end (Actions/SigilRules).
             ISimpleTask task = SingleTask;
+            if (_isSecret && _owner.Zone == _owner.Controller.SecretZone)
+                task = ComplexTask.SecretResolution(task);
             int? keyword = _triggerType == TriggerType.INSPIRE && _owner.Card[GameTag.INSPIRE] != 0
                 ? (int)GameTag.INSPIRE
                 // Spellburst carries its keyword so the client names the lightning-bolt block and native-match R7 can admit it.

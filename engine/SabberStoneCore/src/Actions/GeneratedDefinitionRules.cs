@@ -133,6 +133,9 @@ namespace SabberStoneCore.Actions
             foreach (var tag in new[] { GameTag.MODULAR_ENTITY_PART_1, GameTag.MODULAR_ENTITY_PART_2,
                 AssembleRules.FirstHalf, AssembleRules.SecondHalf })
                 if (source.Card[tag] != 0 && !tags.ContainsKey(tag)) tags[tag] = source[tag];
+            if (source.Card.Id is "CFM_621t" or "CFM_621t14" or "CFM_621t15" &&
+                source.Card[GameTag.AFFECTED_BY_SPELL_POWER] != 0)
+                tags[GameTag.AFFECTED_BY_SPELL_POWER] = source[GameTag.AFFECTED_BY_SPELL_POWER];
             bool watfin = source.Game.IdEntityDic.TryGetValue(source[GameTag.CREATOR],out var creator) && creator.Card.Id == "JAIL_EVENT_100";
             if (!watfin && source.Card.Id != "CATA_470t1" && source.Card.Id != "JAIL_504t3p" && source.Card.Id != "LOOTA_BOSS_50t" && source.Card.Id != "ICC_828t" && source.Card.Id != "JAIL_EVENT_100t") return;
             if (!watfin && source.Card[GameTag.MODULAR_ENTITY_PART_1] == 0) return;

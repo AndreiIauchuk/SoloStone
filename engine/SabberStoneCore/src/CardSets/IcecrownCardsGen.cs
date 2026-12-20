@@ -389,7 +389,7 @@ namespace SabberStoneCore.CardSets
 		private static void DeathknightNonCollect(IDictionary<string, CardDef> cards)
 		{
 			// ------------------------------------ SPELL - DEATHKNIGHT
-			// [ICC_314t2] Army of the Dead (*) - COST:6
+			// [ICC_314t2] Army of the Frozen Throne (*) - COST:6
 			// - Set: icecrown,
 			// --------------------------------------------------------
 			// Text: Remove the top 5 cards of your deck. Summon any minions removed.
@@ -2161,11 +2161,9 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("ICC_090", new CardDef(new Power
 			{
-				Aura = new AdaptiveCostEffect(
-					initialisationFunction: p => -p.Controller.OverloadThisGame,
-					triggerValueFunction: p => -p.Card.Overload,
-					trigger: TriggerType.OVERLOAD,
-					triggerSource: TriggerSource.FRIENDLY)
+				// Mirrors Haywire Hornswog: derive the discount from OverloadThisGame so conditional
+				// Overload without a printed OVERLOAD tag (e.g. Winged Aberration Combo) also counts.
+				Aura = new AdaptiveCostEffect(p => p.Controller.OverloadThisGame)
 			}));
 
 			// ---------------------------------------- MINION - SHAMAN
@@ -2255,27 +2253,13 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("ICC_236", new CardDef(new Power
 			{
-				// TODO: Should change all similar effects
-				// Actual log says the source of damage is the equipped weapon, not hero
-				//Trigger = new Trigger(TriggerType.DEAL_DAMAGE)
-				//{
-				//	TriggerSource = TriggerSource.HERO,
-				//	// Don't like this condtion too... should make fields for proposed entities?
-				//	Condition = new SelfCondition(p =>
-				//	{
-				//		IPlayable target = p.Game.IdEntityDic[p.Game.ProposedDefender];
-				//		return target[GameTag.FROZEN] > 0;
-				//	}),
-				//	SingleTask = ComplexTask.Create(
-				//		new IncludeTask(EntityType.SOURCE),
-				//		new FuncPlayablesTask(p =>
-				//			new List<IPlayable> { p[0].Game.IdEntityDic[p[0].Game.ProposedDefender]}),
-				//		new DestroyTask(EntityType.STACK))
-				//}
 				Trigger = new Trigger(TriggerType.DEAL_DAMAGE)
 				{
 					TriggerSource = TriggerSource.HERO,
-					Condition = new SelfCondition(p => p.Game.CurrentEventData.EventTarget[GameTag.FROZEN] > 0),
+					Condition = new SelfCondition(p =>
+						p.Game.CurrentEventData is { EventSource: Hero hero, EventTarget: Minion victim } &&
+						hero.Weapon?.Card.Id == "ICC_236" && victim.IsFrozen &&
+						(hero.IsAttacking && victim.IsDefending || hero.IsDefending && victim.IsAttacking)),
 					SingleTask = new DestroyTask(EntityType.EVENT_TARGET)
 				}
 			}));
@@ -2765,7 +2749,6 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("ICC_028", new CardDef(new Power
 			{
-				// TODO Test: Sunborne Val'kyr_ICC_028
 				InfoCardId = "ICC_028e",
 				PowerTask = ComplexTask.Create(
 					new IncludeAdjacentTask(EntityType.SOURCE),
@@ -3035,7 +3018,7 @@ namespace SabberStoneCore.CardSets
 			// - Set: icecrown, Rarity: rare
 			// --------------------------------------------------------
 			// Text: <b>Taunt</b>
-			//       <b>Battlecry:</b> Summon a copy of this minion.
+			//       <b>Battlecry:</b> Summon another Saronite Chain Gang.
 			// --------------------------------------------------------
 			// GameTag:
 			// - TAUNT = 1
@@ -3390,7 +3373,6 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("ICC_904", new CardDef(new Power
 			{
-				// TODO Test: Wicked Skeleton_ICC_904
 				PowerTask = ComplexTask.Create(
 					new GetGameTagGameTask(GameTag.NUM_MINIONS_KILLED_THIS_TURN),
 					new AddEnchantmentTask("ICC_904e", EntityType.SOURCE, true))

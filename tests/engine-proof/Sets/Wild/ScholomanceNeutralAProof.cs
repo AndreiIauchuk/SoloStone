@@ -602,11 +602,13 @@ internal static class ScholomanceNeutralAProof
         var p1 = game.Player1;
         Play(p1, "SCH_145"); // another card played first: the Combo is active.
         Play(p1, "SCH_350");
+        var pool = Cards.RandomPool(game, PoolDestination.Hand);
         Check(p1.Choice != null && p1.Choice.Choices.Count == 3, "the Combo offers a Discover of three");
         Check(p1.Choice.Choices.All(id => g(p1).IdEntityDic[id].Card.Type == CardType.SPELL
-            && g(p1).IdEntityDic[id].Card.Class == CardClass.MAGE), "every option is a Mage spell");
+            && pool.InClass(g(p1).IdEntityDic[id].Card, CardClass.MAGE)), "every option is a Mage spell");
+        var pickedCard = g(p1).IdEntityDic[p1.Choice.Choices.First()].Card;
         Check(game.Process(ChooseTask.Pick(p1, p1.Choice.Choices.First())), "Discover choice accepted");
-        Check(p1.HandZone.Any(p => p.Card.Class == CardClass.MAGE), "the picked Mage spell is in the hand");
+        Check(p1.HandZone.Any(p => p.Card == pickedCard && pool.InClass(p.Card, CardClass.MAGE)), "the picked Mage spell is in the hand");
     }
 
     private static void WandThiefNoCombo()

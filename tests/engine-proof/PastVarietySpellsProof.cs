@@ -190,7 +190,11 @@ internal static class PastVarietySpellsProof
                 case "EX1_248": Core2026Proof.Check(p.BoardZone.Count==3 && p.BoardZone.Count(m=>m.Card.Id=="EX1_tk11" && m.HasTaunt && m.AttackDamage==2 && m.Health==3)==2 && p.OverloadOwed==1,"Feral Spirit wolves and Overload 1"); break;
                 case "CS2_045": Core2026Proof.Check(friend.AttackDamage==7,"Rockbiter +3 Attack"); End(g); Core2026Proof.Check(friend.AttackDamage==4,"Rockbiter expiry"); break;
                 case "EX1_251": Core2026Proof.Check(target.Damage==2 && other.Damage==2 && p.OverloadOwed==2,"Forked Lightning distinct hits and Overload"); break;
-                case "AT_051": Core2026Proof.Check(p.BoardZone.Count==0 && target.Damage>=4 && other.Damage>=4 && p.OverloadOwed==2,"Elemental Destruction damage and Overload 2"); break;
+                case "AT_051":
+                    Core2026Proof.Check(p.BoardZone.Count==0 && target.Damage>=4 && other.Damage>=4 && p.OverloadOwed==2,"Elemental Destruction damage and Overload 2");
+                    End(g); End(g);
+                    Core2026Proof.Check(p.OverloadLocked==2,"Generated Elemental Destruction locks two crystals next turn");
+                    break;
                 case "OG_206": Core2026Proof.Check(target.Damage==4 && p.OverloadOwed==1,"Stormcrack damage and Overload"); break;
                 case "ULD_181": Core2026Proof.Check(p.BoardZone.Count==0 && p.Opponent.BoardZone.Count==0,"Earthquake two waves"); break;
                 case "DRG_219": Core2026Proof.Check(target.Damage==4 && other.Damage==0,"Lightning Breath no Dragon"); break;

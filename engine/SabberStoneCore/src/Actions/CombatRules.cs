@@ -20,10 +20,11 @@ namespace SabberStoneCore.Actions
         public const GameTag HalveHeroDamage = (GameTag)31370;
         internal const GameTag PreventHeroDamage = (GameTag)31371;
         internal const GameTag AttackEntryDepth = (GameTag)31373;
+        public const GameTag DoubleHeroDamage = (GameTag)31374;
         // Unnamed client tag. The card data puts it on Fyrakk the Blazing, Captain Crowley, Tortolla, The Great Dracorex, Razidir and
         // some spells and locations; its meaning is unknown and it is not fire immunity, so no rule reads it. Silence still clears it.
         public const GameTag Tag4128 = (GameTag)4128;
-        public static bool IsInternalTag(GameTag tag) => (int)tag >= 31360 && (int)tag <= 31373;
+        public static bool IsInternalTag(GameTag tag) => (int)tag >= 31360 && (int)tag <= (int)DoubleHeroDamage;
 
         private static bool Active(Minion minion) => !minion.IsSilenced && !minion.Untouchable;
         public static bool IgnoresTaunt(ICharacter source) => IgnoresTaunt(source.Controller);
@@ -60,6 +61,26 @@ namespace SabberStoneCore.Actions
             sourceType == CardType.SPELL && school == 2
             && target is Minion minion && minion.Card.AssetId == CardSets.Client.Sets.FyrakkTheBlazing.DbfId && !minion.IsSilenced;
 
+        // A Shellfighter can redirect once per hit. Damage-only lethal wounds do not take it out
+        // of a simultaneous damage wave until the death check actually removes it.
+        internal static Minion AdjacentDamageRecipient(Minion target)
+        {
+            if (target.Zone != target.Controller.BoardZone || target.Untouchable) return target;
+            Minion recipient = target;
+            var bouncer = Cards.FromId("TRL_535");
+            if (bouncer == null || !target.Controller.BoardZone.AnyInteractable(m => m.Card.IsSameCardAs(bouncer) && Active(m))) return target;
+            var used = new System.Collections.Generic.HashSet<int>();
+            while (true)
+            {
+                var next = recipient.GetAdjacentMinions()
+                    .Where(m => m.Card.IsSameCardAs(bouncer) && Active(m) && !used.Contains(m.Id))
+                    .OrderBy(m => m.OrderOfPlay).FirstOrDefault();
+                if (next == null) return recipient;
+                used.Add(next.Id);
+                recipient = next;
+            }
+        }
+
         internal static int Outgoing(IPlayable source, int damage)
         {
             if (damage <= 0) return damage;
@@ -85,7 +106,10 @@ namespace SabberStoneCore.Actions
         // Otherwise Animated Armor caps the whole hit, including the portion absorbed by Armor.
         internal static int CapHeroDamage(Hero target, int damage)
         {
-            if (target == null || damage <= 1) return damage;
+            if (target == null || damage <= 0) return damage;
+            if (target.Weapon != null && target.Weapon[DoubleHeroDamage] > 0 && target.Weapon[GameTag.SILENCED] == 0)
+                damage = DamageArithmetic.Double(damage, 1);
+            if (damage <= 1) return damage;
             if (target.Weapon != null && target.Weapon[HalveHeroDamage] > 0)
                 damage = (int)(((long)damage + 1) / 2);
             if (damage <= 1) return damage;

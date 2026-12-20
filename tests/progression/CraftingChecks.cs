@@ -34,7 +34,7 @@ internal static class CraftingChecks
             ("CS3_038", CraftIneligibility.CoreCard),
             ("CS2_029", CraftIneligibility.FreeCard),
             ("EX1_007", CraftIneligibility.FreeCard),
-            ("GVG_054", CraftIneligibility.NotInCraftableSets),
+            ("BOT_914", CraftIneligibility.NotInCraftableSets),
             ("SCH_120", CraftIneligibility.NotInCraftableSets),
             ("HERO_08", CraftIneligibility.HeroOrNonCard),
             ("CS2_034", CraftIneligibility.HeroOrNonCard),
@@ -112,7 +112,7 @@ internal static class CraftingChecks
 
         view = new CraftLedgerView { Dust = 17,
             Counts = new Dictionary<string, int> { ["CATA_452"] = 5, ["CATA_458"] = 3, ["EDR_001"] = 2,
-                ["CS2_029"] = 8, ["CORE_EX1_012"] = 9, ["GVG_054"] = 7, ["NO_SUCH_CARD"] = 5, ["CATA_EVENT_000"] = 5, ["BE_036"] = 5 },
+                ["CS2_029"] = 8, ["CORE_EX1_012"] = 9, ["BOT_914"] = 7, ["NO_SUCH_CARD"] = 5, ["CATA_EVENT_000"] = 5, ["BE_036"] = 5 },
             Acquired = new Dictionary<string, int> { ["CATA_452"] = 2, ["CATA_458"] = 1 } };
         plan = LocalCrafting.PlanMassDisenchant(view);
         Check(plan.Ok && plan.DustDelta == 1660 && plan.Cards.Count == 2, "mass credits eligible extras once");

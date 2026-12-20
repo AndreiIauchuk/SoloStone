@@ -146,6 +146,8 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			List<int> choices = new List<int>(cards.Length);
 
 			// TODO: Pre-made potion entities for non-historic games
+			// The opponent must not learn which ingredients were offered (offer privacy is history provenance).
+			using var historyOffers = c.Game.Facts.ChoiceOffers();
 			for (int i = 0; i < cards.Length; i++)
 			{
 				IPlayable choiceEntity = Entity.FromCard(in c, in cards[i],
@@ -168,7 +170,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		public override TaskState Process(in Game game, in Controller controller, in IEntity source, in IPlayable target,
 			in TaskStack stack = null)
 		{
-			KazakusPower.CreateCostChoices(controller, source);
+			SabberStoneCore.CardSets.GangsCardsGen.ChooseKazakusPotion(game, controller, source, target, stack);
 			return TaskState.COMPLETE;
 		}
 

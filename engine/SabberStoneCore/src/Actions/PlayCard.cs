@@ -432,6 +432,7 @@ namespace SabberStoneCore.Actions
                 }
 				else if (EitherSideRules.Supports(minion.Card)) EitherSideRules.Place(c, minion, zonePosition, chooseOne);
                 else c.BoardZone.Add(minion, zonePosition, applyEntrySetters: true);
+                if (minion.Zone == c.BoardZone) minion.ActivatePrelateTriggers();
 				ColossalRules.OnBodyEntered(minion);
                 QuestRules.BeforeMinionBattlecry(c, minion);
 
@@ -674,6 +675,15 @@ namespace SabberStoneCore.Actions
 					}
 
                     CaptureFriendlyMinionSpellTarget(spell, target);
+                    // Store the spell after Secrets settle its target and before its body can kill Test Subject.
+                    if (target is Minion subject && subject.Card.Id == "BOT_558" && subject.Zone == c.BoardZone
+                        && !subject.IsSilenced && !subject.IsDormant && !subject.IsDead)
+                    {
+                        if (game.History)
+                            game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, subject.Id, "", 0, 0));
+                        AddEnchantmentBlock(game, Cards.FromId("BOT_558e"), subject, subject, spell.Id, entityId: spell.Id);
+                        if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
+                    }
                     var recipe = (spell.Power?.PowerTask as DecisionSpellTask)?.Recipe;
                     if (recipe != null || handProgress.Length != 0 || !spell.IsSecret && !spell.IsQuest)
                     {

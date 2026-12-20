@@ -364,9 +364,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("GVG_087", new CardDef(new Power
 			{
-				// TODO [GVG_087] Steamwheedle Sniper && Test: Steamwheedle Sniper_GVG_087
-				//PowerTask = null,
-				//Trigger = null,
+				Aura = new Aura(AuraType.CONTROLLER, new Effect(GameTag.STEADY_SHOT_CAN_TARGET, EffectOperator.SET, 1))
 			}));
 
 			// ----------------------------------------- SPELL - HUNTER
@@ -519,7 +517,7 @@ namespace SabberStoneCore.CardSets
 			// [GVG_007] Flame Leviathan - COST:7 [ATK:7/HP:7]
 			// - Race: mechanical, Set: gvg, Rarity: legendary
 			// --------------------------------------------------------
-			// Text: <b>Rush</b>. When you draw this, deal 2 damage to all characters except Mechs.
+			// Text: When you draw this, deal 2 damage to all characters.
 			// --------------------------------------------------------
 			// GameTag:
 			// - ELITE = 1
@@ -527,10 +525,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("GVG_007", new CardDef(new Power
 			{
-				TopdeckTask = ComplexTask.Create(
-					new IncludeTask(EntityType.ALL),
-					new FilterStackTask(SelfCondition.IsNotRace(Race.MECHANICAL)),
-					new DamageTask(2, EntityType.STACK))
+				TopdeckTask = new DamageTask(2, EntityType.ALL)
 			}));
 
 			// ------------------------------------------ MINION - MAGE
@@ -713,11 +708,16 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			// Text: Summon three 1/1 Silver Hand Recruits. Equip a 1/4 Weapon.
 			// --------------------------------------------------------
+			var summonRecruits = new SummonTask("CS2_101t", 3, SummonSide.SPELL);
+			var equipLightJustice = new WeaponTask("CS2_091");
 			cards.Add("GVG_061", new CardDef(new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new EnqueueTask(3, new SummonTask("CS2_101t", SummonSide.SPELL)),
-					new WeaponTask("CS2_091"))
+				PowerTask = new CustomTask((game, controller, source, target, stack) =>
+				{
+					summonRecruits.Process(game, controller, source, target, stack);
+					// Equipping is independent of how many Recruits fit on the board.
+					equipLightJustice.Process(game, controller, source, target, stack);
+				})
 			}));
 
 			// --------------------------------------- WEAPON - PALADIN
@@ -1230,9 +1230,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("GVG_066", new CardDef(new Power
 			{
-				// TODO [GVG_066] Dunemaul Shaman && Test: Dunemaul Shaman_GVG_066
-				//PowerTask = null,
-				//Trigger = null,
+				Trigger = ForgetfulRules.Trigger()
 			}));
 
 			// ----------------------------------------- SPELL - SHAMAN
@@ -1553,11 +1551,11 @@ namespace SabberStoneCore.CardSets
 			// [GVG_056] Iron Juggernaut - COST:6 [ATK:6/HP:5]
 			// - Race: mechanical, Set: gvg, Rarity: legendary
 			// --------------------------------------------------------
-			// Text: <b>Battlecry:</b> Shuffle a Mine into your opponent's deck. When drawn, it explodes for 10 damage.
+			// Text: <b>Battlecry and Deathrattle:</b> Shuffle a Mine into your opponent's deck. When drawn, explode for 10 damage!
 			// --------------------------------------------------------
 			// GameTag:
 			// - ELITE = 1
-			// - BATTLECRY = 1
+			// - BATTLECRY = 1, DEATHRATTLE = 1
 			// --------------------------------------------------------
 			cards.Add("GVG_056", new CardDef(new Power
 			{
@@ -1692,21 +1690,20 @@ namespace SabberStoneCore.CardSets
 			// [GVG_056t] Burrowing Mine (*) - COST:6
 			// - Set: gvg,
 			// --------------------------------------------------------
-			// Text: [x]You take 10 damage.
-			//       Draw a card. This
-			//       explodes when drawn.
+			// Text: <b>Casts When Drawn</b>
+			//       You take 10 damage.
 			// --------------------------------------------------------
 			// GameTag:
 			// - ImmuneToSpellpower = 1
 			// - TOPDECK = 1
+			// - CASTSWHENDRAWN = 1
 			// --------------------------------------------------------
 			cards.Add("GVG_056t", new CardDef(new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new DamageTask(10, EntityType.HERO),
-					new DrawTask()),
+				PowerTask = new DamageTask(10, EntityType.HERO),
 				TopdeckTask = ComplexTask.Create(
-					new DamageTask(10, EntityType.HERO),
+					new IncludeTask(EntityType.SOURCE),
+					new PlayTask(PlayType.SPELL),
 					new DrawTask())
 			}));
 

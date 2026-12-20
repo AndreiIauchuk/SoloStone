@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Auras;
 using SabberStoneCore.Enchants;
+using SabberStoneCore.Identity;
 using SabberStoneCore.Conditions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
@@ -17,6 +19,105 @@ namespace SabberStoneCore.CardSets.Standard
 {
 	public class DalaranCardsGen
 	{
+		private static readonly ISimpleTask ConjurersCalling = new CustomTask((g, c, source, target, stack) =>
+		{
+			if (!(target is Minion minion) || minion.Zone != minion.Controller.BoardZone) return;
+			var owner = minion.Controller;
+			int cost = minion.Card.Cost;
+			var right = minion.ZonePosition + 1 < owner.BoardZone.SlotCount ? owner.BoardZone.GetSlot(minion.ZonePosition + 1) : null;
+			int position = minion.ZonePosition;
+			minion.Destroy();
+			g.DeathProcessingAndAuraUpdate();
+
+			var pool = Cards.RandomPool(g, PoolDestination.Summon, source, owner);
+			if (!pool.TryMinionsOfCost(cost, out var bucket) || bucket.Count == 0) return;
+			for (int i = 0; i < 2 && !owner.BoardZone.IsFull && g.State != State.COMPLETE; i++)
+			{
+				g.OnRandomHappened(true);
+				var replacement = (Minion)Entity.FromCard(owner, bucket[g.Random.Next(bucket.Count)]);
+				int slot = right?.Zone == owner.BoardZone ? right.ZonePosition : Math.Min(position + i, owner.BoardZone.SlotCount);
+				Generic.SummonBlock(g, replacement, slot, source);
+			}
+		});
+
+		private static IEnumerable<Card> NineLivesCandidates(Controller c) =>
+			c.Game.HistoryFacts.Query.FriendlyDeaths(c.Id).Select(death => death.Definition.ReadDefinition())
+				.Where(card => card[GameTag.DEATHRATTLE] != 0);
+
+		private static Card[] LazulOffers(Game g, Controller c, IEntity source, TaskStack stack)
+		{
+			var hand = c.Opponent.HandZone.GroupBy(card => card.Card.Identity).Select(group => group.First()).ToList();
+			if (hand.Count > 3) g.OnRandomHappened(true);
+			var offers = DiscoverRealRules.Take(hand, 3, g);
+			stack.Number = offers.ElementAtOrDefault(0)?.Id ?? 0;
+			stack.Number2 = offers.ElementAtOrDefault(1)?.Id ?? 0;
+			stack.Number3 = offers.ElementAtOrDefault(2)?.Id ?? 0;
+			return offers.Select(card => card.Card).ToArray();
+		}
+
+		private static Minion DuelSummon(Controller owner, IEntity source)
+		{
+			if (owner.BoardZone.IsFull) return null;
+			var candidates = owner.DeckZone.OfType<Minion>().ToArray();
+			if (candidates.Length == 0) return null;
+			if (candidates.Length > 1) owner.Game.OnRandomHappened(true);
+			var minion = candidates[owner.Game.Random.Next(candidates.Length)];
+			owner.DeckZone.Remove(minion);
+			Generic.SummonBlock(owner.Game, minion, -1, source);
+			return minion;
+		}
+
+		private static void CreateHorror(Game g, Controller c, IEntity source, IPlayable target, TaskStack stack)
+		{
+			var horror = Entity.FromCard(c, Cards.FromId("DAL_431t"), new EntityData
+			{
+				[GameTag.CREATOR] = source.Id,
+				[GameTag.DISPLAYED_CREATOR] = source.Id
+			});
+			stack.Number = Generic.AddHandPhase(c, horror) ? horror.Id : 0;
+		}
+
+		private static Card[] HorrorSpells(Game g, Controller c, IEntity source, TaskStack stack)
+		{
+			if (!g.IdEntityDic.TryGetValue(stack.Number, out var horror) || horror.Zone != c.HandZone)
+				return Array.Empty<Card>();
+			bool hasTargetedSpell = TargetedHorrorSpell(horror) != null;
+			var pool = Cards.RandomPool(g, PoolDestination.Hand, source, c).All
+				.Where(card => card.Type == CardType.SPELL && CardClassRules.IsClassCard(card, CardClass.SHAMAN)
+					&& (!hasTargetedSpell || card.TargetingType == TargetingType.None)).Distinct(CardIdentity.Comparer).ToList();
+			if (pool.Count > 3) g.OnRandomHappened(true);
+			return DiscoverRealRules.Take(pool, 3, g).ToArray();
+		}
+
+		private static void TeachHorror(Game g, Controller c, IEntity source, IPlayable target, TaskStack stack)
+		{
+			var selected = stack.Playables.FirstOrDefault();
+			if (selected != null && g.IdEntityDic.TryGetValue(stack.Number, out var horror) && horror.Zone == c.HandZone)
+				PayloadRules.StoreCard(horror, PayloadRules.HorrorSpellsKey, selected.Card,
+					PayloadPolicy.Copy | PayloadPolicy.Silence | PayloadPolicy.ShowOwner);
+		}
+
+		private static IPlayable TargetedHorrorSpell(IPlayable horror) => PayloadRules.Entries(horror, PayloadRules.HorrorSpellsKey)
+			.FirstOrDefault(spell => spell.Card.TargetingType != TargetingType.None);
+
+		private static void CastHorrorSpells(Game g, Controller c, IEntity source, IPlayable target, TaskStack stack)
+		{
+			foreach (var learned in PayloadRules.Entries(source, PayloadRules.HorrorSpellsKey))
+			{
+				if (g.State == State.COMPLETE) break;
+				var spell = (Spell)Entity.FromCard(c, learned.Card, new EntityData
+				{
+					[GameTag.CREATOR] = source.Id,
+					[GameTag.DISPLAYED_CREATOR] = source.Id
+				});
+				if (target is ICharacter aim && spell.IsValidPlayTarget(aim))
+					Generic.CastAutomaticSpell(c, g, spell, aim, 0);
+				else
+					AutoPlayRules.Play(spell, source);
+				g.DeathProcessingAndAuraUpdate();
+			}
+		}
+
 		private static void Druid(IDictionary<string, CardDef> cards)
 		{
 			// ----------------------------------------- MINION - DRUID
@@ -231,16 +332,17 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_357t", new CardDef(new Power
 			{
-				Trigger = TriggerBuilder.Type(TriggerType.HEAL)
-						.SetTask(ComplexTask.Create(
-							new GetEventNumberTask(),
-							new GetGameTagTask(GameTag.TAG_SCRIPT_DATA_NUM_2, EntityType.SOURCE, numberIndex: 1),
-							new MathNumberIndexTask(0, 1, MathOperation.ADD),
-							new NumberConditionTask(5, RelaSign.GEQ),
-							new FlagTask(true, new ChangeEntityTask("DAL_357")),
-							new FlagTask(false, new SetGameTagNumberTask(GameTag.TAG_SCRIPT_DATA_NUM_2, EntityType.SOURCE))))
-						.SetCondition(SelfCondition.IsEventSourceFriendly)
-						.GetTrigger()
+				Trigger = new Trigger(TriggerType.HEAL)
+				{
+					OwnerCondition = SelfCondition.IsEventSourceFriendly,
+					SingleTask = new CustomTask((g, c, source, target, stack) =>
+					{
+						int remaining = Math.Max(0, source[GameTag.TAG_SCRIPT_DATA_NUM_1] - g.CurrentEventData.EventNumber);
+						source[GameTag.TAG_SCRIPT_DATA_NUM_1] = remaining;
+						if (remaining == 0)
+							Generic.ChangeEntityBlock(c, (IPlayable)source, Cards.FromId("DAL_357"), true);
+					})
+				}
 			}));
 
 			// ----------------------------------------- MINION - DRUID
@@ -462,12 +564,28 @@ namespace SabberStoneCore.CardSets.Standard
 			// - DEATHRATTLE = 1
 			// - DISCOVER = 1
 			// --------------------------------------------------------
-			cards.Add("DAL_377", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_FRIENDLY_DEATHRATTLE_MINION_DIED_THIS_GAME,0}}, new Power
+			cards.Add("DAL_377", new CardDef(new Power
 			{
-				// TODO [DAL_377] Nine Lives && Test: Nine Lives_DAL_377
-				//PowerTask = null,
-				//Trigger = null,
-			}));
+				PowerTask = new DecisionSpellTask("wild/DAL_377/v1",
+					new DiscoverThenContinueTask((g, c, source, stack) =>
+					{
+						var cards = NineLivesCandidates(c).Distinct(CardIdentity.Comparer).ToList();
+						if (cards.Count > 3) g.OnRandomHappened(true);
+						return DiscoverRealRules.Take(cards, 3, g).ToArray();
+					}, DiscoverRealRules.PrepareDiscover),
+					new CustomTask((g, c, source, target, stack) =>
+					{
+						var chosen = stack.Playables.FirstOrDefault();
+						if (chosen == null) return;
+						// The generated card enters hand before its Deathrattle resolves, even if hand overflow burns it.
+						Generic.AddHandPhase(c, c.SetasideZone.Remove(chosen));
+						chosen.ActivateTask(PowerActivation.DEATHRATTLE, fromDeath: false);
+					}))
+			}) { Configure = card =>
+			{
+				card.ConsumesHistory = true;
+				card.PlayAvailabilityPredicate = (c, _) => NineLivesCandidates(c).Any();
+			} });
 
 			// ----------------------------------------- SPELL - HUNTER
 			// [DAL_378] Unleash the Beast - COST:6
@@ -722,7 +840,7 @@ namespace SabberStoneCore.CardSets.Standard
 			}));
 
 			// ------------------------------------------- SPELL - MAGE
-			// [DAL_177] Conjurer's Calling - COST:3
+			// [DAL_177] Conjurer's Calling - COST:4
 			// - Set: dalaran, Rarity: rare
 			// --------------------------------------------------------
 			// Text: <b>Twinspell</b>
@@ -736,15 +854,9 @@ namespace SabberStoneCore.CardSets.Standard
 			// - REQ_TARGET_TO_PLAY = 0
 			// - REQ_MINION_TARGET = 0
 			// --------------------------------------------------------
-			cards.Add("DAL_177", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
+			cards.Add("DAL_177", new CardDef(new Dictionary<PlayReq, int> { { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 } }, new Power
 			{
-				// TODO Position
-				PowerTask = ComplexTask.Create(
-					new GetGameTagTask(GameTag.COST, EntityType.TARGET),
-					new DestroyTask(EntityType.TARGET, true),
-					new EnqueueTask(2, ComplexTask.Create(
-						new RandomMinionNumberTask(GameTag.COST),
-						new SummonTask())))
+				PowerTask = ConjurersCalling
 			}));
 
 			// ------------------------------------------- SPELL - MAGE
@@ -812,7 +924,7 @@ namespace SabberStoneCore.CardSets.Standard
 		private static void MageNonCollect(IDictionary<string, CardDef> cards)
 		{
 			// ------------------------------------------- SPELL - MAGE
-			// [DAL_177ts] Conjurer's Calling (*) - COST:3
+			// [DAL_177ts] Conjurer's Calling (*) - COST:4
 			// - Set: dalaran, Rarity: rare
 			// --------------------------------------------------------
 			// Text: Destroy a minion. Summon 2 minions of the same Cost to replace it.
@@ -821,14 +933,9 @@ namespace SabberStoneCore.CardSets.Standard
 			// - REQ_TARGET_TO_PLAY = 0
 			// - REQ_MINION_TARGET = 0
 			// --------------------------------------------------------
-			cards.Add("DAL_177ts", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
+			cards.Add("DAL_177ts", new CardDef(new Dictionary<PlayReq, int> { { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 } }, new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new GetGameTagTask(GameTag.COST, EntityType.TARGET),
-					new DestroyTask(EntityType.TARGET, true),
-					new EnqueueTask(2, ComplexTask.Create(
-						new RandomMinionNumberTask(GameTag.COST),
-						new SummonTask())))
+				PowerTask = ConjurersCalling
 			}));
 
 			// ------------------------------------------- SPELL - MAGE
@@ -902,12 +1009,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// RefTag:
 			// - SECRET = 1
 			// --------------------------------------------------------
-			cards.Add("DAL_573", new CardDef(new Power
-			{
-				// TODO [DAL_573] Commander Rhyssa && Test: Commander Rhyssa_DAL_573
-				//PowerTask = null,
-				//Trigger = null,
-			}));
+			cards.Add("DAL_573", new CardDef { Configure = card => card.Implemented = true });
 
 			// --------------------------------------- MINION - PALADIN
 			// [DAL_581] Nozari - COST:10 [ATK:4/HP:12]
@@ -1008,12 +1110,16 @@ namespace SabberStoneCore.CardSets.Standard
 			// Text: Summon a minion from each player's deck.
 			//       They fight!
 			// --------------------------------------------------------
-			cards.Add("DAL_731", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_BOARD_NOT_COMPLETELY_FULL,0}}, new Power
+			cards.Add("DAL_731", new CardDef(new Dictionary<PlayReq, int> { { PlayReq.REQ_NUM_MINION_SLOTS, 1 } }, new Power
 			{
-				// TODO [DAL_731] Duel! && Test: Duel!_DAL_731
-				//PowerTask = null,
-				//Trigger = null,
-
+				PowerTask = new CustomTask((g, c, source, target, stack) =>
+				{
+					var first = DuelSummon(c, source);
+					var second = DuelSummon(c.Opponent, source);
+					if (first?.Zone == c.BoardZone && !first.IsDead && !first.Untouchable &&
+						second?.Zone == c.Opponent.BoardZone && !second.IsDead && !second.Untouchable)
+						Client.Sets.Wild.BlackTemple.BlackTempleCards.ForceAttack(g, first, second);
+				})
 			}));
 
 			// --------------------------------------- WEAPON - PALADIN
@@ -1221,9 +1327,20 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_729", new CardDef(new Power
 			{
-				// TODO [DAL_729] Madame Lazul && Test: Madame Lazul_DAL_729
-				//PowerTask = null,
-				//Trigger = null,
+				PowerTask = new DecisionBattlecryTask("wild/DAL_729/v1",
+					new DiscoverThenContinueTask(LazulOffers, DiscoverRealRules.PrepareDiscover),
+					new CustomTask((g, c, source, target, stack) =>
+					{
+						var chosen = stack.Playables.FirstOrDefault();
+						if (chosen == null) return;
+						foreach (int id in new[] { stack.Number, stack.Number2, stack.Number3 })
+							if (g.IdEntityDic.TryGetValue(id, out var original) && original.Zone == c.Opponent.HandZone
+								&& original.Card.IsSameCardAs(chosen.Card))
+							{
+								Generic.Copy(c, source, original, Zone.HAND);
+								break;
+							}
+					}))
 			}));
 
 			// ----------------------------------------- SPELL - PRIEST
@@ -1262,12 +1379,15 @@ namespace SabberStoneCore.CardSets.Standard
 			// RefTag:
 			// - SILENCE = 1
 			// --------------------------------------------------------
-			cards.Add("DAL_065", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0},{PlayReq.REQ_FRIENDLY_TARGET,0}}, new Power
+			cards.Add("DAL_065", new CardDef(new Dictionary<PlayReq, int> { { PlayReq.REQ_TARGET_TO_PLAY, 0 }, { PlayReq.REQ_MINION_TARGET, 0 }, { PlayReq.REQ_FRIENDLY_TARGET, 0 } }, new Power
 			{
-				// TODO SummonSide
-				PowerTask = ComplexTask.Create(
-					new SilenceTask(EntityType.TARGET),
-					new SummonCopyTask(EntityType.TARGET))
+				PowerTask = new CustomTask((g, c, source, target, stack) =>
+				{
+					if (!(target is Minion minion)) return;
+					minion.Silence();
+					if (!c.BoardZone.IsFull)
+						Generic.Copy(c, source, minion, Zone.PLAY, zonePosition: minion.ZonePosition + 1, preserveBoardMinionState: true);
+				})
 			}));
 
 			// ----------------------------------------- SPELL - PRIEST
@@ -1651,11 +1771,14 @@ namespace SabberStoneCore.CardSets.Standard
 			// - ELITE = 1
 			// - BATTLECRY = 1
 			// --------------------------------------------------------
-			cards.Add("DAL_431", new CardDef(new[] {"DAL_431t"}, new Power
+			cards.Add("DAL_431", new CardDef(new[] { "DAL_431t" }, new Power
 			{
-				// TODO [DAL_431] Swampqueen Hagatha && Test: Swampqueen Hagatha_DAL_431
-				//PowerTask = null,
-				//Trigger = null,
+				PowerTask = new DecisionBattlecryTask("wild/DAL_431/v1",
+					new CustomTask(CreateHorror),
+					new DiscoverThenContinueTask(HorrorSpells, DiscoverRealRules.PrepareDiscover),
+					new CustomTask(TeachHorror),
+					new DiscoverThenContinueTask(HorrorSpells, DiscoverRealRules.PrepareDiscover),
+					new CustomTask(TeachHorror))
 			}));
 
 			// ---------------------------------------- MINION - SHAMAN
@@ -1794,12 +1917,13 @@ namespace SabberStoneCore.CardSets.Standard
 			// GameTag:
 			// - BATTLECRY = 1
 			// --------------------------------------------------------
-			cards.Add("DAL_431t", new CardDef(new Power
+			cards.Add("DAL_431t", new CardDef(new Dictionary<PlayReq, int> { { PlayReq.REQ_TARGET_IF_AVAILABLE, 0 } }, new Power
 			{
-				// TODO [DAL_431t] Drustvar Horror && Test: Drustvar Horror_DAL_431t
-				//PowerTask = null,
-				//Trigger = null,
-			}));
+				PowerTask = new CustomTask(CastHorrorSpells)
+			}) { Configure = card =>
+			{
+				card.SourceTargetingPredicate = (horror, target) => TargetedHorrorSpell(horror)?.IsValidPlayTarget(target) == true;
+			} });
 
 		}
 
@@ -2241,8 +2365,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_742e", new CardDef(new Power
 			{
-				// TODO [DAL_742e] Whirling && Test: Whirling_DAL_742e
-				//Enchant = Enchants.Enchants.GetAutoEnchantFromText("DAL_742e")
+				Enchant = new Enchant(new Effect(GameTag.MEGA_WINDFURY, EffectOperator.SET, 1))
 			}));
 
 		}
@@ -2727,10 +2850,9 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_592", new CardDef(new Power
 			{
-				// TODO: Extra_Attacks_This_Turn
 				Trigger = TriggerBuilder.Type(TriggerType.AFTER_ATTACK)
 					.SetTask(new SetGameTagTask(GameTag.EXHAUSTED, 0, EntityType.SOURCE))
-					.SetCondition(SelfCondition.IsDefenderDead)
+					.SetCondition(new SelfCondition(p => p.Game.CurrentEventData?.EventTarget is Minion defender && defender.IsDead))
 					.SetSource(TriggerSource.SELF)
 			}));
 
@@ -2791,10 +2913,12 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_742", new CardDef(new Power
 			{
-				// TODO [DAL_742] Whirlwind Tempest && Test: Whirlwind Tempest_DAL_742
 				InfoCardId = "DAL_742e",
-				//PowerTask = null,
-				//Trigger = null,
+				Aura = new Aura(AuraType.BOARD, new Effect(GameTag.MEGA_WINDFURY, EffectOperator.SET, 1))
+				{
+					Condition = new SelfCondition(p => p is Minion m && m.HasWindfury),
+					Restless = true
+				}
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL

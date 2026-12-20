@@ -157,7 +157,8 @@ namespace SabberStoneCore.Enchants
                 case GameTag.ECHO: _data[1] += delta; break;
                 case GameTag.CANT_BE_TARGETED_BY_SPELLS: _data[2] += delta; break;
                 case GameTag.CANNOT_ATTACK_HEROES when Type == CardType.HERO: _data[4] += delta; break;
-                case GameTag.HEALTH_MINIMUM: break;
+                case GameTag.HEALTH_MINIMUM:
+                case GameTag.MEGA_WINDFURY: break;
                 // Presentation and freeze-immunity flags live only in the SET list; callers read them via SetValue.
                 case GameTag.LUNAHIGHLIGHTHINT:
                 case GameTag.CANT_BE_FROZEN: break;
@@ -352,6 +353,7 @@ namespace SabberStoneCore.Enchants
 						return ATK;
 					case GameTag.HEALTH:
 						return Health;
+                    case GameTag.MEGA_WINDFURY:
                     case GameTag.HEALTH_MINIMUM:
                         return SetValue(_setEffects, t);
 					//case GameTag.COST:

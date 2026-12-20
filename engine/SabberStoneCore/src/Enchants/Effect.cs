@@ -193,6 +193,8 @@ namespace SabberStoneCore.Enchants
 		{
             var windfuryHero = Tag == GameTag.WINDFURY ? playable as Hero : null;
             int previousAttackLimit = windfuryHero?.AttackLimit ?? 1;
+            var megaMinion = Tag == GameTag.MEGA_WINDFURY ? playable as Minion : null;
+            int previousMinionLimit = megaMinion == null ? 1 : Actions.CombatRules.AttackLimit(megaMinion);
 
             if (Tag == GameTag.COST && playable is Playable costTarget)
             { Actions.CostRules.Manager(costTarget).AddCostAura(Operator, Value, sourceId); return; }
@@ -257,6 +259,9 @@ namespace SabberStoneCore.Enchants
             else if (!hadAttackKeyword && Tag == GameTag.WINDFURY && playable is Minion windfury)
                 windfury.UpdateAttackReadinessAfterWindfuryGain();
             windfuryHero?.UpdateAttackReadinessAfterAttackLimitChange(previousAttackLimit);
+            if (megaMinion != null && megaMinion.NumAttacksThisTurn > 0 &&
+                previousMinionLimit != Actions.CombatRules.AttackLimit(megaMinion))
+                megaMinion.IsExhausted = megaMinion.NumAttacksThisTurn >= Actions.CombatRules.AttackLimit(megaMinion);
 		}
 
 		/// <summary>
@@ -323,6 +328,8 @@ namespace SabberStoneCore.Enchants
 		{
             var windfuryHero = Tag == GameTag.WINDFURY ? playable as Hero : null;
             int previousAttackLimit = windfuryHero?.AttackLimit ?? 1;
+            var megaMinion = Tag == GameTag.MEGA_WINDFURY ? playable as Minion : null;
+            int previousMinionLimit = megaMinion == null ? 1 : Actions.CombatRules.AttackLimit(megaMinion);
 
             if (Tag == GameTag.COST && playable is Playable costTarget)
             { costTarget._costManager?.RemoveCostAura(Operator, Value, sourceId); return; }
@@ -353,6 +360,9 @@ namespace SabberStoneCore.Enchants
             if (hadAttackKeyword && playable[Tag] == 0 && playable is Minion minion)
                 minion.UpdateAttackReadinessAfterKeywordLoss();
             windfuryHero?.UpdateAttackReadinessAfterAttackLimitChange(previousAttackLimit);
+            if (megaMinion != null && megaMinion.NumAttacksThisTurn > 0 &&
+                previousMinionLimit != Actions.CombatRules.AttackLimit(megaMinion))
+                megaMinion.IsExhausted = megaMinion.NumAttacksThisTurn >= Actions.CombatRules.AttackLimit(megaMinion);
 		}
 
 		public void RemoveFrom(ControllerAuraEffects auraEffects, int sourceId = 0)

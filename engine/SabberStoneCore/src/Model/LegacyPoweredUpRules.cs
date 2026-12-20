@@ -20,7 +20,7 @@ namespace SabberStoneCore.Model
         internal static bool HoldingDragon(IPlayable source) => source.Controller.HandZone
             .Any(p => p != source && p is ICharacter character && character.IsRace(Race.DRAGON));
         internal static bool AnotherMech(IPlayable source) => source.Controller.BoardZone
-            .Any(p => p != source && p.IsRace(Race.MECHANICAL));
+            .AnyInteractable(p => p != source && p.IsRace(Race.MECHANICAL));
         internal static bool ControlsBeast(IPlayable source) => Beast.Eval(source);
         internal static bool HasBattlecryTarget(IPlayable source) => source.HasAnyValidPlayTargets;
         internal static bool EmptyHand(IPlayable source) => !source.Controller.HandZone.Any(p => p != source);

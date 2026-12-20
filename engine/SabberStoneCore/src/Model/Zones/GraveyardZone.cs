@@ -13,8 +13,11 @@
 #endregion
 
 using System.Collections.Generic;
+using System.Linq;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model.Entities;
+using SabberStoneCore.Tasks;
 
 namespace SabberStoneCore.Model.Zones
 {
@@ -30,6 +33,18 @@ namespace SabberStoneCore.Model.Zones
 
 		public override void Add(IPlayable entity, int zonePosition = -1)
 		{
+			// Both minion-only and mixed board deaths admit the corpse here before resolving its Deathrattles.
+			if (!Game.HistoricalCardReplay && entity is Minion { ToBeDestroyed: true, HasDeathrattle: true } minion
+			    && minion.Power?.DeathrattleTask == SpecificTask.ImmortalPrelate
+			    && minion.AppliedEnchantments is { Count: > 0 } enchantments)
+			{
+				var retained = enchantments.Where(e => !Generic.AuraAttachment(e.Creator?.OngoingEffect, e.Card)).ToArray();
+				foreach (var attachment in retained)
+					if (attachment.Power.Trigger != null && attachment.ActivatedTrigger != null)
+						attachment.NativeTags[Minion.PendingPrelateTrigger] = 1;
+				Game.PrelateDeathEnchantments[minion.Id] = retained;
+			}
+
 			base.Add(entity, zonePosition);
             Actions.PayloadRules.WeaponRemoved(entity as Weapon);
 			RemoveEnchantments(entity);

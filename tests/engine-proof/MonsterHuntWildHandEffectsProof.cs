@@ -68,7 +68,17 @@ internal static partial class MonsterHuntHeroesProof
         Check(replacements.All(c => c.Card.Type == CardType.SPELL && c.Card.Collectible &&
             (pool.Legacy ? c.Card.Class == CardClass.WARRIOR : pool.InClass(c.Card, CardClass.WARRIOR))),
             "Voss replaces all spell slots, including the Secret, with spells from the opponent's class");
-        Check(first.Cost == Math.Max(0, first.Card.Cost - 2) && second.Cost == Math.Max(0, second.Card.Cost - 2),
+        // A rolled replacement can carry a live dynamic cost (ForGlory counts the opposing board), so
+        // the retained discount is measured against a fresh, undiscounted copy of the same card.
+        owner.SetasideZone.Add(weapon);
+        var freshFirst = PlayToHand(owner, first.Card.Id);
+        var firstExpected = Math.Max(0, freshFirst.Cost - 2);
+        owner.HandZone.Remove(freshFirst);
+        var freshSecond = PlayToHand(owner, second.Card.Id);
+        var secondExpected = Math.Max(0, freshSecond.Cost - 2);
+        owner.HandZone.Remove(freshSecond);
+        owner.HandZone.Add(weapon);
+        Check(first.Cost == firstExpected && second.Cost == secondExpected,
             "the replacement spells retain their original two-mana discounts");
         Check(ghost[GameTag.GHOSTLY] == 0 && !game.GhostlyCards.Contains(ghost.Id) &&
             game.Process(EndTurnTask.Any(owner)) && ghost.Zone == owner.HandZone,

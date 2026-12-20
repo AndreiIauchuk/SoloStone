@@ -219,9 +219,8 @@ namespace SabberStoneCore.CardSets.Standard
 			// PlayReq:
 			// - REQ_MINION_TARGET = 0
 			// --------------------------------------------------------
-			cards.Add("GIL_637", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_MINION_TARGET,0}}, new Power
+			cards.Add("GIL_637", new CardDef(new Power
 			{
-				// TODO Test: Ferocious Howl_GIL_637
 				PowerTask = ComplexTask.Create(
 					new DrawTask(),
 					new CountTask(EntityType.HAND),
@@ -465,9 +464,8 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("GIL_518", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
 			{
-				// TODO Test: Wing Blast_GIL_518
 				PowerTask = new DamageTask(4, EntityType.TARGET, true),
-				Aura = new AdaptiveCostEffect(1, TriggerType.DEATH)
+				Aura = new AdaptiveCostEffect(p => 1, EffectOperator.SET, SelfCondition.IsAnyDiedThisTurn)
 			}));
 
 			// ----------------------------------------- SPELL - HUNTER
@@ -1872,11 +1870,14 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("GIL_653", new CardDef(new Power
 			{
-				DeathrattleTask = ComplexTask.Create(
-					new IncludeTask(EntityType.MINIONS),
-					new FilterStackTask(SelfCondition.HasRush),
-					new RandomTask(1, EntityType.STACK),
-					new AddEnchantmentTask("GIL_653e", EntityType.STACK))
+				DeathrattleTask = new CustomTask((g, c, s, t, stack) =>
+				{
+					var rushMinions = c.BoardZone.Interactable.Where(m => m.IsRush).ToArray();
+					if (rushMinions.Length == 0) return;
+					if (rushMinions.Length > 1) g.OnRandomHappened(true);
+					var chosen = rushMinions[rushMinions.Length == 1 ? 0 : g.Random.Next(rushMinions.Length)];
+					Generic.AddEnchantmentBlock(in g, Cards.FromId("GIL_653e"), (IPlayable)s, chosen);
+				})
 			}));
 
 		}
@@ -3062,7 +3063,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("GIL_837e", new CardDef(new Power
 			{
-				Enchant = new Enchant(Health.Effect(EffectOperator.MUL, 2))
+				Enchant = Enchants.Enchants.AddHealthScriptTag
 			}));
 
 			// ---------------------------------- ENCHANTMENT - NEUTRAL

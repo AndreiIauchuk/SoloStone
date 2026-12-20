@@ -262,7 +262,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 				case EntityType.DECK:
 					return c.DeckZone.GetAll();
 				case EntityType.MINIONS:
-					return c.BoardZone.GetAll();
+					return c.BoardZone.Interactable;
 				case EntityType.GRAVEYARD:
 					return c.GraveyardZone.GetSpan().ToArray();
 				case EntityType.OP_HAND:
