@@ -869,7 +869,7 @@ namespace SabberStoneCore.Model.Entities
 				attackTargets = eMinions;
 
 				isOpHeroValidAttackTarget =
-					!Opponent.Hero.IsImmune && !Opponent.Hero.HasStealth;
+					!Opponent.Hero.IsImmune && !Opponent.Hero.HasStealth && !Actions.BossRules.AvoidsEnemyHero(this);
 				CoopTargets();
 			}
 

@@ -28,6 +28,7 @@ namespace SabberStoneCore.CardSets.Client
             Adventures.DungeonRunCards.Apply(Register);
             Adventures.MonsterHuntCards.Apply(Register);
             Adventures.NefarianRisesCards.Apply(Register);
+            Adventures.LeagueRevivalCards.Apply(Register);
             Sets.Legacy.LegacyWildCards.Apply(Register);
             Sets.Legacy.LegacyLootCards.Apply(Register);
 

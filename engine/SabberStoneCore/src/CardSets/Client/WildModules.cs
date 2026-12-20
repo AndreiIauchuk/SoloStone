@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using SabberStoneCore.Actions;
+using SabberStoneCore.Enchants;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
+using SabberStoneCore.Tasks;
+using SabberStoneCore.Tasks.SimpleTasks;
 
 namespace SabberStoneCore.CardSets.Client
 {
@@ -65,6 +70,20 @@ namespace SabberStoneCore.CardSets.Client
             Sets.Wild.UldNeutralSpecialCards.Apply(register);
             Sets.Wild.UldNeutralMoreCards.Apply(register);
             register(Sets.ZephrysTheGreat.DbfId, "ULD_003", Sets.ZephrysTheGreat.Configure);
+            // DAL_729 Madame Lazul - Battlecry: Discover a copy of a card in your opponent's hand.
+            // The shared enemy-hand Discover binds each offer to the real hand entity, so the delivered copy keeps its
+            // buffs and cost reductions instead of projecting to a base Card definition.
+            register(52715, "DAL_729", card =>
+            {
+                card.Implemented = true;
+                card.ExcludeFromLegacyRandomPools = true;
+                card.Power = new Power
+                {
+                    PowerTask = new DecisionBattlecryTask("client/DAL_729/v2",
+                        new DiscoverThenContinueTask(DiscoverEntitySource.EnemyHand, DiscoverEntityAction.CopyToHand,
+                            markDiscover: true))
+                };
+            });
             Tasks.SpecificTask.ExtraUpgradedHeroPowers["HERO_10bp"] = "HERO_10bp2";
             Tasks.SpecificTask.ExtraUpgradedHeroPowers["HERO_11bp"] = "HERO_11bp2";
             Sets.Wild.WildDemonHunterCards.Apply(register);

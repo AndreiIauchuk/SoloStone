@@ -110,6 +110,9 @@ namespace SabberStoneCore.Actions
 		public static Func<Controller, Minion, bool> ReturnToHandBlock
 			=> delegate (Controller c, Minion minion)
 			{
+                // The tracked co-op boss is never bounced (he could then be discarded or milled away from his fight).
+                if (CoopRules.IsTrackedBoss(c?.Game, minion))
+                    return false;
                 var fromZone = minion.Zone?.Type ?? Zone.INVALID;
                 if (fromZone == Zone.PLAY && c.HandZone.IsFull)
                 {
@@ -289,13 +292,14 @@ namespace SabberStoneCore.Actions
 			return ShuffleIntoDeck(c, sender, minion, alreadyHidden: true);
 		}
 
-		/// <summary>
 		/// Takes a minion out of the game for good (Escape Artist): off its board, Reset, ZONE_POSITION=0, HIDE_ENTITY, then
 		/// ZONE=REMOVEDFROMGAME, in the block of the effect that does it. The client has no zone for it and hides it at
 		/// once. The engine keeps it in its setaside zone, where nothing can return it.
+		/// The tracked co-op boss is left on the board (CoopRules.LockedOnBoard).
 		/// </summary>
 		public static void RemoveMinionFromGame(Minion minion)
 		{
+			if (CoopRules.LockedOnBoard(minion.Game, minion)) return;
 			var owner = minion.Controller;
 			owner.BoardZone.Remove(minion);
 			minion.Reset();
@@ -366,7 +370,8 @@ namespace SabberStoneCore.Actions
 		public static Func<Controller, Card, Minion, bool> TransformBlock
 			=> delegate (Controller c, Card card, Minion oldMinion)
 			{
-				if (oldMinion?.Zone?.Type != Zone.PLAY || card.Type == CardType.LOCATION)
+				if (oldMinion?.Zone?.Type != Zone.PLAY || card.Type == CardType.LOCATION
+                    || CoopRules.LockedOnBoard(c.Game, oldMinion))
 					return false;
 
 				TransformRules.Intercept(oldMinion, card, out card);
@@ -471,6 +476,8 @@ namespace SabberStoneCore.Actions
         internal static IPlayable ChangeEntity(Controller c, IPlayable p, Card newCard, bool removeEnchantments,
             Minion dormantCopy = null, bool resetHeldState = false, bool intercept = true)
 			{
+                // The tracked co-op boss keeps his card (Hex, Polymorph, Devolve): another body would drop his boss rules.
+                if (CoopRules.LockedOnBoard(c.Game, p)) return p;
                 newCard = Loader.ClassicMatchCatalog.Resolve(c.Game, newCard);
                 if (intercept) TransformRules.Intercept(p as Minion, newCard, out newCard);
                 if (newCard == null) return p;

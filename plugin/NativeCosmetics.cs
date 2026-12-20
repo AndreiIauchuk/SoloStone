@@ -23,8 +23,39 @@ internal static partial class NativeUIProbe
         Hook(harmony, typeof(Network), "SetFavoriteCardBack", nameof(SelectLocalCardBack), new[] { typeof(int), typeof(bool) });
         Hook(harmony, typeof(Network), "SetFavoriteHero", nameof(SetLocalHeroFavorite),
             new[] { typeof(TAG_CLASS), typeof(NetCache.CardDefinition), typeof(bool) });
+        harmony.Patch(Required(typeof(GameDbfIndex), "PostProcessDbfLoad_CardHero", new[] { typeof(Dbf<CardHeroDbfRecord>) }),
+            postfix: new HarmonyMethod(typeof(NativeUIProbe), nameof(EnsureSyntheticHeroSkins)));
         harmony.Patch(Required(typeof(RewardScroll), "ApplyFavoriteRequest", Type.EmptyTypes),
             transpiler: new HarmonyMethod(typeof(NativeUIProbe), nameof(RouteHeroQuickEquip)));
+    }
+
+    // Synthetic CARD_HERO row (1_890_000_101, disjoint from NativeShopDecks 1_800M..1_820M and Feats 1_900M+)
+    // so Elise the Enlightened behaves as a collectible alternate hero skin in Collection, Feats and Deck Editor.
+    private static readonly (int Id, string CardId, string Flavor)[] SyntheticHeroSkins = {
+        (1890000101, "TB_LEAGUE_REVIVAL_Elise", "Elise the Enlightened leads the League of Explorers across the sands of Uldum.")
+    };
+
+    internal static void EnsureSyntheticHeroSkins()
+    {
+        if (GameDbf.CardHero == null || GameDbf.Card == null || GameDbf.GetIndex() == null) return;
+        foreach (var entry in SyntheticHeroSkins)
+        {
+            int dbId = GameUtils.TranslateCardIdToDbId(entry.CardId);
+            if (dbId <= 0 || GameUtils.GetCardHeroRecordForCardId(dbId) != null) continue;
+            var record = new CardHeroDbfRecord();
+            record.SetID(entry.Id);
+            record.SetVar("CARD_ID", dbId);
+            record.SetVar("HERO_TYPE", Assets.CardHero.HeroType.UNKNOWN);
+            var description = new DbfLocValue(hideDebugInfo: true);
+            description.SetString(entry.Flavor);
+            record.SetVar("DESCRIPTION", description);
+            GameDbf.CardHero.AddRecord(record);
+            // Only feed the index directly if AddRecord did not already notify GameDbfIndex's record-added listener.
+            if (GameUtils.GetCardHeroRecordForCardId(dbId) == null)
+                GameDbf.GetIndex().OnCardHeroAdded(record);
+            if (GameUtils.GetCardHeroRecordForCardId(dbId)?.ID != entry.Id)
+                log?.LogWarning("Synthetic hero skin is not reachable by card id: " + entry.CardId);
+        }
     }
 
     private static bool ProjectEarnedPortraitOwnership(string __0, ref bool __result)
@@ -213,10 +244,14 @@ internal static partial class NativeUIProbe
         return favorites;
     }
 
-    // Public so native checkout and the control command share the same post-commit refresh.
-    public static void RefreshCosmetics()
+    // Public so native checkout and the control command share the same post-commit refresh. notifyPetXp=false publishes
+    // the pet snapshot without the XP event: a caller that settles the end-of-fight pet moment itself (run victory)
+    // must not let a refresh re-queue the XP bar before that moment runs.
+    public static void RefreshCosmetics() => RefreshCosmetics(notifyPetXp: true);
+
+    public static void RefreshCosmetics(bool notifyPetXp)
     {
-        RefreshPets();
+        RefreshPets(notifyPetXp);
         RefreshCoins();
         var manager = CollectionManager.Get() ?? throw new InvalidOperationException("Native collection unavailable during cosmetics refresh");
         var collection = (NetCache.NetCacheCollection)cache[typeof(NetCache.NetCacheCollection)];

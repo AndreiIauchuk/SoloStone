@@ -121,6 +121,7 @@ internal static class NativeRunModes
             typeof(AnimationUtil.DelOnShownWithPunch), typeof(object)
         }), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(ScaleRunReward)));
         harmony.Patch(AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), "OnRewardOptionSelected"), postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(RewardChosen)));
+        NativeAdventureShell.Install(harmony, log);
     }
 
     private static bool ShouldDisplayAdventure(AdventureDbId adventureId, ref bool __result)
@@ -782,6 +783,13 @@ internal static class NativeRunModes
         }
         phase = FightPhase.Ended;
         if (run != null && run.Status != RunStatus.Active && run.BossesDefeated > 0) NativeCrafting.RefreshProfileDust(profile);
+        if (run != null && run.Status == RunStatus.Won && CollectionManager.Get() != null)
+        {
+            // Hero-skin ownership (e.g. the run's Elise) refreshes at once; the pet XP event waits for the
+            // end-of-fight pet moment (NativePetMoment.PresentRunFight on Continue), so the refresh stays silent.
+            try { NativeUIProbe.RefreshCosmetics(notifyPetXp: false); }
+            catch (Exception error) { log?.LogWarning("RUNMODE cosmetics refresh: " + error.Message); }
+        }
         Trace("fight " + fightId + " " + result + " -> run " + run.Status + " round=" + run.Round + " next=" + (run.NextBoss ?? "-")
             + " offer=" + (run.Offer?.Kind.ToString() ?? "-"));
         // The ladder's screen state follows every staged match; a run fight releases it here (it has no ladder receipt).
@@ -858,6 +866,7 @@ internal static class NativeRunModes
 
     internal static void Open()
     {
+        NativeAdventureShell.EnsureRegistered();
         if (UseChooser)
         {
             openDefinition = null;
@@ -873,6 +882,7 @@ internal static class NativeRunModes
     {
         var target = IsVisible(definition) ? definition.Entry(LocalLadder.Profile?.RunOf(definition), bonusChallenge) : RunTarget.None;
         if (target == RunTarget.None) { NativeModesMenu.Open(); return; }
+        NativeAdventureShell.EnsureRegistered();
         AdventureModeDbId mode = bonusChallenge ? AdventureModeDbId.BONUS_CHALLENGE : (AdventureModeDbId)definition.Client.Mode;
         AdventureConfig.Get().SetSelectedAdventureMode((AdventureDbId)definition.Client.Adventure, mode);
         log?.LogInfo("RUNMODE open " + definition.Id + " adventure=" + definition.Client.Adventure + " mode=" + mode);

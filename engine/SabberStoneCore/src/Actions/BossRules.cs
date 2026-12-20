@@ -13,6 +13,7 @@ namespace SabberStoneCore.Actions
     {
         private static readonly Dictionary<int, int> HoldUntilTurn = new Dictionary<int, int>();
         private static readonly HashSet<int> NoDraws = new HashSet<int>();
+        private static readonly HashSet<int> AvoidHeroDamage = new HashSet<int>();
         private static readonly HashSet<int> StandingTriggers = new HashSet<int>();
         private static readonly Dictionary<int, string> Partners = new Dictionary<int, string>();
         // The client mission script's events for a hero coming in (MISSION_EVENT on the game entity): its voice line, and the
@@ -34,8 +35,13 @@ namespace SabberStoneCore.Actions
         // The hero plays no cards before its Nth turn (A. F. Kay: none before her sixth; Tad: never).
         internal static void HoldCardsUntilTurn(Card hero, int turn) => HoldUntilTurn[hero.AssetId] = turn;
 
-        // The hero draws nothing: no opening hand, no draw at the start of its turns (Tad, Treasure Vault).
+        // The hero draws nothing: no opening hand, no draw at the start of its turns (Tad, Treasure Vault, Buried Finley).
         internal static void MarkDrawsNothing(Card hero) => NoDraws.Add(hero.AssetId);
+
+        // The hero will not directly attack or target the enemy hero (Reno Jackson in League of Explorers: Revived!).
+        internal static void MarkAvoidsEnemyHero(Card hero) => AvoidHeroDamage.Add(hero.AssetId);
+        public static bool AvoidsEnemyHero(Controller controller) =>
+            AvoidHeroDamage.Count != 0 && controller?.Hero != null && AvoidHeroDamage.Contains(controller.Hero.Card.AssetId);
 
         // A usable Hero Power whose trigger is live from the start of the game too (Tad's Catch and Release notes damage to
         // him); passive powers get theirs anyway.

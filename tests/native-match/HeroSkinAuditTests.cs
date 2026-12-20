@@ -81,6 +81,18 @@ internal static partial class Program
                 CheckSkinAuditIdentity(match, capture, match.Game.Player1.Hero.HeroPower, HeroSkinData.All["HERO_08a"].Power, "human favourite power");
             }
             finally { match.StopNpc(); }
+
+            profile.SetFavoriteHeroSkin("HERO_06", "TB_LEAGUE_REVIVAL_Elise");
+            var eliseCapture = new Capture();
+            var eliseMatch = new NativeMatch(eliseCapture.Send, "druid", "warrior", 4242);
+            try
+            {
+                eliseMatch.Start();
+                eliseMatch.SendChoices(eliseCapture.Last<PegasusGame.EntityChoices>(17).Id, new List<int>());
+                CheckSkinAuditIdentity(eliseMatch, eliseCapture, eliseMatch.Game.Player1.Hero, "TB_LEAGUE_REVIVAL_Elise", "Elise skin hero");
+                CheckSkinAuditIdentity(eliseMatch, eliseCapture, eliseMatch.Game.Player1.Hero.HeroPower, "HERO_06bp", "Elise skin keeps standard Druid power");
+            }
+            finally { eliseMatch.StopNpc(); }
         }
         finally
         {

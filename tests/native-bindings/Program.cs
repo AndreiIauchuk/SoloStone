@@ -576,7 +576,15 @@ var hooks = new[] {
     ("AdventureDungeonCrawlDisplay", "OnRetirePopupResponse", "NativeRunModes", "RetireAnswered"),
     ("RewardPopups", "ShowRewardsForAdventureUnlocks", "NativeRunModes", "AdventureUnlocks"),
     ("RewardUtils", "ShowReward", "NativeRunModes", "ScaleRunReward"),
-    ("AdventureDungeonCrawlDisplay", "OnRewardOptionSelected", "NativeRunModes", "RewardChosen")
+    ("AdventureDungeonCrawlDisplay", "OnRewardOptionSelected", "NativeRunModes", "RewardChosen"),
+    // Solo Brawls native Adventure shell (plugin/NativeAdventureShell.cs).
+    ("AdventureScene", "Awake", "NativeAdventureShell", "BeforeAdventureSceneAwake"),
+    ("AdventureDef", "Init", "NativeAdventureShell", "AfterAdventureDefInit"),
+    ("AdventureSubDef", "Init", "NativeAdventureShell", "AfterAdventureSubDefInit"),
+    ("AdventureDungeonCrawlDisplay", "InitializeFromGameSaveData", "NativeAdventureShell", "AfterDungeonCrawlInitSaveData"),
+    ("Actor", "UpdatePortraitTexture", "NativeAdventureShell", "ApplyBossPortraitFallback"),
+    // Synthetic hero skins: the DBF-load postfix that registers the CARD_HERO row for the collectible Elise skin.
+    ("GameDbfIndex", "PostProcessDbfLoad_CardHero", "NativeUIProbe", "EnsureSyntheticHeroSkins")
 };
 var failures = new List<string>();
 // Creation portrait (#119): the plugin reads the texture of an AssetHandle<Texture> by reflection (its assembly is not referenced).
@@ -692,6 +700,9 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
             new[] { "String", "String", "Vector3", "Int32" }, "Void", signatures),
         ("AdventureConfig", "GetAdventurePlayerShouldSee") => MethodSignature(gameMetadata, typeName, methodName,
             Array.Empty<string>(), "AdventureDbId", signatures),
+        // Synthetic hero skins: the postfix patches the exact CardHero overload, so a new overload must not silently take it.
+        ("GameDbfIndex", "PostProcessDbfLoad_CardHero") => MethodSignature(gameMetadata, typeName, methodName,
+            new[] { "Dbf`1<CardHeroDbfRecord>" }, "Void", signatures),
         ("AdventureProgressMgr", "HasDefeatedScenario") => MethodSignature(gameMetadata, typeName, methodName,
             new[] { "Int32", "Boolean&" }, "Boolean", signatures),
         _ => Method(gameMetadata, typeName, methodName)
@@ -766,6 +777,25 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
     if (patchSignature.ReturnType != "Boolean" && patchSignature.ReturnType != "Void")
         failures.Add(patchName + ": invalid patch return type " + patchSignature.ReturnType);
 }
+// Synthetic hero skins (league revival): AddRecord appends to the DBF's own record list only, and the by-card-id index
+// is what every lookup reads, so registration must also feed the index row and prove the lookup finds the synthetic id.
+MethodSignature(gameMetadata, "GameDbfIndex", "OnCardHeroAdded", new[] { "CardHeroDbfRecord" }, "Void", signatures);
+MethodSignature(gameMetadata, "GameUtils", "GetCardHeroRecordForCardId", new[] { "Int32" }, "CardHeroDbfRecord", signatures);
+if (Field(gameMetadata, "GameDbf", "CardHero").DecodeSignature(signatures, (object)null) != "Dbf`1<CardHeroDbfRecord>")
+    failures.Add("GameDbf.CardHero is no longer Dbf<CardHeroDbfRecord>: re-check the synthetic hero skin registration");
+var syntheticCalls = IlCalls.Calls(plugin.GetMethodBody(Method(pluginMetadata, "NativeUIProbe", "EnsureSyntheticHeroSkins")
+    .RelativeVirtualAddress).GetILBytes(), pluginMetadata);
+var cosmeticsSource = File.ReadAllText(Path.Combine(root, "plugin/NativeCosmetics.cs"));
+if (!syntheticCalls.Contains("GameDbfIndex.OnCardHeroAdded") || !syntheticCalls.Contains("GameUtils.GetCardHeroRecordForCardId")
+    || !cosmeticsSource.Contains("GameDbf.CardHero.AddRecord(record);", StringComparison.Ordinal))
+    failures.Add("Synthetic hero skins: registration must AddRecord, feed the by-card-id index and verify the lookup");
+// Fixed-hero idle tray: the hero-data update is a typed call on the display's nested public data class, so the member
+// is declared in the bindings manifest instead of a name-only run-time lookup the scan cannot resolve.
+MethodSignature(gameMetadata, "AdventureDungeonCrawlDisplay+PlayerHeroData", "UpdateHeroDataFromHeroCardDbId",
+    new[] { "System.Int32" }, "System.Void", qualifiedSignatures);
+if (!IlCalls.Calls(plugin.GetMethodBody(Method(pluginMetadata, "NativeAdventureShell", "AfterDungeonCrawlInitSaveData")
+    .RelativeVirtualAddress).GetILBytes(), pluginMetadata).Contains("PlayerHeroData.UpdateHeroDataFromHeroCardDbId"))
+    failures.Add("Fixed-hero idle tray must call PlayerHeroData.UpdateHeroDataFromHeroCardDbId typed, not by run-time name");
 // LaneWindow keeps background lanes rendering: Application.runInBackground must stay settable on the pinned Unity.
 using (var unityCore = new PEReader(File.OpenRead(Path.Combine(gameReferences, "UnityEngine.CoreModule.dll"))))
 {
@@ -1912,7 +1942,13 @@ foreach (var contract in new[] {
     ("Reward", "Hide", new[] { "Boolean" }, "Void"),
     ("ScreenEffectsHandle", "StartEffect", new[] { "ScreenEffectParameters", "Action" }, "Void"),
     ("ScreenEffectsHandle", "StopEffect", new[] { "Action" }, "Void"),
-    ("DialogManager", "ShowPopup", new[] { "PopupInfo" }, "Void")
+    ("DialogManager", "ShowPopup", new[] { "PopupInfo" }, "Void"),
+    // Solo Brawls native Adventure shell (plugin/NativeAdventureShell.cs).
+    ("AdventureDef", "Init", new[] { "AdventureDbfRecord", "List`1<AdventureDataDbfRecord>" }, "Void"),
+    ("AdventureSubDef", "Init", new[] { "AdventureDataDbfRecord" }, "Void"),
+    ("DungeonCrawlBossKillCounter", "SetBossWins", new[] { "Int64" }, "Void"),
+    ("DungeonCrawlBossKillCounter", "SetRunWins", new[] { "Int64" }, "Void"),
+    ("DungeonCrawlBossKillCounter", "UpdateLayout", Array.Empty<string>(), "Void")
 }) try { MethodSignature(gameMetadata, contract.Item1, contract.Item2, contract.Item3, contract.Item4, signatures); }
 catch (Exception) { failures.Add("Dungeon Run: client contract changed: " + contract.Item1 + "." + contract.Item2); }
 foreach (var (owner, field, type) in new[] {

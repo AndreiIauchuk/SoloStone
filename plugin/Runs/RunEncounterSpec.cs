@@ -32,16 +32,19 @@ public static class RunEncounterSpec
         PlayerBoard = encounter.PlayerBoard.Count == 0 ? null : Printed(encounter.PlayerBoard),
         PlayerHand = encounter.Boss.PlayerHand.Count == 0 ? null : Printed(encounter.Boss.PlayerHand),
         NpcHero = encounter.Boss.Hero,
+        NpcHeroSkin = encounter.Boss.HeroSkin,
         NpcDeck = Printed(encounter.Boss.Deck),
         NpcHasNoDeck = encounter.Boss.Deck.Count == 0,
         NpcBoard = encounter.Boss.Board.Count == 0 ? null : Printed(encounter.Boss.Board),
         NpcStartingWeapon = CurrentPrinting(encounter.Boss.StartingWeapon),
+        NpcStartingHealth = encounter.Boss.Health,
         NpcStartingMana = encounter.BossStartingMana,
         NpcCoin = definition.BossCoin,
         FirstPlayer = definition.PlayerFirst ? 1 : (int?)null,
         MissionId = definition.ScenarioFor(encounter.ChapterId),
-        BoardId = definition.Client.Board,
+        BoardId = encounter.Boss.BoardId > 0 ? encounter.Boss.BoardId : definition.Client.Board,
         NpcCardBack = definition.Client.BossCardBack,
+        Coop = encounter.Boss.Coop,
     };
 
     public static EncounterSpec ToBonusSpec(this RunBonusChallenge bonus, RunDefinition definition) => new EncounterSpec {

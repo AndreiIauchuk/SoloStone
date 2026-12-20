@@ -95,6 +95,7 @@ public sealed class NativeMatch
         GameTag.SILENCE, // TooltipPanelManager reads the printed Silence keyword.
         (GameTag)340, // COUNTER: EntityBase.HasCounter and keyword help.
         (GameTag)363, // POISONOUS: EntityBase.IsPoisonous enables poison presentation.
+        GameTag.AI_MUST_PLAY, // TagVisualConfiguration activates the rotating autocast VFX on boss Hero Powers.
         GameTag.AFFECTED_BY_SPELL_POWER, // EntityBase.IsAffectedBySpellPower controls text scaling.
         (GameTag)4128, // Unnamed card-data tag (Fyrakk, Captain Crowley and others), mirrored as is. Not fire immunity.
         GameTag.IMMUNE_WHILE_ATTACKING, // AttackSpellController controls attack/death visuals.
@@ -2820,7 +2821,7 @@ public sealed class NativeMatch
 #if ENGINE_SOURCE
         tasks = tasks.Where(NativeActionEnabled).ToList();
 #endif
-        return tasks;
+        return LocalBot.FilterTargets(tasks);
     }
 
     private void StartNpcTurn()

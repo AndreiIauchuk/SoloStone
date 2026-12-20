@@ -1594,8 +1594,8 @@ public sealed class FairBotState
     internal bool HasLocationHand => Bot.HandZone.Any(card => card is BoardObject);
     internal bool IsLocation(int id) => game.IdEntityDic.TryGetValue(id, out var entity) && entity is BoardObject;
 #endif
-    public BotAction[] Actions => RewindKeep != null ? new[] { RewindKeep } : CanExpand ? Bot.Options().Select(BotAction.From).ToArray() : new BotAction[0];
-    public BotAction[] OrderedActions => RewindKeep != null ? new[] { RewindKeep } : CanExpand ? Bot.Options().OrderByDescending(LocalBot.Score)
+    public BotAction[] Actions => RewindKeep != null ? new[] { RewindKeep } : CanExpand ? LocalBot.FilterTargets(Bot.Options()).Select(BotAction.From).ToArray() : new BotAction[0];
+    public BotAction[] OrderedActions => RewindKeep != null ? new[] { RewindKeep } : CanExpand ? LocalBot.FilterTargets(Bot.Options()).OrderByDescending(LocalBot.Score)
         .ThenBy(t => BotAction.From(t).ToString(), StringComparer.Ordinal).Select(BotAction.From).ToArray() : new BotAction[0];
     public FairBotState Apply(BotAction action)
     {

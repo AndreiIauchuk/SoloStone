@@ -40,6 +40,10 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			{
 				if (p.Zone?.Type == Zone.DECK)
 					continue;
+				// Entomb and Psychic Scream must not shuffle the tracked co-op boss into a deck: the fight is won only
+				// by his death. Ordinary minions move as usual.
+				if (CoopRules.LockedOnBoard(game, p))
+					continue;
 				bool fromPlay = p.Zone?.Type == Zone.PLAY;
 				IPlayable removedEntity = p.Zone?.Remove(p) ?? p;
 				removedEntity.Reset();

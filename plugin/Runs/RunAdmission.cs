@@ -80,7 +80,9 @@ public sealed class RunAdmission
             : definition.BonusChallenge.AllCards().Where(id => !Playable(id)).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
         if (definition.BonusChallenge != null && bonusCards.Count > 0)
             blocked.Add(new RunBlocked { Kind = "bonus", Id = "bonus", Missing = bonusCards });
-        var extraMissing = (definition.ExtraCards ?? Array.Empty<string>()).Where(id => !Playable(id))
+        var extraMissing = (definition.ExtraCards ?? Array.Empty<string>())
+            .Concat(definition.Rounds.SelectMany(r => r.DeckGrants ?? Array.Empty<string>()))
+            .Where(id => !Playable(id))
             .Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
         if (extraMissing.Count > 0)
             blocked.Add(new RunBlocked { Kind = "extra", Id = "extra", Missing = extraMissing });

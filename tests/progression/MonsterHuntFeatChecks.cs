@@ -99,7 +99,7 @@ internal static class MonsterHuntFeatChecks
             using var profile = new LocalProfile(path);
             var feats = Feats(profile);
             Check(Earned(profile).Count == 8 && File.ReadAllBytes(path).SequenceEqual(saved)
-                && feats.Categories.Count == 4 && feats.Categories.All(category => category.Id != "modes")
+                && feats.Categories.SelectMany(category => category.Subcategories).All(sub => sub.Id != "monster-hunt")
                 && feats.All.All(feat => !MonsterHuntAchievements.IsFeat(feat.Id))
                 && feats.Categories.SelectMany(category => category.Subcategories).Any(sub => sub.Id == "dungeon-run")
                 && feats.Stats.Unclaimed == 0 && profile.UnclaimedFeatCount == 0 && profile.PendingNonMatchAchievementNoticeId == null

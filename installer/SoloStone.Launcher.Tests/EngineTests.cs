@@ -896,6 +896,29 @@ static partial class Program
         Check(File.ReadAllText(chapterPath)==ProfileXml(24) && chapters.Engine().Rollback().Outcome==RollbackOutcome.Done,
             "restoring the original V24 backup permits rollback");
 
+        // V26 gives the League Revival Solo Brawl its Elise skin save; a V25 build loading that save throws
+        // "Ownership differs from purchase receipts.", so a save V26 has written must stop every rollback to V25.
+        var elise=NewFixture(temp,profile:ProfileXml(25),saveSchema:25);
+        Check(Update(elise,"2.0.0",26).Outcome==UpdateOutcome.Swapped,"swap from V25 to Elise skins V26");
+        string eliseCode=elise.Code, elisePath=Path.Combine(elise.Saves,"profile.xml");
+        string eliseSave=ProfileXml(26).Replace("</LocalProfileData>",
+            "<SoloBrawlFeatUnlocks><LocalSoloBrawlFeatUnlock><Id>solo-brawls-league-revived</Id>"
+            +"<UnlockedUtc>2026-12-20T00:00:00.0000000Z</UnlockedUtc><Shown>true</Shown></LocalSoloBrawlFeatUnlock></SoloBrawlFeatUnlocks>"
+            +"<OwnedHeroSkins><string>TB_LEAGUE_REVIVAL_Elise</string></OwnedHeroSkins>"
+            +"<FavoriteHeroSkins><LocalHeroFavorite><Class>HERO_06</Class><HeroCardId>TB_LEAGUE_REVIVAL_Elise</HeroCardId></LocalHeroFavorite></FavoriteHeroSkins></LocalProfileData>");
+        File.WriteAllText(elisePath,eliseSave);
+        var eliseTimeout=elise.Engine().ReportHealth(HealthOutcome.RetryLater,"First start timed out.");
+        Check(!eliseTimeout.Restored && elise.Engine().JournalActive && elise.Code==eliseCode && File.ReadAllText(elisePath)==eliseSave,
+            "a V26 Elise save blocks automatic rollback to V25");
+        var eliseRollback=elise.Engine().Rollback();
+        Check(eliseRollback.Outcome==RollbackOutcome.SaveSchemaTooNew && eliseRollback.OffersBackup
+            && new Backups(elise.Root).Verified(eliseRollback.BackupId).SaveSchema==25
+            && elise.Code==eliseCode && File.ReadAllText(elisePath)==eliseSave,
+            "manual rollback offers the V25 backup and leaves the V26 Elise save intact");
+        elise.Engine().RestoreBackup(eliseRollback.BackupId);
+        Check(File.ReadAllText(elisePath)==ProfileXml(25) && elise.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "the original V25 backup allows rollback");
+
         // The same number on both sides is what lets a rollback through: two releases sharing V21 roll back over each other's save.
         var sameNumber=NewFixture(temp,profile:ProfileXml(21),saveSchema:21);
         Check(Update(sameNumber,"2.0.0",21).Outcome==UpdateOutcome.Swapped,"swap between two V21 releases");

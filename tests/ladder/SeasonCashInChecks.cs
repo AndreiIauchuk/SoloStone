@@ -419,7 +419,7 @@ internal static class SeasonCashInChecks
                 "a Classic re-cross of every previously rewarded floor reloads cleanly");
 
         // A pre-season profile must keep a byte-exact rollback copy before the first upgrade.
-        foreach (int previous in new[] { 22, 23 })
+        foreach (int previous in new[] { 22, 23, 24, 25 })
         {
             string legacyPath = Path.Combine(root, $"season-cash-in-v{previous}.xml");
             using (var p = new LocalProfile(legacyPath)) PlayWin(p, 130);
@@ -558,7 +558,7 @@ internal static class SeasonCashInChecks
         }
 
         Console.WriteLine("PASS season cash-in: chest cards and packs, lifetime protection, season backs, atomic resets, refusals, per-format isolation, old saves,"
-            + " placement cash-in, Classic/Wild re-cross, V22/V23 upgrades, Backup(\"season\"), tamper rejection, commit-fault rollback");
+            + " placement cash-in, Classic/Wild re-cross, V22/V23/V24/V25 upgrades, Backup(\"season\"), tamper rejection, commit-fault rollback");
     }
 
     // The relabel path keeps the replay honest: the matches were played and settled by the real ledger, only the mode

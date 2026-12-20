@@ -65,11 +65,20 @@ public static class RunSaveData
         values[ChosenTreasure] = new long[] { 0 };
         if (run == null)
         {
+            if (definition.Client.SkipHeroSelect && definition.Classes.Count == 1 && definition.Classes[0].Hero != null)
+            {
+                RunClassStart start = definition.Classes[0];
+                int startHealth = definition.Rounds[0].PlayerHealth > 0 ? definition.Rounds[0].PlayerHealth : definition.BaseHealth;
+                values[DeckClass] = new long[] { classId(start.Class) };
+                values[HeroCardDbId] = new long[] { dbf(start.Hero) };
+                values[HeroHealth] = new long[] { startHealth };
+                values[DeckCardList] = Ids(start.Deck.Concat(start.StartingPassives ?? Array.Empty<string>()));
+            }
             if (previewFirstBoss != null)
             {
                 RunBoss first = definition.Boss(previewFirstBoss);
                 values[NextBossFight] = new long[] { dbf(first.Hero) };
-                values[NextBossHealth] = new long[] { health(first.Hero) };
+                values[NextBossHealth] = new long[] { first.Health > 0 ? first.Health : health(first.Hero) };
             }
             return values;
         }
@@ -92,7 +101,7 @@ public static class RunSaveData
             {
                 RunBoss boss = definition.Boss(run.NextBoss);
                 values[NextBossFight] = new long[] { dbf(boss.Hero) };
-                values[NextBossHealth] = new long[] { health(boss.Hero) };
+                values[NextBossHealth] = new long[] { boss.Health > 0 ? boss.Health : health(boss.Hero) };
             }
             if (run.Offer != null && run.Offer.Kind == RunRewardKind.Loot)
             {

@@ -143,9 +143,12 @@ namespace SabberStoneCore.CardSets
 			cards.Add("GVG_031", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0},{PlayReq.REQ_ENEMY_TARGET,0}}, new Power
 			{
 				// http://hearthstone.gamepedia.com/Recycle
-				PowerTask = ComplexTask.Create(
-					new CopyTask(EntityType.TARGET, Zone.DECK, toOpponent: true),
-					new MoveToSetaside(EntityType.TARGET))
+				PowerTask = new CustomTask((game, controller, source, target, stack) =>
+				{
+					if (CoopRules.LockedOnBoard(game, target)) return;
+					new CopyTask(EntityType.TARGET, Zone.DECK, toOpponent: true).Process(game, controller, source, target, stack);
+					new MoveToSetaside(EntityType.TARGET).Process(game, controller, source, target, stack);
+				})
 			}));
 
 			// ------------------------------------------ SPELL - DRUID

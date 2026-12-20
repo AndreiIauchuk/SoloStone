@@ -683,6 +683,16 @@ static class Program
         Check(Saves.Scan(saves).MaxVersion == 25 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeChapters, saves) == null
             && File.ReadAllText(profile) == chapters && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
             "a V24 bundle cannot replace the payload over a V25 chapter save");
+
+        string elise = chapters.Replace("<Version>25</Version>", "<Version>26</Version>")
+            .Replace("</LocalProfileData>", "<SoloBrawlFeatUnlocks><LocalSoloBrawlFeatUnlock><Id>solo-brawls-league-revived</Id>"
+                + "<UnlockedUtc>2026-12-20T00:00:00.0000000Z</UnlockedUtc><Shown>true</Shown></LocalSoloBrawlFeatUnlock></SoloBrawlFeatUnlocks>"
+                + "<OwnedHeroSkins><string>TB_LEAGUE_REVIVAL_Elise</string></OwnedHeroSkins></LocalProfileData>");
+        File.WriteAllText(profile, elise);
+        string beforeElise = BundleDir(Path.Combine(temp, "bundle-v25"), "0.9.0", "payload-v25", 25);
+        Check(Saves.Scan(saves).MaxVersion == 26 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeElise, saves) == null
+            && File.ReadAllText(profile) == elise && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V25 bundle cannot replace the payload over a V26 Elise skin save");
     }
 
     // #9: a cancelled or space-refused upgrade never costs the existing rollback backup.

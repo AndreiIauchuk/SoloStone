@@ -56,6 +56,7 @@ public sealed class RunEngine
         var state = new RunState {
             Definition = Definition.Id, DefinitionVersion = Definition.Version, ChapterId = chapterId, Class = cls, Hero = resolvedHero, Seed = seed,
             Status = RunStatus.Active, Deck = start.Deck.ToList(),
+            Passives = start.StartingPassives?.ToList() ?? new List<string>(),
             UnlockedTreasures = unlockedTreasures?.ToList() ?? new List<string>(),
         };
         state.NextBoss = PickBoss(state);
@@ -64,8 +65,12 @@ public sealed class RunEngine
     }
 
     // The player's Health for the next fight; an ended run keeps the Health of its last fight (a won run's final boss).
-    public int PlayerHealth(RunState state) =>
-        Definition.BaseHealth + Definition.HealthPerWin * Math.Min(state.BossesDefeated, Definition.Rounds.Count - 1);
+    public int PlayerHealth(RunState state)
+    {
+        int roundIndex = Math.Min(state.BossesDefeated, Definition.Rounds.Count - 1);
+        int explicitHealth = Definition.Rounds[roundIndex].PlayerHealth;
+        return explicitHealth > 0 ? explicitHealth : Definition.BaseHealth + Definition.HealthPerWin * roundIndex;
+    }
 
     // The Health the next fight starts with once Start of Game has run (a doubling treasure applies), for the run screen.
     public int FightStartHealth(RunState state) =>
@@ -84,6 +89,7 @@ public sealed class RunEngine
                 Id = boss.Id, Family = boss.Family, Hero = boss.Hero, HeroPower = boss.HeroPower, Source = boss.Source,
                 Rounds = boss.Rounds, Weight = boss.Weight, Classes = boss.Classes, MirrorsPlayerDeck = true,
                 StartingWeapon = boss.StartingWeapon, TreasureDrop = boss.TreasureDrop,
+                Health = boss.Health, BoardId = boss.BoardId, HeroSkin = boss.HeroSkin, PortraitFallback = boss.PortraitFallback, Coop = boss.Coop,
                 Deck = state.Deck.ToList(), Board = boss.Board, PlayerHand = boss.PlayerHand,
             };
         return new RunEncounter {
@@ -131,6 +137,13 @@ public sealed class RunEngine
                 RunBoss defeated = Definition.Boss(defeatedId);
                 if (defeated?.TreasureDrop != null && !state.UnlockedTreasures.Contains(defeated.TreasureDrop))
                     state.UnlockedTreasures.Add(defeated.TreasureDrop);
+                RunRound clearedRound = Definition.Round(state.BossesDefeated);
+                if (clearedRound.DeckGrants != null)
+                    foreach (string granted in clearedRound.DeckGrants)
+                    {
+                        if (!Admission.CanPlay(granted)) { report?.Invoke("Run deck grant refused: " + granted); continue; }
+                        if (!Definition.SingletonBundles || !state.Deck.Contains(granted)) state.Deck.Add(granted);
+                    }
                 state.NextBoss = null;
                 if (state.BossesDefeated == Definition.Rounds.Count)
                 {
@@ -235,10 +248,20 @@ public sealed class RunEngine
                     option.Cards.Add(bucket.GuaranteedCard);
                     bundlePool = bundlePool.Where(id => id != bucket.GuaranteedCard).ToList();
                 }
-                var fresh = bucket.ClassPool ? bundlePool.Where(id => !state.Deck.Contains(id)).ToList() : null;
-                if (fresh != null && fresh.Count >= RunAdmission.OfferSize)
-                    // A class-pool bundle: three different cards the deck does not hold.
-                    option.Cards.AddRange(Take(fresh, RunAdmission.OfferSize, cards));
+                var fresh = (bucket.ClassPool || Definition.SingletonBundles)
+                    ? bundlePool.Where(id => !state.Deck.Contains(id) && !option.Cards.Contains(id)).Distinct(StringComparer.Ordinal).ToList()
+                    : null;
+                int needed = RunAdmission.OfferSize - option.Cards.Count;
+                if (fresh != null && fresh.Count >= needed)
+                    // A class-pool or singleton bundle: distinct cards the deck does not hold.
+                    option.Cards.AddRange(Take(fresh, needed, cards));
+                else if (Definition.SingletonBundles)
+                {
+                    if (fresh != null) option.Cards.AddRange(Take(fresh, fresh.Count, cards));
+                    var remaining = bundlePool.Where(id => !option.Cards.Contains(id)).Distinct(StringComparer.Ordinal).ToList();
+                    if (remaining.Count > 0) option.Cards.AddRange(Take(remaining, RunAdmission.OfferSize - option.Cards.Count, cards));
+                    while (option.Cards.Count < RunAdmission.OfferSize) option.Cards.Add(bundlePool[cards.Next(bundlePool.Count)]);
+                }
                 else
                     // A bundle draws with replacement: the same card can appear more than once.
                     while (option.Cards.Count < RunAdmission.OfferSize) option.Cards.Add(bundlePool[cards.Next(bundlePool.Count)]);

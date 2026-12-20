@@ -17,11 +17,16 @@ namespace SabberStoneCore.Actions
         // The boss minion's entity id, on the game entity (CoopRules.Apply finds it on the starting board).
         internal const GameTag BossEntity = (GameTag)34717;
         private static readonly System.Collections.Generic.HashSet<int> BossCards = new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> SpellImmuneBossCards = new System.Collections.Generic.HashSet<int>();
 
-        // A card that is a co-op boss: its death wins the game for the team.
-        internal static bool BlocksTargetedSpell(ICharacter target) => target is Minion m && !m.IsSilenced && BossCards.Contains(m.Card.AssetId);
+        // A card that is a co-op boss: its death wins the game for the team. Nefarian blocks targeted spells; King Krush, Untamed does not.
+        internal static bool BlocksTargetedSpell(ICharacter target) => target is Minion m && !m.IsSilenced && SpellImmuneBossCards.Contains(m.Card.AssetId);
 
-        internal static void MarkBoss(Card card) => BossCards.Add(card.AssetId);
+        internal static void MarkBoss(Card card, bool blocksTargetedSpells = true)
+        {
+            BossCards.Add(card.AssetId);
+            if (blocksTargetedSpells) SpellImmuneBossCards.Add(card.AssetId);
+        }
 
         // The boss and what the boss puts on a player's side (Explosive Rune) are the only characters a co-op player may attack:
         // the other side belongs to the teammate (playtest 2026-11-22: an Immune Nefarian's Taunt stopped applying, so the
@@ -39,6 +44,27 @@ namespace SabberStoneCore.Actions
         public static bool IsCoop(Game game) => game != null && game[Coop] == 1;
 
         public static bool IsBossDefeated(Game game) => game != null && game[BossDefeated] == 1;
+
+        internal static bool IsTrackedBoss(Game game, IEntity entity) =>
+            IsCoop(game) && entity != null && game[BossEntity] == entity.Id;
+
+        // The tracked boss stays on the board: the team wins only by his death, so an effect that would take him to
+        // another zone without killing him (a shuffle into a deck, set aside, an exile, a copy of him leaving the board)
+        // or swap his card for another (a transform) skips him. Every such helper asks here; a bounce to hand asks
+        // IsTrackedBoss (Generic.ReturnToHandBlock). Ordinary minions are moved as usual, and damage and destroy effects
+        // are untouched.
+        internal static bool LockedOnBoard(Game game, IEntity entity) =>
+            IsTrackedBoss(game, entity) && entity.Zone?.Type == Zone.PLAY;
+
+        // A full board is cleared before a boss crosses. Deathrattles may refill all but the boss's slot.
+        internal static void ResolveBoardClear(Game game, Controller destination)
+        {
+            var board = destination.BoardZone;
+            bool reserved = board.ReserveBossSlot;
+            board.ReserveBossSlot = true;
+            try { game.DeathProcessingAndAuraUpdate(); }
+            finally { board.ReserveBossSlot = reserved; }
+        }
 
         internal static void Apply(Game game, bool coop)
         {

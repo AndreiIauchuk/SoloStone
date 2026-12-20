@@ -287,7 +287,8 @@ namespace SabberStoneCore.Model.Entities
 
 				Hero opHero = Controller.Opponent.Hero;
 
-				if (!(this is Minion m && m.AttackableByRush) && !CantAttackHeroes && !opHero.IsImmune && !opHero.HasStealth)
+				if (!(this is Minion m && m.AttackableByRush) && !CantAttackHeroes && !opHero.IsImmune && !opHero.HasStealth
+					&& !Actions.BossRules.AvoidsEnemyHero(Controller))
 					allTargets.Add(opHero);
 
 				return Actions.CoopRules.AttackTargets(Game, allTargets);

@@ -26,10 +26,11 @@ internal static class AchievementExclusiveCosmeticTests
             ("heroskin-HERO_05k", "HeroSkin", "Tavish Stormpike", 0, "HERO_05k", "HERO_05"),
             ("heroskin-HERO_02bu", "HeroSkin", "Al'Akir", 0, "HERO_02bu", "HERO_02"),
             ("heroskin-HERO_10cb", "HeroSkin", "Il'gynoth", 0, "HERO_10cb", "HERO_10"),
-            ("heroskin-HERO_01ap_Boulderfist_h", "HeroSkin", "Boulderfist the Ogre", 0, "HERO_01ap_Boulderfist_h", "HERO_01")
+            ("heroskin-HERO_01ap_Boulderfist_h", "HeroSkin", "Boulderfist the Ogre", 0, "HERO_01ap_Boulderfist_h", "HERO_01"),
+            ("heroskin-TB_LEAGUE_REVIVAL_Elise", "HeroSkin", "Elise the Enlightened", 0, "TB_LEAGUE_REVIVAL_Elise", "HERO_06")
         };
         var all = AchievementExclusiveCosmetics.All.ToArray();
-        check(all.Length == 20 && all.Count(row => row.Kind == "CardBack") == 6 && all.Count(row => row.Kind == "HeroSkin") == 14,
+        check(all.Length == 21 && all.Count(row => row.Kind == "CardBack") == 6 && all.Count(row => row.Kind == "HeroSkin") == 15,
             "closed achievement cosmetic dimensions");
         check(all.Select(row => (row.Id, row.Kind, row.Name, row.CardBackId, row.HeroSkinId, row.Class)).SequenceEqual(expected),
             "closed achievement cosmetic metadata");

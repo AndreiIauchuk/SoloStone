@@ -164,6 +164,9 @@ namespace SabberStoneCore.Model.Entities
 		public void Silence()
 		{
 			if (IsDormant) return;
+			// Tag 314: a minion that cannot be silenced (a co-op boss, a card that pins its own text) keeps every keyword,
+			// enchantment and trigger a silence would strip.
+			if (this[GameTag.CANT_BE_SILENCED] > 0) return;
             if (OngoingEffect is SabberStoneCore.Auras.EnrageEffect enrage) { enrage.Remove(); enrage.Update(); }
             Actions.PayloadRules.Clear(this, Actions.PayloadPolicy.Silence);
 			if (Actions.HeraldRules.IsSoldier(Card))

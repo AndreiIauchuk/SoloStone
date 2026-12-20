@@ -173,9 +173,13 @@ internal static class AchievementPersistenceChecks
         ExclusiveCosmetics(root, path);
     }
 
-    // Arena cosmetics are exercised by actual Arena settlements, not the constructed match fixture.
-    private static bool Constructed(AchievementExclusiveCosmetic item) => item.HeroSkinId == null ||
-        !LocalAchievementCatalog.IsArenaFeat(LocalAchievementCatalog.All.Single(row => row.Reward.HeroSkinId == item.HeroSkinId).Id);
+    // Arena and run cosmetics are exercised by actual Arena/run settlements, not the constructed match fixture.
+    private static bool Constructed(AchievementExclusiveCosmetic item)
+    {
+        if (item.HeroSkinId == null) return true;
+        string id = LocalAchievementCatalog.All.Single(row => row.Reward.HeroSkinId == item.HeroSkinId).Id;
+        return !LocalAchievementCatalog.IsArenaFeat(id) && !LocalAchievementCatalog.IsRunFeat(id);
+    }
 
     private static void ExclusiveCosmetics(string root, string collectionGrantPath)
     {

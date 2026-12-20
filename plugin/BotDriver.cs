@@ -195,6 +195,7 @@ public static class BotDriver
             return task;
         }
         if (nativeActionEnabled != null) tasks = tasks.Where(nativeActionEnabled).ToList();
+        tasks = LocalBot.FilterTargets(tasks);
         FairBotState state = null;
         try
         {

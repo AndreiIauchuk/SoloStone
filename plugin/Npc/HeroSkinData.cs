@@ -24,7 +24,8 @@ internal static class HeroSkinData
             .ToDictionary(p => p[0], p => new Definition { Id = p[0], BaseHero = p[1], Power = p[2], UpgradedPower = p[3],
                 StaticAttack = int.Parse(p[4]), Corner = int.Parse(p[5]) }, StringComparer.Ordinal);
     }
-    private const string Rows = @"HERO_01|HERO_01|HERO_01bp|HERO_01bp2|0|0
+    private const string Rows = @"TB_LEAGUE_REVIVAL_Elise|HERO_06|HERO_06bp|HERO_06bp2|0|0
+HERO_01|HERO_01|HERO_01bp|HERO_01bp2|0|0
 HERO_01a|HERO_01|CS2_102_H1|CS2_102_H1_AT_132|0|0
 HERO_01aa|HERO_01|HERO_01aabp|HERO_01aabp2|0|0
 HERO_01ab|HERO_01|HERO_01dbp|HERO_01dbp2|0|0

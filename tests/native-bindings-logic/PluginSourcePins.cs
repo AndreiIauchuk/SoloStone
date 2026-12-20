@@ -471,6 +471,15 @@ internal static class PluginSourcePins
             || !continued.Contains("if (!TrySettleFight())", StringComparison.Ordinal))
             failures.Add("Dungeon Run: the scoop needs committed XP and Continue must retry an unsaved result");
 
+        // Run victory refreshes hero-skin ownership at once but keeps the pet snapshot silent: the end-of-fight pet
+        // moment (PresentRunFight on Continue) fires the XP event itself, so an earlier refresh must not re-queue the
+        // XP bar or level-up scrolls from a cache diff.
+        string cosmeticsFile = File.ReadAllText(Path.Combine(root, "plugin/NativeCosmetics.cs"));
+        if (!settle.Contains("NativeUIProbe.RefreshCosmetics(notifyPetXp: false);", StringComparison.Ordinal)
+            || !Body(cosmeticsFile, "public static void RefreshCosmetics(bool notifyPetXp)").Contains("RefreshPets(notifyPetXp);", StringComparison.Ordinal)
+            || !runs.Contains("NativePetMoment.PresentRunFight", StringComparison.Ordinal))
+            failures.Add("Run victory must refresh cosmetics with notifyPetXp:false forwarded to RefreshPets; the end-of-fight pet moment fires the XP event itself");
+
         string heroXp = Body(probe, "internal static bool PublishHeroXp(");
         if (!Body(probe, "internal static bool PublishResultsHeroLevels(").Contains("return PublishHeroXp(", StringComparison.Ordinal)
             || !heroXp.Contains("if (xpAfter <= xpBefore) return false;", StringComparison.Ordinal)

@@ -93,6 +93,7 @@ namespace SabberStoneCore.CardSets.Client.Sets
             card.SetPlayRequirements(new Dictionary<PlayReq,int>{{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}});
             card.Power=new Power {PowerTask=new CustomTask((g,c,s,t,stack)=>{
                 if (t is not Minion minion) return;
+                if (CoopRules.LockedOnBoard(g, minion)) return;
                 var owner = minion.Controller;
                 minion.Zone.Remove(minion);
                 minion.Reset();

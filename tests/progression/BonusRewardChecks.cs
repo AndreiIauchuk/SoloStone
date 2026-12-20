@@ -235,7 +235,7 @@ internal static class BonusRewardChecks
             Check(!plain.Contains("BonusCardId") && !plain.Contains("BonusCardBackId") && !plain.Contains("BonusHeroSkinId"),
                 "no-drop receipts write no bonus XML");
 
-            foreach (int previous in new[] { 22, 23 })
+            foreach (int previous in new[] { 22, 23, 24 })
             {
                 string migrationPath = path + ".v" + previous;
                 var legacy = Read(path);

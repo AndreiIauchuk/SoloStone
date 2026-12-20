@@ -7,6 +7,21 @@ using SabberStoneCore.Tasks.PlayerTasks;
 
 public static class LocalBot
 {
+    // Keep encounter policy on bot actions. A human co-op player may still target their teammate.
+    internal static List<PlayerTask> FilterTargets(List<PlayerTask> tasks)
+    {
+#if ENGINE_SOURCE
+        if (tasks.Count == 0) return tasks;
+        var bot = tasks[0].Controller;
+        bool avoidHero = SabberStoneCore.Actions.BossRules.AvoidsEnemyHero(bot);
+        bool coop = SabberStoneCore.Actions.CoopRules.IsCoop(bot.Game);
+        if (avoidHero || coop)
+            return tasks.Where(t => t.Target == null || t.Target.Controller == bot ||
+                (!(avoidHero && t.Target is Hero) && (!coop || SabberStoneCore.Actions.CoopRules.IsBossSide(t.Target)))).ToList();
+#endif
+        return tasks;
+    }
+
     // Public-state fallback and branch ordering; bounded search evaluates the resulting positions.
     public static PlayerTask Choose(List<PlayerTask> tasks)
     {
@@ -15,7 +30,7 @@ public static class LocalBot
         var keep = RewindKeep(tasks);
         if (keep != null) return keep;
 #endif
-        return tasks.OrderByDescending(Score).First();
+        return FilterTargets(tasks).OrderByDescending(Score).First();
     }
 
 #if ENGINE_SOURCE

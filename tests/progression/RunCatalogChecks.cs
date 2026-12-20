@@ -89,15 +89,15 @@ internal static class RunCatalogChecks
         // The catalog this build ships, with the chapter-test book this assembly adds, loads; Monster Hunt's bonus mission
         // sits on one of its own extra wings, which is no conflict.
         var shipped = RunCatalog.CheckDefinitions(Shipped());
-        Check(string.Join(",", shipped.Select(d => d.Id)) == "chapter-test,gil,loot", "the shipped catalog and the chapter-test book pass the catalog checks");
+        Check(string.Join(",", shipped.Select(d => d.Id)) == "chapter-test,gil,loe-revival,loot", "the shipped catalog and the chapter-test book pass the catalog checks");
         RunDefinition gil = shipped.Single(d => d.Id == "gil");
         Check(gil.Client.AllWings().Contains(gil.BonusChallenge.Wing), "a bonus mission may sit on one of its own adventure's wings");
         var saved = RunCatalog.TestOverride;
         RunCatalog.TestOverride = null;
-        try { Check(RunCatalog.All.Count == 3, "RunCatalog loads the embedded catalog through the same checks"); }
+        try { Check(RunCatalog.All.Count == 4, "RunCatalog loads the embedded catalog through the same checks"); }
         finally { RunCatalog.TestOverride = saved; }
         var extended = RunCatalog.CheckDefinitions(With(OtherBook(), OtherHunt(9991)));
-        Check(extended.Count == 5, "definitions on ids of their own load beside the shipped ones");
+        Check(extended.Count == 6, "definitions on ids of their own load beside the shipped ones");
         Check(extended.Single(d => d.Id == "hunt-test").AllWings().SequenceEqual(new[] { 9961, 9991 })
             && gil.AllWings().Count(wing => wing == gil.BonusChallenge.Wing) == 1,
             "the client sees a bonus-only wing and sees a shared bonus wing exactly once");

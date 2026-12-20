@@ -239,6 +239,21 @@ internal static partial class Program
         }
         Check(File.ReadAllBytes(v22Path + ".v22.bak").SequenceEqual(v22Bytes), "V22 upgrade writes byte-exact backup");
 
+        // V24 (season resets) upgrades to the current schema seamlessly: same Wild state, byte-exact .v24.bak before the first write.
+        string v24Path = Path.Combine(Path.GetDirectoryName(path), "v24.xml");
+        var v24Doc = new XDocument(v22Doc);
+        v24Doc.Root.Element("Version").Value = "24";
+        v24Doc.Save(v24Path);
+        byte[] v24Bytes = File.ReadAllBytes(v24Path);
+        using (var upgraded = new LocalProfile(v24Path, options))
+        {
+            Check(XDocument.Load(v24Path).Root.Element("Version").Value == LocalProfile.SaveVersion.ToString()
+                && upgraded.IsWildPreferred && upgraded.WildLadder.StarIndex == wildStars
+                && upgraded.WildCasualHistory.Count == 1 && upgraded.IsDeckComplete(wildDeckId),
+                "V24 upgrade preserves the Wild preference, ladder, history and playable deck");
+        }
+        Check(File.ReadAllBytes(v24Path + ".v24.bak").SequenceEqual(v24Bytes), "V24 upgrade writes byte-exact backup");
+
         using (var upgraded = new LocalProfile(v21Path, options))
         {
             upgraded.CompleteNativePackReveal(upgraded.PackSequence, upgraded.LastPack.Cards.Select(card => card.Key));
@@ -325,7 +340,7 @@ internal static partial class Program
         Check(sideboardWild.IsWild && sideboardWild.Sideboards["JAIL_831"].SequenceEqual(new[] { beast.Id, beast.Id }),
             "WildDraft accepts Underbelly Wild sideboard cleanly");
 
-        Console.WriteLine("PASS Wild profile: packs (PoolVersion), crafting, decks, Convert, deck codes, Ranked/Casual ladder isolation, V19/V20/V21/V22 upgrades to the current schema, tamper rejection");
+        Console.WriteLine("PASS Wild profile: packs (PoolVersion), crafting, decks, Convert, deck codes, Ranked/Casual ladder isolation, V19/V20/V21/V22/V24 upgrades to the current schema, tamper rejection");
     }
 
     private static void VerifyWildSweepExitCode(string directory)
