@@ -722,6 +722,16 @@ static class Program
         Check(Saves.Scan(saves).MaxVersion == 28 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeWildPacks, saves) == null
             && File.ReadAllText(profile) == wildPacks && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
             "a V27 bundle cannot replace the payload over a V28 Wild expansion pack save");
+
+        string huntSkins = wildPacks.Replace("<Version>28</Version>", "<Version>29</Version>")
+            .Replace("</OwnedHeroSkins>", "<string>GILA_400h</string></OwnedHeroSkins>")
+            .Replace("</LocalProfileData>", "<MonsterHuntFeatUnlocks><LocalMonsterHuntFeatUnlock><Id>monster-hunt-clear-hunter</Id>"
+                + "<UnlockedUtc>2026-12-20T00:00:00.0000000Z</UnlockedUtc><Shown>true</Shown></LocalMonsterHuntFeatUnlock></MonsterHuntFeatUnlocks></LocalProfileData>");
+        File.WriteAllText(profile, huntSkins);
+        string beforeHuntSkins = BundleDir(Path.Combine(temp, "bundle-v28"), "1.2.0", "payload-v28", 28);
+        Check(Saves.Scan(saves).MaxVersion == 29 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeHuntSkins, saves) == null
+            && File.ReadAllText(profile) == huntSkins && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V28 bundle cannot replace the payload over a V29 Monster Hunt skin save");
     }
 
     // #9: a cancelled or space-refused upgrade never costs the existing rollback backup.

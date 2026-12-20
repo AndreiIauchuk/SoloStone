@@ -979,6 +979,12 @@ internal static class NativeRunModes
                     conceded: outcome.Conceded, debugFight: debugFight);
                 fightXp = bonusXp;
                 phase = FightPhase.Ended;
+                if (bonusWon && CollectionManager.Get() != null)
+                {
+                    // Same as the run-clear path: cosmetics refresh now, the pet XP event waits for the pet moment.
+                    try { NativeUIProbe.RefreshCosmetics(notifyPetXp: false); }
+                    catch (Exception error) { log?.LogWarning("RUNMODE bonus cosmetics refresh: " + error.Message); }
+                }
                 Trace("bonus fight " + fightId + " " + result + " defeated=" + bonusWon);
                 LocalLadder.RewardPresentationComplete();
                 return true;
@@ -1033,8 +1039,8 @@ internal static class NativeRunModes
         if (run != null && run.Status != RunStatus.Active && run.BossesDefeated > 0) NativeCrafting.RefreshProfileDust(profile);
         if (run != null && run.Status == RunStatus.Won && CollectionManager.Get() != null)
         {
-            // Hero-skin ownership (e.g. the run's Elise) refreshes at once; the pet XP event waits for the
-            // end-of-fight pet moment (NativePetMoment.PresentRunFight on Continue), so the refresh stays silent.
+            // Hero-skin ownership (e.g. the run's Elise or a Monster Hunt skin) refreshes at once; the pet XP event
+            // waits for the end-of-fight pet moment (NativePetMoment.PresentRunFight on Continue), so the refresh stays silent.
             try { NativeUIProbe.RefreshCosmetics(notifyPetXp: false); }
             catch (Exception error) { log?.LogWarning("RUNMODE cosmetics refresh: " + error.Message); }
         }

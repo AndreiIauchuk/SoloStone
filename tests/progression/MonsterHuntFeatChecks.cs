@@ -36,9 +36,12 @@ internal static class MonsterHuntFeatChecks
         using (var profile = new LocalProfile(path))
         {
             Clear(profile, "HUNTER", debug: true);
-            Check(Earned(profile).Count == 0 && profile.PendingNonMatchAchievementNoticeId == null, "Debug runs earn no feats");
+            Check(Earned(profile).Count == 0 && profile.PendingNonMatchAchievementNoticeId == null
+                && !profile.OwnsHeroSkin("GILA_400h"), "Debug runs earn no feats or hero skins");
             Clear(profile, "HUNTER", tie: true);
             Check(Earned(profile).SetEquals(new[] { shaw, MonsterHuntAchievements.AfterTie }), "A clean clear after a tie grants both feats");
+            Check(profile.OwnsHeroSkin("GILA_400h") && profile.FavoriteHeroes("HERO_05").Contains("GILA_400h"),
+                "Clearing Monster Hunt as Shaw grants and adopts GILA_400h for Hunter");
             Check(profile.PendingNonMatchAchievementNoticeId == shaw && profile.AcknowledgeNonMatchAchievementNotice(shaw) &&
                 profile.PendingNonMatchAchievementNoticeId == MonsterHuntAchievements.AfterTie &&
                 !profile.AcknowledgeNonMatchAchievementNotice(shaw), "The durable toast queue acknowledges one feat at a time");
@@ -49,13 +52,17 @@ internal static class MonsterHuntFeatChecks
             foreach (var hunter in MonsterHuntAchievements.Hunters.Where(hunter => hunter.Class != "HUNTER"))
                 Clear(profile, hunter.Class);
             Check(Earned(profile).Contains(MonsterHuntAchievements.AllHeroes), "One clean clear per hunter grants All Hunters");
+            Check(MonsterHuntAchievements.Hunters.All(hunter => profile.OwnsHeroSkin(hunter.HeroSkin)),
+                "Clearing Monster Hunt with all four hunters grants all four hero skins");
             var debugBonus = profile.BeginBonusFight(engine);
             profile.ResolveBonusFight(engine, debugBonus.Id, RunFightResult.Won, debugFight: true);
-            Check(!Earned(profile).Contains(MonsterHuntAchievements.Hagatha), "A debug Final Challenge earns no feat");
+            Check(!Earned(profile).Contains(MonsterHuntAchievements.Hagatha) && !profile.OwnsHeroSkin("TB_EVILBRM_HagathaH"),
+                "A debug Final Challenge earns no feat or Hagatha skin");
             var realBonus = profile.BeginBonusFight(engine);
             profile.ResolveBonusFight(engine, realBonus.Id, RunFightResult.Won);
-            Check(Earned(profile).SetEquals(MonsterHuntAchievements.Feats().Select(feat => feat.Id)),
-                "A clean Final Challenge after a debug win earns the eighth feat");
+            Check(Earned(profile).SetEquals(MonsterHuntAchievements.Feats().Select(feat => feat.Id))
+                && profile.OwnsHeroSkin("TB_EVILBRM_HagathaH"),
+                "A clean Final Challenge after a debug win earns the eighth feat and Hagatha skin");
         }
 
         using (var reopened = new LocalProfile(path))
@@ -68,11 +75,37 @@ internal static class MonsterHuntFeatChecks
             Check(feats.Categories.Count == 5 && feats.Categories.Select(category => category.RetailIcon).Distinct().Count() == 5,
                 "Each feat category has its own slot in the native Journal");
             Check(Earned(reopened).Count == 8 && reopened.PendingNonMatchAchievementNoticeId == MonsterHuntAchievements.AfterTie &&
+                MonsterHuntAchievements.Hunters.All(hunter => reopened.OwnsHeroSkin(hunter.HeroSkin)) &&
+                reopened.OwnsHeroSkin("TB_EVILBRM_HagathaH") &&
                 feats.All.Where(feat => feat.CategoryId == "modes" && feat.SubcategoryId == "monster-hunt" && feat.Earned)
-                    .Sum(feat => feat.Points) == points, "The Modes section and unacknowledged toasts survive reload");
+                    .Sum(feat => feat.Points) == points, "The Modes section, hunter skins and unacknowledged toasts survive reload");
         }
 
         PausedChecks(root, path);
+
+        // Pre-PR legacy save: feats earned before skins were attached, so the save carries all five
+        // clear/Hagatha feats but zero of the five skins. A snapshot load projects all five in memory
+        // without touching the bytes on disk; a normal load backfills and persists them.
+        string migratedPath = Path.Combine(root, "monster-hunt-skins-backfill.xml");
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(LocalProfileData));
+        LocalProfileData legacy;
+        using (var stream = File.OpenRead(path))
+            legacy = (LocalProfileData)serializer.Deserialize(stream);
+        legacy.OwnedHeroSkins.RemoveAll(id => MonsterHuntAchievements.IsHeroSkin(id));
+        legacy.FavoriteHeroSkins.RemoveAll(row => MonsterHuntAchievements.IsHeroSkin(row.HeroCardId));
+        using (var stream = File.Create(migratedPath)) serializer.Serialize(stream, legacy);
+        byte[] legacyBytes = File.ReadAllBytes(migratedPath);
+        var allHuntSkins = MonsterHuntAchievements.Hunters.Select(hunter => hunter.HeroSkin)
+            .Concat(new[] { MonsterHuntAchievements.HagathaHeroSkin }).ToArray();
+        Check(allHuntSkins.All(skin => !legacy.OwnedHeroSkins.Contains(skin) && !legacy.FavoriteHeroSkins.Any(row => row.HeroCardId == skin)),
+            "The legacy fixture carries the feats but zero Monster Hunt skins");
+        using (var snapshot = (LocalProfile)typeof(LocalProfile).GetConstructor(
+                   System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                   null, new[] { typeof(string), typeof(bool) }, null)!.Invoke(new object[] { migratedPath, true }))
+            Check(allHuntSkins.All(snapshot.OwnsHeroSkin) && File.ReadAllBytes(migratedPath).SequenceEqual(legacyBytes),
+                "Snapshot load projects all five Monster Hunt skins without rewriting the save");
+        using (var migrated = new LocalProfile(migratedPath))
+            Check(allHuntSkins.All(migrated.OwnsHeroSkin), "Loading the pre-skin save backfills and persists all five skins");
 
         string old = Path.Combine(root, "monster-hunt-feats-legacy.xml");
         using (var prior = new LocalProfile(old))
@@ -117,6 +150,8 @@ internal static class MonsterHuntFeatChecks
         {
             var data = profile.FeatsSnapshot();
             data.MonsterHuntFeatUnlocks.Clear();
+            data.OwnedHeroSkins.RemoveAll(MonsterHuntAchievements.IsHeroSkin);
+            data.FavoriteHeroSkins.RemoveAll(row => MonsterHuntAchievements.IsHeroSkin(row.HeroCardId));
             using var file = File.Create(bare);
             new System.Xml.Serialization.XmlSerializer(typeof(LocalProfileData)).Serialize(file, data);
         }

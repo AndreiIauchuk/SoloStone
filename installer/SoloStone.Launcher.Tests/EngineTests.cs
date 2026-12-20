@@ -964,6 +964,28 @@ static partial class Program
         Check(File.ReadAllText(wildPacksPath)==ProfileXml(27) && wildPacks.Engine().Rollback().Outcome==RollbackOutcome.Done,
             "the original V27 backup allows rollback");
 
+        // V29 attaches the four Monster Hunt hunter skins and Hagatha to Monster Hunt feats; a V28 build rejects
+        // those hero skin IDs in OwnedHeroSkins/FavoriteHeroSkins, so a V29 save must stop every rollback to V28.
+        var huntSkins=NewFixture(temp,profile:ProfileXml(28),saveSchema:28);
+        Check(Update(huntSkins,"2.0.0",29).Outcome==UpdateOutcome.Swapped,"swap from V28 to Monster Hunt hero skins V29");
+        string huntSkinsCode=huntSkins.Code, huntSkinsPath=Path.Combine(huntSkins.Saves,"profile.xml");
+        string huntSkinsSave=ProfileXml(29).Replace("</LocalProfileData>",
+            "<MonsterHuntFeatUnlocks><LocalMonsterHuntFeatUnlock><Id>monster-hunt-clear-hunter</Id>"
+            +"<UnlockedUtc>2026-12-20T00:00:00.0000000Z</UnlockedUtc><Shown>true</Shown></LocalMonsterHuntFeatUnlock></MonsterHuntFeatUnlocks>"
+            +"<OwnedHeroSkins><string>GILA_400h</string></OwnedHeroSkins>"
+            +"<FavoriteHeroSkins><LocalHeroFavorite><Class>HERO_05</Class><HeroCardId>GILA_400h</HeroCardId></LocalHeroFavorite></FavoriteHeroSkins></LocalProfileData>");
+        File.WriteAllText(huntSkinsPath,huntSkinsSave);
+        var huntSkinsTimeout=huntSkins.Engine().ReportHealth(HealthOutcome.RetryLater,"First start timed out.");
+        Check(!huntSkinsTimeout.Restored && huntSkins.Engine().JournalActive && huntSkins.Code==huntSkinsCode && File.ReadAllText(huntSkinsPath)==huntSkinsSave,
+            "a V29 Monster Hunt skin save blocks automatic rollback to V28");
+        var huntSkinsRollback=huntSkins.Engine().Rollback();
+        Check(huntSkinsRollback.Outcome==RollbackOutcome.SaveSchemaTooNew && huntSkinsRollback.OffersBackup
+            && new Backups(huntSkins.Root).Verified(huntSkinsRollback.BackupId).SaveSchema==28
+            && huntSkins.Code==huntSkinsCode && File.ReadAllText(huntSkinsPath)==huntSkinsSave,
+            "manual rollback offers the V28 backup and leaves the V29 Monster Hunt skin save intact");
+        huntSkins.Engine().RestoreBackup(huntSkinsRollback.BackupId);
+        Check(File.ReadAllText(huntSkinsPath)==ProfileXml(28) && huntSkins.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "the original V28 backup allows rollback");
         // The same number on both sides is what lets a rollback through: two releases sharing V21 roll back over each other's save.
         var sameNumber=NewFixture(temp,profile:ProfileXml(21),saveSchema:21);
         Check(Update(sameNumber,"2.0.0",21).Outcome==UpdateOutcome.Swapped,"swap between two V21 releases");

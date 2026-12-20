@@ -8018,6 +8018,19 @@ public sealed class NativeMatch
     }
 #endif
 
+    internal bool IsCosmeticHeroSkin(int entityId, string skinCardId)
+    {
+        if (Game == null || string.IsNullOrEmpty(skinCardId)) return false;
+        foreach (var player in new[] { Game.Player1, Game.Player2 })
+        {
+            var hero = player?.Hero;
+            if (hero != null && hero.Id == entityId && hero.Card.Id != skinCardId
+                && PresentedHero(hero.Id, hero.Card.Id) == skinCardId)
+                return true;
+        }
+        return false;
+    }
+
     private string PresentedHero(int id, string cardId)
     {
         // An encounter's own hero skins (the co-op brawl's Morgl), only while the hero in play is still that seat's hero.

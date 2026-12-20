@@ -279,7 +279,10 @@ F	Assembly-CSharp	ArenaLandingPageManager	m_tavernTicketDisplay	*
 F	Assembly-CSharp	ArenaModeToggleButton	m_undergroundUnlocked	System.Boolean
 F	Assembly-CSharp	AttackSpellController	m_attackType	*
 F	Assembly-CSharp	AttackSpellController	m_sourceAttackSpell	*
+F	Assembly-CSharp	BaseHeroSkinInfoManager	m_currentCardId	*
 F	Assembly-CSharp	BaseHeroSkinInfoManager	m_currentEntityDef	*
+F	Assembly-CSharp	BaseHeroSkinInfoManager	m_currentHeroCardDef	*
+F	Assembly-CSharp	BaseHeroSkinInfoManager	m_currentHeroDef	*
 F	Assembly-CSharp	BaseHeroSkinInfoManager	m_isStoreTransactionActive	*
 F	Assembly-CSharp	BaseHeroSkinInfoManager	m_newHeroDescription	*
 F	Assembly-CSharp	BaseHeroSkinInfoManager	m_vanillaHeroDescription	*
@@ -354,6 +357,7 @@ F	Assembly-CSharp	Card	m_suppressKeywordDeaths	*
 F	Assembly-CSharp	CardBackInfoManager	m_currentCardBackIdx	*
 F	Assembly-CSharp	CardBackInfoManager	m_description	*
 F	Assembly-CSharp	CardBackInfoManager	m_isStoreTransactionActive	*
+F	Assembly-CSharp	CardDef	m_CollectionHeroDefPath	System.String
 F	Assembly-CSharp	CardDef	m_PortraitTexturePath	System.String
 F	Assembly-CSharp	CardDef	m_SubSpellEffectDefs	System.Collections.Generic.List`1<CardEffectDef>
 F	Assembly-CSharp	CardEffect	m_owner	*
@@ -983,6 +987,7 @@ M	Assembly-CSharp	AdventureDataDbfRecord	get_ModeId	System.Int32()
 M	Assembly-CSharp	AdventureDataDbfRecord	get_ShortDescription	DbfLocValue()
 M	Assembly-CSharp	AdventureDataDbfRecord	get_StartingSubscene	Assets.AdventureData+Adventuresubscene()
 M	Assembly-CSharp	AdventureDbfRecord	get_AdventureDefPrefab	System.String()
+M	Assembly-CSharp	AdventureDeckDbfRecord	get_DeckId	System.Int32()
 M	Assembly-CSharp	AdventureDef	Init	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	EnablePlayButton	System.Void()
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	Get	AdventureDungeonCrawlDisplay()
@@ -1001,6 +1006,7 @@ M	Assembly-CSharp	AdventureDungeonCrawlDisplay	SetUpHeroPortrait	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	ShouldShowRunCompletedScreen	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay+PlayerHeroData	UpdateHeroDataFromHeroCardDbId	System.Void(System.Int32)
 M	Assembly-CSharp	AdventureDungeonCrawlPlayMat	GetPlayMatState	AdventureDungeonCrawlPlayMat+PlayMatState()
+M	Assembly-CSharp	AdventureHeroPowerDbfRecord	get_CardId	System.Int32()
 M	Assembly-CSharp	AdventureLocationSelectBook	PlayButtonRelease	(UIEvent)
 M	Assembly-CSharp	AdventureLocationSelectBook	PlayButtonRelease	System.Void(UIEvent)
 M	Assembly-CSharp	AdventureProgressMgr	CanPlayScenario	*
@@ -1015,8 +1021,12 @@ M	Assembly-CSharp	AdventureProgressMgr	OwnsOneOrMoreAdventureWings	*
 M	Assembly-CSharp	AdventureProgressMgr	OwnsWing	*
 M	Assembly-CSharp	AdventureScene	Awake	*
 M	Assembly-CSharp	AdventureSubDef	Init	*
+M	Assembly-CSharp	AdventureUtils	AdventureDeckIsUnlocked	System.Boolean(GameSaveKeyId,AdventureDeckDbfRecord,System.Int64&,System.Boolean&)
+M	Assembly-CSharp	AdventureUtils	AdventureHeroPowerIsUnlocked	System.Boolean(GameSaveKeyId,AdventureHeroPowerDbfRecord,System.Int64&,System.Boolean&)
 M	Assembly-CSharp	AdventureUtils	DisplayFirstChapterFreePopup	(ChapterPageData,AdventureUtils+FirstChapterFreePopupCompleteCallback)
 M	Assembly-CSharp	AdventureUtils	DisplayFirstChapterFreePopup	System.Void(ChapterPageData,AdventureUtils+FirstChapterFreePopupCompleteCallback)
+M	Assembly-CSharp	AdventureUtils	GetDecksForAdventureAndClass	System.Collections.Generic.List`1<AdventureDeckDbfRecord>(AdventureDbId,TAG_CLASS)
+M	Assembly-CSharp	AdventureUtils	GetHeroPowersForAdventureAndClass	System.Collections.Generic.List`1<AdventureHeroPowerDbfRecord>(AdventureDbId,TAG_CLASS)
 M	Assembly-CSharp	AdventureUtils	IsAnomalyModeAvailable	(AdventureDbId,AdventureModeDbId,WingDbId)
 M	Assembly-CSharp	AdventureUtils	IsAnomalyModeAvailable	System.Boolean(AdventureDbId,AdventureModeDbId,WingDbId)
 M	Assembly-CSharp	AdventureUtils+FirstChapterFreePopupCompleteCallback	Invoke	System.Void()
@@ -1073,6 +1083,8 @@ M	Assembly-CSharp	AttackSpellController	OnStaticHeroSourceAttackStateFinished	*
 M	Assembly-CSharp	BannerManager	Get	BannerManager()
 M	Assembly-CSharp	BannerManager	get_IsShowing	System.Boolean()
 M	Assembly-CSharp	BaseHeroSkinInfoManager	EnterPreview	(CollectionCardVisual)
+M	Assembly-CSharp	BaseHeroSkinInfoManager	LoadHeroDef	(System.String)
+M	Assembly-CSharp	BaseHeroSkinInfoManager	LoadHeroDef	*
 M	Assembly-CSharp	BaseHeroSkinInfoManager	OnFailedPurchaseAck	(Hearthstone.Store.ProductInfo,PaymentMethod)
 M	Assembly-CSharp	BasePhoneDeckTray	GetCardsContent	DeckTrayCardListContent()
 M	Assembly-CSharp	BasePhoneDeckTray	OnCardCountUpdated	*
@@ -1498,8 +1510,11 @@ M	Assembly-CSharp	Dbf`1	CreateNewRecord	DbfRecord()
 M	Assembly-CSharp	Dbf`1	GetRecord	!0(System.Int32)
 M	Assembly-CSharp	Dbf`1	GetRecord	!0(System.Predicate`1<!0>)
 M	Assembly-CSharp	Dbf`1	GetRecords	System.Collections.Generic.List`1<!0>()
+M	Assembly-CSharp	Dbf`1	GetRecords	System.Collections.Generic.List`1<!0>(System.Predicate`1<!0>,System.Int32)
 M	Assembly-CSharp	Dbf`1	HasRecord	System.Boolean(System.Int32)
+M	Assembly-CSharp	DeckCardDbfRecord	get_CardId	System.Int32()
 M	Assembly-CSharp	DeckCardDbfRecord	get_CardRecord	CardDbfRecord()
+M	Assembly-CSharp	DeckCardDbfRecord	get_DeckId	System.Int32()
 M	Assembly-CSharp	DeckCardDbfRecord	get_NextCard	System.Int32()
 M	Assembly-CSharp	DeckDbfRecord	get_Description	DbfLocValue()
 M	Assembly-CSharp	DeckDbfRecord	get_Name	DbfLocValue()
@@ -1714,6 +1729,8 @@ M	Assembly-CSharp	EnemyEmoteHandler	Get	EnemyEmoteHandler()
 M	Assembly-CSharp	EnemyEmoteHandler	IsSquelched	System.Boolean(System.Int32)
 M	Assembly-CSharp	Entity	GetCard	Card()
 M	Assembly-CSharp	Entity	GetController	Player()
+M	Assembly-CSharp	Entity	GetDefHealth	()
+M	Assembly-CSharp	Entity	GetDefHealth	*
 M	Assembly-CSharp	Entity	GetEnchantments	System.Collections.Generic.List`1<Entity>()
 M	Assembly-CSharp	Entity	GetHero	Entity()
 M	Assembly-CSharp	Entity	GetHeroCard	Card()
@@ -1926,6 +1943,7 @@ M	Assembly-CSharp	GameUtils	IsStandardCard	*
 M	Assembly-CSharp	GameUtils	IsWildCard	(EntityDef)
 M	Assembly-CSharp	GameUtils	IsWildCard	*
 M	Assembly-CSharp	GameUtils	IsWildCard	System.Boolean(EntityDef)
+M	Assembly-CSharp	GameUtils	LoadGameObjectWithComponent	!!0(System.String)
 M	Assembly-CSharp	GameUtils	ReplayTraditionalTutorial	*
 M	Assembly-CSharp	GameUtils	TranslateCardIdToDbId	System.Int32(System.String,System.Boolean)
 M	Assembly-CSharp	GameUtils	TranslateDbIdToCardId	System.String(System.Int32,System.Boolean)
@@ -4009,6 +4027,7 @@ T	Assembly-CSharp	CollectionDeckBoxVisual
 T	Assembly-CSharp	CollectionDeckSlot		
 T	Assembly-CSharp	CollectionDeckTileActor		
 T	Assembly-CSharp	CollectionDeckTray		
+T	Assembly-CSharp	CollectionHeroDef		
 T	Assembly-CSharp	CollectionInputMgr		
 T	Assembly-CSharp	CollectionManager		
 T	Assembly-CSharp	CollectionManager+CardModification		
@@ -4687,11 +4706,3 @@ T	blizzard.bgsclient	PegasusUtil.MedalInfoData
 T	blizzard.bgsclient	PegasusUtil.ProductType		
 T	blizzard.bgsclient	PegasusUtil.RewardTrackXpChange		
 T	blizzard.bgsclient	PegasusUtil.SaveArenaDeckResponse		
-M	Assembly-CSharp	AdventureUtils	GetHeroPowersForAdventureAndClass	*
-M	Assembly-CSharp	AdventureUtils	GetDecksForAdventureAndClass	*
-M	Assembly-CSharp	AdventureUtils	AdventureHeroPowerIsUnlocked	*
-M	Assembly-CSharp	AdventureUtils	AdventureDeckIsUnlocked	*
-M	Assembly-CSharp	AdventureHeroPowerDbfRecord	get_CardId	System.Int32()
-M	Assembly-CSharp	AdventureDeckDbfRecord	get_DeckId	System.Int32()
-M	Assembly-CSharp	DeckCardDbfRecord	get_DeckId	System.Int32()
-M	Assembly-CSharp	DeckCardDbfRecord	get_CardId	System.Int32()

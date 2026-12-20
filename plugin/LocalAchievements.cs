@@ -98,12 +98,20 @@ internal static class MonsterHuntAchievements
     internal const string AfterTie = "monster-hunt-after-tie";
     internal const string ThreeClears = "monster-hunt-three-clears";
 
-    internal static readonly (string Class, string Name)[] Hunters = {
-        ("HUNTER", "Houndmaster Shaw"), ("ROGUE", "Tess Greymane"),
-        ("WARRIOR", "Darius Crowley"), ("MAGE", "Toki Time-Tinker")
+    internal static readonly (string Class, string Name, string HeroSkin)[] Hunters = {
+        ("HUNTER", "Houndmaster Shaw", "GILA_400h"), ("ROGUE", "Tess Greymane", "GILA_500h3"),
+        ("WARRIOR", "Darius Crowley", "GILA_600h"), ("MAGE", "Toki Time-Tinker", "GILA_900h")
     };
 
+    internal const string HagathaHeroSkin = "TB_EVILBRM_HagathaH";
+
     internal static string HunterFeat(string cls) => "monster-hunt-clear-" + cls.ToLowerInvariant();
+    internal static string HunterHeroSkin(string featId) =>
+        string.Equals(featId, Hagatha, StringComparison.Ordinal) ? HagathaHeroSkin
+        : Hunters.FirstOrDefault(hunter => string.Equals(HunterFeat(hunter.Class), featId, StringComparison.Ordinal)).HeroSkin;
+    internal static bool IsHeroSkin(string cardId) =>
+        cardId != null && (string.Equals(cardId, HagathaHeroSkin, StringComparison.Ordinal)
+            || Hunters.Any(hunter => string.Equals(hunter.HeroSkin, cardId, StringComparison.Ordinal)));
     internal static bool IsFeat(string id) => id != null && id.StartsWith("monster-hunt-", StringComparison.Ordinal);
 
     internal static IEnumerable<(string Id, string Name, string Condition, int Points)> Feats()
@@ -215,8 +223,9 @@ internal static class LocalAchievementCatalog
         A("first-diamond-mastery", "Diamond Standard", "Unlock your first Diamond card through card mastery."),
         A("fifty-golden-masteries", "Golden Library", "Unlock 50 Golden cards through card mastery."),
         A("all-premium-deck", "All That Glitters", "Win an eligible match of at least four turns with a personal deck whose every card is premium.")
-    }.Concat(DungeonRunAchievements.Feats().Concat(MonsterHuntAchievements.Feats())
-        .Select(feat => A(feat.Id, feat.Name, feat.Condition))).Concat(new[] {
+    }.Concat(DungeonRunAchievements.Feats().Select(feat => A(feat.Id, feat.Name, feat.Condition)))
+        .Concat(MonsterHuntAchievements.Feats().Select(feat => A(feat.Id, feat.Name, feat.Condition,
+            heroSkinId: MonsterHuntAchievements.HunterHeroSkin(feat.Id)))).Concat(new[] {
         A("arena-regular-three-of-a-kind", "Three of a Kind", "Reach 3 wins in Regular Arena with three copies of the same card.", standardPacks: 1),
         A("arena-regular-house-money", "House Money", "Win a Regular Arena run.", gold: 150),
         A("arena-regular-big-game-hunter", "Big Game Hunter", "Finish a Regular Arena run at 5–0.", heroSkinId: "HERO_05k"),

@@ -27,10 +27,15 @@ internal static class AchievementExclusiveCosmeticTests
             ("heroskin-HERO_02bu", "HeroSkin", "Al'Akir", 0, "HERO_02bu", "HERO_02"),
             ("heroskin-HERO_10cb", "HeroSkin", "Il'gynoth", 0, "HERO_10cb", "HERO_10"),
             ("heroskin-HERO_01ap_Boulderfist_h", "HeroSkin", "Boulderfist the Ogre", 0, "HERO_01ap_Boulderfist_h", "HERO_01"),
-            ("heroskin-TB_LEAGUE_REVIVAL_Elise", "HeroSkin", "Elise the Enlightened", 0, "TB_LEAGUE_REVIVAL_Elise", "HERO_06")
+            ("heroskin-TB_LEAGUE_REVIVAL_Elise", "HeroSkin", "Elise the Enlightened", 0, "TB_LEAGUE_REVIVAL_Elise", "HERO_06"),
+            ("heroskin-GILA_400h", "HeroSkin", "Houndmaster Shaw", 0, "GILA_400h", "HERO_05"),
+            ("heroskin-GILA_500h3", "HeroSkin", "Tess Greymane", 0, "GILA_500h3", "HERO_03"),
+            ("heroskin-GILA_600h", "HeroSkin", "Darius Crowley", 0, "GILA_600h", "HERO_01"),
+            ("heroskin-GILA_900h", "HeroSkin", "Toki, Time-Tinker", 0, "GILA_900h", "HERO_08"),
+            ("heroskin-TB_EVILBRM_HagathaH", "HeroSkin", "Hagatha", 0, "TB_EVILBRM_HagathaH", "HERO_02")
         };
         var all = AchievementExclusiveCosmetics.All.ToArray();
-        check(all.Length == 21 && all.Count(row => row.Kind == "CardBack") == 6 && all.Count(row => row.Kind == "HeroSkin") == 15,
+        check(all.Length == 26 && all.Count(row => row.Kind == "CardBack") == 6 && all.Count(row => row.Kind == "HeroSkin") == 20,
             "closed achievement cosmetic dimensions");
         check(all.Select(row => (row.Id, row.Kind, row.Name, row.CardBackId, row.HeroSkinId, row.Class)).SequenceEqual(expected),
             "closed achievement cosmetic metadata");

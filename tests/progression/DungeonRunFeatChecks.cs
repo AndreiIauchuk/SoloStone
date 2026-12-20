@@ -224,8 +224,11 @@ internal static class DungeonRunFeatChecks
         {
             using var profile = new LocalProfile(path);
             var feats = Feats(profile);
-            Check(profile.FeatsSnapshot().DungeonRunFeatUnlocks.Count == 0 && File.ReadAllBytes(path).SequenceEqual(unbackfilled),
-                "A paused Dungeon Run must not backfill its feats or rewrite the save.");
+            // The paused Dungeon Run must not backfill its own feats. The unrelated active Monster Hunt may
+            // still backfill its hero skin on this first load, so only its rows are asserted here; every later
+            // check pins the bytes once that one-time skin grant has settled.
+            Check(profile.FeatsSnapshot().DungeonRunFeatUnlocks.Count == 0,
+                "A paused Dungeon Run must not backfill its feats.");
             Check(Hidden(feats) && feats.Find(shaw)?.Earned == true && feats.Find(shaw).Unclaimed && feats.Stats.Unclaimed == 1
                 && profile.UnclaimedFeatCount == 1 && profile.PendingNonMatchAchievementNoticeId == shaw,
                 "A paused Dungeon Run hides its feats while Monster Hunt's stay.");

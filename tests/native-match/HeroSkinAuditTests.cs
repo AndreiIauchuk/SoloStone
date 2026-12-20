@@ -84,7 +84,7 @@ internal static partial class Program
 
             profile.SetFavoriteHeroSkin("HERO_06", "TB_LEAGUE_REVIVAL_Elise");
             var eliseCapture = new Capture();
-            var eliseMatch = new NativeMatch(eliseCapture.Send, "druid", "warrior", 4242);
+            var eliseMatch = new NativeMatch(eliseCapture.Send, "player-core-druid", "warrior", 4242);
             try
             {
                 eliseMatch.Start();
@@ -93,6 +93,38 @@ internal static partial class Program
                 CheckSkinAuditIdentity(eliseMatch, eliseCapture, eliseMatch.Game.Player1.Hero.HeroPower, "HERO_06bp", "Elise skin keeps standard Druid power");
             }
             finally { eliseMatch.StopNpc(); }
+
+            profile.SetFavoriteHeroSkin("HERO_05", "GILA_400h");
+            var mhCapture = new Capture();
+            var mhMatch = new NativeMatch(mhCapture.Send, "hunter", "warrior", 4242);
+            try
+            {
+                mhMatch.Start();
+                mhMatch.SendChoices(mhCapture.Last<PegasusGame.EntityChoices>(17).Id, new List<int>());
+                CheckSkinAuditIdentity(mhMatch, mhCapture, mhMatch.Game.Player1.Hero, "GILA_400h", "Monster Hunt skin hero");
+                CheckSkinAuditIdentity(mhMatch, mhCapture, mhMatch.Game.Player1.Hero.HeroPower, "HERO_05bp", "Monster Hunt skin keeps standard class power");
+                Check(mhMatch.IsCosmeticHeroSkin(mhMatch.Game.Player1.Hero.Id, "GILA_400h"), "Monster Hunt skin entity flagged as cosmetic override");
+            }
+            finally { mhMatch.StopNpc(); }
+
+            profile.SetFavoriteHeroSkin("HERO_02", "TB_EVILBRM_HagathaH");
+            var hagathaCapture = new Capture();
+            var hagathaMatch = new NativeMatch(hagathaCapture.Send, "shaman", "warrior", 4242);
+            try
+            {
+                hagathaMatch.Start();
+                hagathaMatch.SendChoices(hagathaCapture.Last<PegasusGame.EntityChoices>(17).Id, new List<int>());
+                CheckSkinAuditIdentity(hagathaMatch, hagathaCapture, hagathaMatch.Game.Player1.Hero, "TB_EVILBRM_HagathaH", "Hagatha skin hero");
+                CheckSkinAuditIdentity(hagathaMatch, hagathaCapture, hagathaMatch.Game.Player1.Hero.HeroPower, "HERO_02bp", "Hagatha skin keeps standard Shaman power");
+            }
+            finally { hagathaMatch.StopNpc(); }
+
+            // The health postfix must not rewrite the defence of a hero whose real card already is the skin card,
+            // nor of a skin card presented for another seat's hero (e.g. a mid-match replacement).
+            Check(!mhMatch.IsCosmeticHeroSkin(mhMatch.Game.Player1.Hero.Id, mhMatch.Game.Player1.Hero.Card.Id),
+                "hero whose real card id equals the skin id is not a cosmetic override");
+            Check(!mhMatch.IsCosmeticHeroSkin(mhMatch.Game.Player2.Hero.Id, "GILA_400h"),
+                "skin id for a hero that does not present it is not a cosmetic override");
         }
         finally
         {

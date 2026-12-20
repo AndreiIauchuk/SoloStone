@@ -721,7 +721,9 @@ public sealed partial class LocalProfile : IDisposable
     // V27: difficulty slots, typed chapter progress, deck slots, and tavern/checkpoint fields.
     // V28: Wild expansion packs persist per-expansion unopened packs and counters, which a V27 build cannot read;
     // every V27 save upgrades with a .v27.bak backup.
-    private const int CurrentVersion = 28;
+    // V29: Monster Hunt clear/Final Challenge feats persist hunter/Hagatha hero skin ownership and favourites, which
+    // a V28 build rejects during purchase/favourite validation; every V28 save upgrades with a .v28.bak backup.
+    private const int CurrentVersion = 29;
     internal const int SaveVersion = CurrentVersion;
     internal const string ClassicFormat = "Classic";
     internal const string StandardFormat = "Standard";
@@ -912,7 +914,7 @@ public sealed partial class LocalProfile : IDisposable
 
     // Versions the constructor loads (older ones are upgraded in place). The startup preflight shares this so the two cannot drift.
     internal static bool IsSupportedVersion(int version) =>
-        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == 18 || version == 19 || version == 20 || version == 21 || version == 22 || version == 23 || version == 24 || version == 25 || version == 26 || version == 27 || version == CurrentVersion;
+        version == 13 || version == 14 || version == 15 || version == ClassicMigrationVersion || version == 17 || version == 18 || version == 19 || version == 20 || version == 21 || version == 22 || version == 23 || version == 24 || version == 25 || version == 26 || version == 27 || version == 28 || version == CurrentVersion;
 
     public LocalProfile(string path) : this(path, false) { }
 
@@ -970,6 +972,7 @@ public sealed partial class LocalProfile : IDisposable
                 }
                 if (upgrade) loaded.Version = CurrentVersion;
                 var classicMigration = fromVersion < ClassicMigrationVersion ? MigrateClassicToV16(loaded) : Array.Empty<string>();
+                bool huntSkinsBackfilled = BackfillMonsterHuntHeroSkins(loaded);
                 bool brawlSkinsBackfilled = BackfillSoloBrawlHeroSkins(loaded);
                 bool classicLegendBackRestored = RestoreClassicLegendCardBack(loaded);
                 if (upgrade) MigrateRunLayout(loaded);
@@ -985,7 +988,7 @@ public sealed partial class LocalProfile : IDisposable
                 if (paceChanged && !snapshot) loaded.GrindTier = successor.Id;
                 var repaired = RepairDeckPremiums(loaded, profileOptions.AllCosmetics);
                 var reprintGrants = GrantClassicReprints(loaded);
-                bool granted = brawlSkinsBackfilled | AdoptAchievementHeroSkins(loaded) | GrantCoreUnlocks(loaded) | reprintGrants.Count > 0 | GrantClassRewards(loaded, null) | LocalCardMastery.Grant(loaded, null);
+                bool granted = huntSkinsBackfilled | brawlSkinsBackfilled | AdoptAchievementHeroSkins(loaded) | GrantCoreUnlocks(loaded) | reprintGrants.Count > 0 | GrantClassRewards(loaded, null) | LocalCardMastery.Grant(loaded, null);
                 if ((granted || classicLegendBackRestored || paceChanged || repaired.Count > 0) && !snapshot) { Commit(loaded); LogDeckRepairs(repaired); LogDeckRepairs(reprintGrants); }
                 else data = loaded;
             }

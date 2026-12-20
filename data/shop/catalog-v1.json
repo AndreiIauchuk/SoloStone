@@ -6714,6 +6714,11 @@
       ]
     },
     "ClientHeroSkins": {
+      "GILA_400h": "HERO_05",
+      "GILA_500h3": "HERO_03",
+      "GILA_600h": "HERO_01",
+      "GILA_900h": "HERO_08",
+      "TB_EVILBRM_HagathaH": "HERO_02",
       "TB_LEAGUE_REVIVAL_Elise": "HERO_06",
       "HERO_05a": "HERO_05",
       "HERO_04a": "HERO_04",

@@ -41,7 +41,19 @@ internal static class AchievementCatalogChecks
             && row.Reward.GrantKindCount == 0), "Dungeon Run catalog must append 18 points-only feats");
         var huntFeats = catalog.Skip(82).Take(8).ToArray();
         Check(huntFeats.Length == 8 && huntFeats.All(row => MonsterHuntAchievements.IsFeat(row.Id)
-            && row.Reward.GrantKindCount == 0), "Monster Hunt catalog must append eight points-only feats");
+            && row.Reward.HeroSkinId == MonsterHuntAchievements.HunterHeroSkin(row.Id)
+            && row.Reward.GrantKindCount == (MonsterHuntAchievements.HunterHeroSkin(row.Id) != null ? 1 : 0)),
+            "Monster Hunt catalog must append five hunter-skin feats and three points-only feats");
+        var huntSkinPairs = new (string Feat, string Skin)[] {
+            ("monster-hunt-clear-hunter", "GILA_400h"), ("monster-hunt-clear-rogue", "GILA_500h3"),
+            ("monster-hunt-clear-warrior", "GILA_600h"), ("monster-hunt-clear-mage", "GILA_900h"),
+            ("monster-hunt-hagatha", "TB_EVILBRM_HagathaH") };
+        Check(huntSkinPairs.All(pair => catalog.Any(row => row.Id == pair.Feat && row.Reward.HeroSkinId == pair.Skin
+                && row.Reward.GrantKindCount == 1)),
+            "Monster Hunt feat-to-skin pairs changed");
+        var huntPointsOnly = new[] { "monster-hunt-all-heroes", "monster-hunt-after-tie", "monster-hunt-three-clears" };
+        Check(huntPointsOnly.All(id => catalog.Any(row => row.Id == id && row.Reward.HeroSkinId == null && row.Reward.GrantKindCount == 0)),
+            "Monster Hunt points-only feats changed");
         Check(catalog.Select(row => row.Id).Distinct().Count() == catalog.Count
             && milestones.Select(row => row.Id).SequenceEqual(new[] { "first-signature-mastery", "first-diamond-mastery", "fifty-golden-masteries", "all-premium-deck" })
             && milestones.All(row => row.Reward.GrantKindCount == 0), "mastery milestone catalog changed");
