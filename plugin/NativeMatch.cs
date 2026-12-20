@@ -8065,6 +8065,32 @@ public sealed class NativeMatch
         foreach (var tag in tags.Where(tag => (tag.Name == (int)SummonSourceTag
             || tag.Name == (int)GameTag.CREATOR && IsWireOnlySummonCreator(entity.Id, tag.Value, entity.Tags)) && tag.Value != 0))
             if (IsHiddenFromHuman(tag.Value, null, resetEntities)) tag.Value = 0;
+        if (!hidden && TagValue(entity.Tags, GameTag.CARDTYPE) == (int)CardType.ENCHANTMENT
+            && !tags.Any(tag => tag.Name == (int)GameTag.CREATOR_DBID && tag.Value != 0))
+        {
+            int creatorId = TagValue(entity.Tags, GameTag.CREATOR);
+            // The reveal exception covers only an explicitly revealed opponent Secret; a bounced opponent minion
+            // stays hidden in its new hand/deck zone and must keep its buff thumbnail anonymous.
+            bool creatorVisible = creatorId > 0
+                && (!IsHiddenFromHuman(creatorId, null, resetEntities)
+                    || (resetEntities == null && revealedEntities.Contains(creatorId)
+                        && historicalZones.TryGetValue(creatorId, out var creatorZone) && creatorZone == EngineZone.SECRET));
+            if (creatorVisible)
+            {
+                EngineHistoryEntity creatorSnapshot = null;
+                if (resetEntities != null) resetEntities.TryGetValue(creatorId, out creatorSnapshot);
+#if ENGINE_SOURCE
+                // Non-ENGINE_SOURCE builds have no identity history; they omit CREATOR_DBID rather than read live entity state.
+                else creatorSnapshot = IdentityAt(identityPosition, creatorId, true, true, definitionOnly: true);
+#endif
+                int creatorDbid = LookupCard(creatorSnapshot?.Name)?.AssetId ?? 0;
+                if (creatorDbid > 0)
+                {
+                    tags.RemoveAll(tag => tag.Name == (int)GameTag.CREATOR_DBID);
+                    tags.Add(new NativeTag { Name = (int)GameTag.CREATOR_DBID, Value = creatorDbid });
+                }
+            }
+        }
         if (!hidden && (!completeSnapshot || temporaryDiscardVisuals.Contains(entity.Id)))
         {
             historicalTemporaryVisuals.TryGetValue(entity.Id, out var visual);
