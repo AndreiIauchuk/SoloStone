@@ -3361,7 +3361,9 @@ public sealed partial class LocalProfile : IDisposable
 
     private void Backup(string reason)
     {
-        if (backups) LocalProfileBackups.Automatic(path, reason, data.Version);
+        if (!backups) return;
+        if (reason == "match" && LocalProfileBackups.BackgroundMatchBackups) LocalProfileBackups.AutomaticInBackground(path, reason, data.Version);
+        else LocalProfileBackups.Automatic(path, reason, data.Version);
     }
 
     // --- Collection seen state ("NEW" markers and class-tab counts) ---
@@ -3487,7 +3489,8 @@ public sealed partial class LocalProfile : IDisposable
     public void Dispose()
     {
         try { FlushSeen(); } catch { } // Best effort: a lost write only brings NEW markers back.
-        lease.Dispose();
+        if (LocalProfileBackups.WaitForBackground()) lease.Dispose();
+        else LocalProfileBackups.AfterBackground(lease.Dispose);
     }
 }
 
@@ -3593,9 +3596,50 @@ internal static class LocalProfileBackups
     internal static void Automatic(string profilePath, string reason, int version)
     {
         SaveHold.Require("backing up a save");
+        WaitForBackground();
         LastError = null;
         try { Create(profilePath, File.ReadAllBytes(profilePath), reason, version); }
         catch (Exception error) { LastError = error; Report("Automatic backup failed: " + error.Message); }
+    }
+
+    // The plugin writes the end-of-match backup off the main thread: the profile bytes are read here, only the slow verified
+    // write (fsync, read-back, pruning) runs later, one at a time and in order. Tests leave this off and stay synchronous.
+    internal static bool BackgroundMatchBackups;
+    private static readonly object BackgroundGate = new object();
+    private static System.Threading.Tasks.Task background = System.Threading.Tasks.Task.CompletedTask;
+
+    internal static void AutomaticInBackground(string profilePath, string reason, int version)
+    {
+        SaveHold.Require("backing up a save");
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(profilePath); }
+        catch (Exception error) { LastError = error; Report("Automatic backup failed: " + error.Message); return; }
+        lock (BackgroundGate)
+            background = background.ContinueWith(_ =>
+            {
+                LastError = null;
+                try { Create(profilePath, bytes, reason, version); }
+                catch (Exception error) { LastError = error; Report("Automatic backup failed: " + error.Message); }
+            }, System.Threading.Tasks.TaskScheduler.Default);
+    }
+
+    // True when every queued background backup finished; false (and logged) after the bounded wait. Writes stay serialized
+    // by WriteGate either way, so a timeout can delay a later backup but never overlap it.
+    internal static bool WaitForBackground()
+    {
+        System.Threading.Tasks.Task pending;
+        lock (BackgroundGate) pending = background;
+        bool finished;
+        try { finished = pending.Wait(15000); } catch { finished = true; }
+        if (!finished) Report("Background backup still running after 15 s");
+        return finished;
+    }
+
+    // Runs after the queued backups, so a lease is never released while one is still writing under it.
+    internal static void AfterBackground(Action action)
+    {
+        lock (BackgroundGate)
+            background = background.ContinueWith(_ => { try { action(); } catch { } }, System.Threading.Tasks.TaskScheduler.Default);
     }
 
     private static void Report(string message)
@@ -3639,7 +3683,16 @@ internal static class LocalProfileBackups
             throw new IOException("Backup/restore temporary file verification failed.");
     }
 
+    // Every backup write (automatic, background or pre-restore) is serialized: two writers could otherwise clean up each other's
+    // temporary files and race on the sequence number and rotation.
+    private static readonly object WriteGate = new object();
+
     internal static string Create(string profilePath, byte[] bytes, string reason, int version, ISet<string> protectedIds = null)
+    {
+        lock (WriteGate) return CreateLocked(profilePath, bytes, reason, version, protectedIds);
+    }
+
+    private static string CreateLocked(string profilePath, byte[] bytes, string reason, int version, ISet<string> protectedIds)
     {
         DateTime now = UtcNow().ToUniversalTime();
         string id = now.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture) + "-" + reason + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
