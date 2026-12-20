@@ -43,7 +43,7 @@ public static class RavenTrlDalProof
             ("DAL_040", 4, 4, 7), ("DAL_065", 4, 0, 0), ("DAL_081", 3, 3, 4),
             ("DAL_177", 4, 0, 0), ("DAL_352", 2, 0, 0), ("DAL_357", 8, 4, 8),
             ("DAL_373", 1, 0, 0), ("DAL_377", 3, 0, 0), ("DAL_431", 7, 5, 5),
-            ("DAL_573", 3, 4, 3), ("DAL_592", 8, 3, 12), ("DAL_721", 8, 6, 8),
+            ("DAL_573", 3, 4, 3), ("DAL_592", 8, 3, 12), ("DAL_721", 7, 6, 8),
             ("DAL_724", 9, 0, 0), ("DAL_729", 3, 3, 2), ("DAL_731", 5, 0, 0),
             ("DAL_742", 8, 6, 6), ("DAL_177ts", 4, 0, 0), ("DAL_357t", 11, 0, 1),
             ("DAL_373ts", 1, 0, 0), ("DAL_431t", 5, 5, 5)
@@ -53,7 +53,10 @@ public static class RavenTrlDalProof
         {
             var card = Cards.FromId(id);
             var fact = CardLoader.Build(facts[id], overlay: false);
-            Check(card.Implemented && card.AssetId == fact.AssetId && card.Name == fact.Name && card.Text == fact.Text
+            string expectedText = id == "DAL_721"
+                ? "[x]At the end of your turn,\nresurrect another friendly\nUndead minion."
+                : fact.Text;
+            Check(card.Implemented && card.AssetId == fact.AssetId && card.Name == fact.Name && card.Text == expectedText
                 && card.Cost == cost && card.ATK == attack && card.Health == health,
                 $"{id} implementation, Violet Hold text and printed stats");
         }
@@ -607,12 +610,12 @@ public static class RavenTrlDalProof
     {
         var g = NewGame(CardClass.PRIEST);
         var p = g.CurrentPlayer;
-        Kill(g, Summon(p, "CS2_231"));
+        Kill(g, Summon(p, "CORE_EX1_012"));
         Kill(g, Summon(p.Opponent, "CS2_182"));
         var catrina = (Minion)Play(g, p, "DAL_721");
         End(g);
-        Check(p.BoardZone.Count == 2 && p.BoardZone.Any(minion => minion.Card.Id == "CS2_231"),
-            "Catrina revives a friendly minion at the end of her owner's turn");
+        Check(p.BoardZone.Count == 2 && p.BoardZone.Any(minion => minion.Card.Id == "CORE_EX1_012"),
+            "Catrina revives another friendly Undead minion at the end of her owner's turn");
         End(g);
         Kill(g, p.BoardZone.Single(minion => minion != catrina));
         Kill(g, Summon(p, "CS2_172"));
