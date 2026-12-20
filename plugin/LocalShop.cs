@@ -101,7 +101,7 @@ public sealed class LocalShopProduct {
     public string Description; public string NativeStatus; public string Curation; public bool verify;
     public string HubTheme; public int? Board; public string Pet;
     internal bool IsClassicOffer => PackType == FairPackRules.Classic || Format == LocalProfile.ClassicFormat;
-    internal bool IsWildOffer => PackType == FairPackRules.Wild || Format == LocalProfile.WildFormat;
+    internal bool IsWildOffer => FairPackRules.IsWildPackType(PackType) || Format == LocalProfile.WildFormat;
 }
 public sealed class LocalShopCatalog {
     public int Version; public List<LocalShopProduct> Products;
@@ -379,7 +379,7 @@ public sealed class LocalShop
                 };
             }).ToList() };
         if (!FairPackRules.IsKnown(FairPackRules.Classic)) parsed.Products?.RemoveAll(p => p?.Id == "pack-classic");
-        if (!FairPackRules.IsKnown(FairPackRules.Wild)) parsed.Products?.RemoveAll(p => p?.Id == "pack-wild");
+        if (!FairPackRules.IsKnown(FairPackRules.Wild)) parsed.Products?.RemoveAll(p => p != null && FairPackRules.IsWildPackType(p.PackType));
         if (root.TryGetValue("CosmeticsSource", out object source)) {
             var metadata = EmbeddedJson.Object(source);
             if (metadata.TryGetValue("ClientHeroSkins", out object skins)) {
@@ -570,10 +570,15 @@ public sealed class LocalShop
             throw new InvalidOperationException("Achievement-exclusive cosmetics cannot have purchase receipts.");
         var current = id != null && productsById.TryGetValue(id, out var product)
             && (product.PackType != FairPackRules.Classic || FairPackRules.IsKnown(FairPackRules.Classic))
-            && (product.PackType != FairPackRules.Wild || FairPackRules.IsKnown(FairPackRules.Wild)) ? product : null;
+            && (!FairPackRules.IsWildPackType(product.PackType) || FairPackRules.IsKnown(product.PackType)) ? product : null;
         if (current != null) return LocalProfile.Clone(current);
         if (id == "pack-classic") return new LocalShopProduct { Id = id, Kind = "Pack", PackType = FairPackRules.Classic, Price = 100, MinQuantity = 1, MaxQuantity = 50 };
         if (id == "pack-wild") return new LocalShopProduct { Id = id, Kind = "Pack", PackType = FairPackRules.Wild, Price = 100, MinQuantity = 1, MaxQuantity = 50 };
+        if (id != null && id.StartsWith("pack-", StringComparison.Ordinal)) {
+            string candidate = id.Substring(5).Replace('-', '_').ToUpperInvariant();
+            if (FairPackRules.IsWildPackType(candidate))
+                return new LocalShopProduct { Id = id, Kind = "Pack", PackType = candidate, Price = 100, MinQuantity = 1, MaxQuantity = 50 };
+        }
         if (id == "hero-mage") return Product("heroskin-HERO_08a");
         if (id == "hero-warrior") return Product("heroskin-HERO_01a");
         // Skins that became earn-only keep their historic purchase receipts valid whatever the catalogue lists.
@@ -1147,11 +1152,12 @@ public sealed partial class LocalProfile
     // Historical receipts and counts are bounded by the largest playset, not by a card's current rarity.
     private const int MaximumPlayset = LocalEconomy.MaximumPlayset;
     private static readonly Lazy<Dictionary<string, string>> cardPackTypes = new Lazy<Dictionary<string, string>>(() =>
-        FairPackRules.StoredPackTypes.Where(type => type != FairPackRules.Standard && (type != FairPackRules.Wild || FairPackRules.CurrentWildPoolVersion > 0))
+        FairPackRules.StoredPackTypes.Where(type => type != FairPackRules.Standard
+                && (type == FairPackRules.Wild ? FairPackRules.CurrentWildPoolVersion > 0 : !FairPackRules.IsWildPackType(type)))
             .SelectMany(type => FairPackRules.Eligible(type, FairPackRules.RuleVersion).Select(card => new { card.Id, Type = type }))
             .ToDictionary(card => card.Id, card => card.Type, StringComparer.Ordinal));
     private static readonly Lazy<Dictionary<string, HashSet<string>>> packCardIds = new Lazy<Dictionary<string, HashSet<string>>>(() =>
-        FairPackRules.StoredPackTypes.Where(type => type != FairPackRules.Wild || FairPackRules.CurrentWildPoolVersion > 0)
+        FairPackRules.StoredPackTypes.Where(type => !FairPackRules.IsWildPackType(type) || FairPackRules.CurrentWildPoolVersion > 0)
             .ToDictionary(type => type, type =>
                 new HashSet<string>(FairPackRules.Eligible(type, FairPackRules.RuleVersion).Select(card => card.Id), StringComparer.Ordinal), StringComparer.Ordinal));
     internal static string CardPackType(string id) => id != null && cardPackTypes.Value.TryGetValue(id, out string type) ? type : null;
@@ -1230,13 +1236,13 @@ public sealed partial class LocalProfile
         && a.PacksOpened == b.PacksOpened && a.PacksSinceLegendary == b.PacksSinceLegendary
         && a.PacksSinceEpic == b.PacksSinceEpic && a.FirstLegendaryReceived == b.FirstLegendaryReceived;
     private static void ValidateFairReceipt(LocalPackResult pack) {
-        bool wild = pack.PackType == FairPackRules.Wild;
+        bool wild = FairPackRules.IsWildPackType(pack.PackType);
         if (!FairPackRules.StoredPackTypes.Contains(pack.PackType) || (pack.PackRuleVersion < 1 || pack.PackRuleVersion > FairPackRules.RuleVersion)
-            || (wild ? (pack.PoolVersion < 1 || !FairPackRules.HasWildPoolVersion(pack.PoolVersion)) : pack.PoolVersion != 0)
+            || (wild ? (pack.PoolVersion < 1 || !FairPackRules.HasWildPoolVersion(pack.PackType, pack.PoolVersion)) : pack.PoolVersion != 0)
             || pack.Cards == null || pack.Cards.Count != 5) throw new InvalidOperationException("Invalid fair pack receipt.");
         ValidateCounters(pack.CountersBefore);
         var eligible = wild
-            ? new HashSet<string>(FairPackRules.Eligible(FairPackRules.Wild, pack.PackRuleVersion, pack.PoolVersion).Select(c => c.Id), StringComparer.Ordinal)
+            ? new HashSet<string>(FairPackRules.Eligible(pack.PackType, pack.PackRuleVersion, pack.PoolVersion).Select(c => c.Id), StringComparer.Ordinal)
             : packCardIds.Value[pack.PackType];
         if (pack.Cards.Any(c => c == null || !eligible.Contains(c.Id) || c.DuplicateGold != 0 || c.AcquiredBefore < 0 || c.AcquiredBefore > MaximumPlayset
                 || (c.Premium != 0 && (pack.PackRuleVersion == 1 || c.Premium != 1 && c.Premium != 3))
@@ -1249,7 +1255,7 @@ public sealed partial class LocalProfile
         if (p.LegacyUnopenedPacks != 0 || p.UnopenedPacks == null || p.UnopenedPacks.Any(row => row == null || !FairPackRules.KnownStoredType(row.PackType)
                 || row.Count < 0 || row.Count > 1000000) || p.UnopenedPacks.Sum(row => (long)row.Count) > 1000000
             || p.UnopenedPacks.Select(row => row.PackType).Distinct().Count() != p.UnopenedPacks.Count
-            || p.PackCounters == null || p.PackCounters.Count(row => row?.PackType != FairPackRules.Classic && row?.PackType != FairPackRules.Wild) != FairPackRules.PackTypes.Count(type => type != FairPackRules.Classic && type != FairPackRules.Wild) + 1
+            || p.PackCounters == null || p.PackCounters.Count(row => row?.PackType != FairPackRules.Classic && !FairPackRules.IsWildPackType(row?.PackType)) != FairPackRules.PackTypes.Count(type => type != FairPackRules.Classic && !FairPackRules.IsWildPackType(type)) + 1
             || p.PackCounters.Any(row => row == null || !FairPackRules.KnownStoredType(row.PackType))
             || p.PackCounters.Select(row => row.PackType).Distinct().Count() != p.PackCounters.Count)
             throw new InvalidOperationException("Invalid typed pack ledger.");

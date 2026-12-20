@@ -939,6 +939,31 @@ static partial class Program
         Check(File.ReadAllText(difficultyPath)==eliseSave && difficulty.Engine().Rollback().Outcome==RollbackOutcome.Done,
             "the original V26 backup allows rollback");
 
+        // V28 gives every Wild expansion pack its own unopened stack and counters; a V27 build loading that save
+        // cannot read them, so a save V28 has written must stop every rollback to V27.
+        var wildPacks=NewFixture(temp,profile:ProfileXml(27),saveSchema:27);
+        Check(Update(wildPacks,"2.0.0",28).Outcome==UpdateOutcome.Swapped,"swap from V27 to Wild expansion packs V28");
+        string wildPacksCode=wildPacks.Code, wildPacksPath=Path.Combine(wildPacks.Saves,"profile.xml");
+        string wildPacksSave=ProfileXml(28)
+            .Replace("</PackCounters>",
+                "<LocalPackProgress><PackType>BLACK_TEMPLE</PackType><Counters><PacksOpened>3</PacksOpened>"
+                +"<PacksSinceLegendary>3</PacksSinceLegendary><PacksSinceEpic>1</PacksSinceEpic><FirstLegendaryReceived>false</FirstLegendaryReceived>"
+                +"</Counters></LocalPackProgress></PackCounters>")
+            .Replace("</LocalProfileData>",
+                "<UnopenedPacks><LocalPackCount><PackType>BLACK_TEMPLE</PackType><Count>1</Count></LocalPackCount></UnopenedPacks></LocalProfileData>");
+        File.WriteAllText(wildPacksPath,wildPacksSave);
+        var wildPacksTimeout=wildPacks.Engine().ReportHealth(HealthOutcome.RetryLater,"First start timed out.");
+        Check(!wildPacksTimeout.Restored && wildPacks.Engine().JournalActive && wildPacks.Code==wildPacksCode && File.ReadAllText(wildPacksPath)==wildPacksSave,
+            "a V28 Wild expansion pack save blocks automatic rollback to V27");
+        var wildPacksRollback=wildPacks.Engine().Rollback();
+        Check(wildPacksRollback.Outcome==RollbackOutcome.SaveSchemaTooNew && wildPacksRollback.OffersBackup
+            && new Backups(wildPacks.Root).Verified(wildPacksRollback.BackupId).SaveSchema==27
+            && wildPacks.Code==wildPacksCode && File.ReadAllText(wildPacksPath)==wildPacksSave,
+            "manual rollback offers the V27 backup and leaves the V28 Wild expansion save intact");
+        wildPacks.Engine().RestoreBackup(wildPacksRollback.BackupId);
+        Check(File.ReadAllText(wildPacksPath)==ProfileXml(27) && wildPacks.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "the original V27 backup allows rollback");
+
         // The same number on both sides is what lets a rollback through: two releases sharing V21 roll back over each other's save.
         var sameNumber=NewFixture(temp,profile:ProfileXml(21),saveSchema:21);
         Check(Update(sameNumber,"2.0.0",21).Outcome==UpdateOutcome.Swapped,"swap between two V21 releases");

@@ -76,7 +76,8 @@ internal static class SoloBrawlFeatChecks
             Check(migrated.OwnsHeroSkin("TB_LEAGUE_REVIVAL_Elise"),
                 "Pre-existing League Revived feat backfills TB_LEAGUE_REVIVAL_Elise on load");
 
-        // V25 cannot read TB_LEAGUE_REVIVAL_Elise ownership. Upgrading to V27 keeps the skin and a byte-exact .v25.bak.
+        // V25 cannot read TB_LEAGUE_REVIVAL_Elise ownership. Upgrading to the current schema keeps the skin and a byte-exact .v25.bak.
+        string currentVersionTag = "<Version>" + LocalProfile.SaveVersion + "</Version>";
         string v25Path = Path.Combine(root, "solo-brawl-feats-v25.xml");
         var legacy = System.Xml.Linq.XDocument.Load(path);
         RunProfileChecks.UseLegacyRunLayout(legacy, 25);
@@ -85,8 +86,8 @@ internal static class SoloBrawlFeatChecks
         using (var upgraded = new LocalProfile(v25Path))
             Check(upgraded.OwnsHeroSkin("TB_LEAGUE_REVIVAL_Elise")
                 && upgraded.FavoriteHero("HERO_06") == "TB_LEAGUE_REVIVAL_Elise"
-                && File.ReadAllText(v25Path).Contains("<Version>27</Version>", StringComparison.Ordinal),
-                "a V25 save with the feat, the skin and the favourite upgrades cleanly to V27");
+                && File.ReadAllText(v25Path).Contains(currentVersionTag, StringComparison.Ordinal),
+                "a V25 save with the feat, the skin and the favourite upgrades cleanly to the current schema");
         Check(File.ReadAllBytes(v25Path + ".v25.bak").SequenceEqual(v25Bytes), "the V25 upgrade writes a byte-exact .v25.bak");
 
         // A pre-grant V25 save (the feat without the skin or a Druid favourite row) backfills both on load.

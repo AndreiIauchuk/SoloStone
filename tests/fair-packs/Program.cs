@@ -16,7 +16,9 @@ static class Program
     {
         var types = Cards.All.Any(c => c.Id == "VAN_EX1_298" && c.Collectible)
             ? standardTypes.Append(FairPackRules.Classic) : standardTypes;
-        return FairPackRules.CurrentWildPoolVersion > 0 ? types.Append(FairPackRules.Wild) : types;
+        return FairPackRules.CurrentWildPoolVersion > 0
+            ? types.Append(FairPackRules.Wild).Concat(FairPackRules.WildExpansionPackTypes)
+            : types;
     }
 
     static int Cap(string id) => Cards.FromId(id).Rarity == Rarity.LEGENDARY ? 1 : 2;
@@ -125,6 +127,28 @@ static class Program
         Check(FairPackRules.IsKnown("LEGACY") && !FairPackRules.PackTypes.Contains("LEGACY") && FairPackRules.NativeBoosterId("LEGACY") == 23, "Legacy only routed");
         Check(FairPackRules.NewestSet == policy.NewestSet && FairPackRules.NewestSet == "ESCAPEFROM_VIOLET_HOLD", "Newest reward set comes from real pool");
         Check(!FairPackRules.IsKnown(null) && !FairPackRules.IsKnown("standard"), "Exact type identity");
+        Check(FairPackRules.WildExpansionPackTypes.SequenceEqual(new[] {
+            "BLACK_TEMPLE", "DRAGONS", "ULDUM", "DALARAN", "TROLL", "BOOMSDAY", "GILNEAS",
+            "LOOTAPALOOZA", "ICECROWN", "UNGORO", "GANGS", "OG", "TGT", "GVG"
+        }), "Wild expansion pack types appear newest to oldest");
+        foreach (string exp in FairPackRules.WildExpansionPackTypes)
+        {
+            var expPool = FairPackRules.Eligible(exp, FairPackRules.RuleVersion);
+            Check(FairPackRules.IsWildPackType(exp) && expPool.Count >= 5
+                && expPool.All(c => FairPackRules.IsWildAdmitted(c.Id))
+                && expPool.Select(c => c.Set).Distinct().Count() == 1,
+                "Wild expansion pool contains only admitted cards of its single set: " + exp);
+            Check(FairPackRules.Eligible(exp, FairPackRules.RuleVersion, FairPackRules.CurrentWildPoolVersion)
+                .Select(c => c.Id).SequenceEqual(expPool.Select(c => c.Id)),
+                "Wild expansion poolVersion defaults to CurrentWildPoolVersion: " + exp);
+            int w0 = Enumerable.Range(1, FairPackRules.CurrentWildPoolVersion)
+                .First(w => FairPackRules.HasWildPoolVersion(exp, w));
+            Check(Enumerable.Range(1, w0 - 1).All(w => !FairPackRules.HasWildPoolVersion(exp, w))
+                && Enumerable.Range(w0, FairPackRules.CurrentWildPoolVersion - w0 + 1).All(w => FairPackRules.HasWildPoolVersion(exp, w)),
+                "Wild expansion waves are contiguous from its first formable wave: " + exp + " from " + w0);
+        }
+        Check(FairPackRules.Eligible("GVG", FairPackRules.RuleVersion, 9).Count < FairPackRules.Eligible("GVG", FairPackRules.RuleVersion, 10).Count,
+            "GVG Wave 10 pool strictly grows over Wave 9");
         var union = types.Skip(1).SelectMany(t => FairPackRules.Eligible(t, 1)).Select(c => c.Id).Order().ToArray();
         Check(union.SequenceEqual(FairPackRules.Eligible("STANDARD", 1).Select(c => c.Id)), "Standard union");
         foreach (string type in types.Skip(1))
@@ -259,7 +283,7 @@ static class Program
         using var premiumGolden = JsonDocument.Parse(Resource("FairPackGoldenV2.json"));
         var states = new[] { new FairPackCounters(), new FairPackCounters { PacksOpened = 9, PacksSinceLegendary = 9, PacksSinceEpic = 9 },
             new FairPackCounters { PacksOpened = 100, PacksSinceLegendary = 12, PacksSinceEpic = 4, FirstLegendaryReceived = true } };
-        var standardTypes = FairPackRules.PackTypes.Where(t => t != FairPackRules.Classic && t != FairPackRules.Wild).ToArray();
+        var standardTypes = FairPackRules.PackTypes.Where(t => t != FairPackRules.Classic && !FairPackRules.IsWildPackType(t)).ToArray();
         foreach (string type in standardTypes)
         {
             string key = type == "STANDARD" ? type + ":" + string.Join(",", standardTypes.Skip(1)) : type;

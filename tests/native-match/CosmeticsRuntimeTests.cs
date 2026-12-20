@@ -12,6 +12,9 @@ using PegasusGame;
 internal static partial class NativeUIProbe
 {
     internal static bool ready = true;
+    // Headless stand-in for the plugin logger referenced by extracted NativeCosmetics methods.
+    internal static NativeUIProbeLog log;
+    internal sealed class NativeUIProbeLog { internal void LogWarning(string value) { } }
     internal static bool IsolatedLaunch = true;
     internal static readonly string[] Heroes = LocalDecks.PlayerHeroes.ToArray();
     internal static readonly Dictionary<Type, object> cache = new Dictionary<Type, object>();

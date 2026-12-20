@@ -40,6 +40,15 @@ public static class FairPackRules
     public const string SignatureHashV2 = "123334e1e60aef43b02fc32de5e240c48d017f21ce0bd3ed712cea0a2500aa25";
     public const string ManifestHash = "7ce9533f2bd8ae14d49eec7d392a9224db134bdf592a027da80caf8838dc0611";
 
+    // Wild expansion pack identities shipped in data/packs/wild-eligibility-v1.json, in manifest order. Static so
+    // IsWildPackType answers without the source engine's catalogue, even when Wild itself is unavailable.
+    internal static readonly string[] ShippedWildExpansionPackTypes = {
+        "BLACK_TEMPLE", "DRAGONS", "ULDUM", "DALARAN", "TROLL", "BOOMSDAY", "GILNEAS",
+        "LOOTAPALOOZA", "ICECROWN", "UNGORO", "GANGS", "OG", "TGT", "GVG"
+    };
+    internal static readonly HashSet<string> ShippedWildExpansionPackSet =
+        new HashSet<string>(ShippedWildExpansionPackTypes, StringComparer.Ordinal);
+
     // Calibration v1: per-slot integer weights / 1e9, including hard pity in measured rates.
     internal const int LegendaryWeight = 9505953, EpicWeight = 41688853, RareWeight = 200000000;
     internal const int WeightTotal = 1000000000;
@@ -55,14 +64,17 @@ public static class FairPackRules
     });
     public static string MetaHash => Catalogue.Value.MetaHash;
     public static IReadOnlyList<string> PackTypes => ClassicCompatibility.Enabled ? Catalogue.Value.PackTypes : Catalogue.Value.PackTypes.Where(t => t != Classic).ToArray();
-    internal static IEnumerable<string> StoredPackTypes => Catalogue.Value.PackTypes.Union(new[] { Classic, Wild });
-    internal static bool KnownStoredType(string type) => type == Classic || type == Wild || IsKnown(type);
+    internal static IEnumerable<string> StoredPackTypes => Catalogue.Value.PackTypes.Union(new[] { Classic, Wild }).Union(Catalogue.Value.WildExpansionPackTypes);
+    internal static bool KnownStoredType(string type) => type == Classic || IsWildPackType(type) || IsKnown(type);
     public static string NewestSet => Catalogue.Value.NewestSet;
     public static bool IsKnown(string packType) => (packType != Classic || ClassicCompatibility.Enabled) && Catalogue.Value.IsKnown(packType);
     public static int CurrentWildPoolVersion => Catalogue.Value.CurrentWildPoolVersion;
+    public static IReadOnlyList<string> WildExpansionPackTypes => Catalogue.Value.WildExpansionPackTypes;
+    public static bool IsWildPackType(string packType) => packType == Wild || (packType != null && ShippedWildExpansionPackSet.Contains(packType));
     public static IReadOnlyList<string> WildAdmittedIds => Catalogue.Value.WildAdmittedIds;
     public static bool IsWildAdmitted(string cardId) => Catalogue.Value.IsWildAdmitted(cardId);
-    internal static bool HasWildPoolVersion(int poolVersion) => Catalogue.Value.HasWildPoolVersion(poolVersion);
+    internal static bool HasWildPoolVersion(int poolVersion) => Catalogue.Value.HasWildPoolVersion(Wild, poolVersion);
+    internal static bool HasWildPoolVersion(string packType, int poolVersion) => Catalogue.Value.HasWildPoolVersion(packType, poolVersion);
     internal static IEnumerable<IReadOnlyList<EngineCard>> HistoricalWildPools(string cardId) => Catalogue.Value.HistoricalWildPools(cardId);
 
     // Pinned Assembly-CSharp.dll BoosterDbId enum, carried by the generated policy catalogue.
@@ -180,17 +192,24 @@ public static class FairPackRules
         internal readonly string MetaHash;
         internal readonly string NewestSet;
         internal readonly int CurrentWildPoolVersion;
+        internal readonly IReadOnlyList<string> WildExpansionPackTypes;
         internal readonly IReadOnlyList<string> WildAdmittedIds;
+        private readonly HashSet<string> wildExpansionPackSet;
         private readonly HashSet<string> wildAdmittedSet;
         private readonly Dictionary<string, Pool> pools;
         private readonly Dictionary<int, Pool> wildPools;
+        private readonly Dictionary<string, Dictionary<int, Pool>> wildExpansionPools;
         private readonly Dictionary<string, object> boosters;
 
         internal PackCatalogue(IReadOnlyList<string> types, string newestSet, string metaHash, Dictionary<string, Pool> pools,
-            Dictionary<string, object> boosters, Dictionary<int, Pool> wildPools = null, int currentWildPoolVersion = 0)
+            Dictionary<string, object> boosters, Dictionary<int, Pool> wildPools = null, int currentWildPoolVersion = 0,
+            IReadOnlyList<string> wildExpansionPackTypes = null, Dictionary<string, Dictionary<int, Pool>> wildExpansionPools = null)
         {
             PackTypes = types; NewestSet = newestSet; MetaHash = metaHash; this.pools = pools; this.boosters = boosters;
             this.wildPools = wildPools ?? new Dictionary<int, Pool>();
+            this.wildExpansionPools = wildExpansionPools ?? new Dictionary<string, Dictionary<int, Pool>>(StringComparer.Ordinal);
+            WildExpansionPackTypes = wildExpansionPackTypes ?? Array.AsReadOnly(Array.Empty<string>());
+            wildExpansionPackSet = new HashSet<string>(WildExpansionPackTypes, StringComparer.Ordinal);
             CurrentWildPoolVersion = currentWildPoolVersion;
             var admitted = currentWildPoolVersion > 0 && this.wildPools.TryGetValue(currentWildPoolVersion, out var latestWild)
                 ? latestWild.Cards.Select(c => c.Id).ToArray() : Array.Empty<string>();
@@ -199,14 +218,24 @@ public static class FairPackRules
         }
 
         internal bool IsKnown(string type) => type != null && (type == Legacy || PackTypes.Contains(type));
+        internal bool IsWildExpansionPackType(string type) => type != null && wildExpansionPackSet.Contains(type);
         internal bool IsWildAdmitted(string cardId) => cardId != null && wildAdmittedSet.Contains(cardId);
-        internal bool HasWildPoolVersion(int poolVersion) => wildPools.ContainsKey(poolVersion);
+        internal bool HasWildPoolVersion(string packType, int poolVersion)
+        {
+            if (packType == Wild) return wildPools.ContainsKey(poolVersion);
+            return packType != null && wildExpansionPools.TryGetValue(packType, out var byWave) && byWave.ContainsKey(poolVersion);
+        }
         internal IEnumerable<IReadOnlyList<EngineCard>> HistoricalWildPools(string cardId)
         {
             if (cardId == null) yield break;
             foreach (var pair in wildPools.OrderBy(p => p.Key))
                 if (pair.Value.Cards.Any(c => c.Id == cardId))
                     yield return pair.Value.Cards;
+            foreach (string packType in WildExpansionPackTypes)
+                if (wildExpansionPools.TryGetValue(packType, out var byWave))
+                    foreach (var pair in byWave.OrderBy(p => p.Key))
+                        if (pair.Value.Cards.Any(c => c.Id == cardId))
+                            yield return pair.Value.Cards;
         }
         internal int NativeBoosterId(string type)
         {
@@ -223,6 +252,13 @@ public static class FairPackRules
                 if (!wildPools.TryGetValue(effective, out var wildPool))
                     throw new ArgumentOutOfRangeException(nameof(poolVersion), "Unknown Wild fair-pack pool version.");
                 return wildPool;
+            }
+            if (IsWildExpansionPackType(type))
+            {
+                int effective = poolVersion == 0 ? CurrentWildPoolVersion : poolVersion;
+                if (!wildExpansionPools[type].TryGetValue(effective, out var expPool))
+                    throw new ArgumentOutOfRangeException(nameof(poolVersion), "Unknown Wild expansion fair-pack pool version.");
+                return expPool;
             }
             if (poolVersion != 0) throw new ArgumentOutOfRangeException(nameof(poolVersion), "Non-Wild pack types require poolVersion 0.");
             if (type == null || !pools.ContainsKey(type)) throw new ArgumentOutOfRangeException(nameof(type), "Not a fair-pack type.");
@@ -248,6 +284,14 @@ public static class FairPackRules
                 if (!ByRarity.ContainsKey(r) || ByRarity[r].Length * (r == Rarity.LEGENDARY ? 1 : 2) < 5)
                     throw new InvalidOperationException("Pack manifest cannot fill every rarity without exceeding playset.");
             MaxRarityCount = ByRarity.Values.Max(ids => ids.Length);
+        }
+        internal static bool CanForm(IEnumerable<EngineCard> cards)
+        {
+            var counts = cards.GroupBy(c => c.Rarity).ToDictionary(g => g.Key, g => g.Count());
+            foreach (Rarity r in new[] { Rarity.COMMON, Rarity.RARE, Rarity.EPIC, Rarity.LEGENDARY })
+                if (!counts.TryGetValue(r, out int count) || count * (r == Rarity.LEGENDARY ? 1 : 2) < 5)
+                    return false;
+            return true;
         }
     }
 
@@ -317,6 +361,8 @@ public static class FairPackRules
         // Canonical UTF-8: id LF, comma-separated policy-ordered expansion sets LF, newestSet LF.
         string canonicalMeta = metaId + "\n" + string.Join(",", types.Skip(1)) + "\n" + newestSet + "\n";
         var wildPools = new Dictionary<int, Pool>();
+        var wildExpansionPackTypes = new List<string>();
+        var wildExpansionPools = new Dictionary<string, Dictionary<int, Pool>>(StringComparer.Ordinal);
         int currentWildPoolVersion = 0;
         #if ENGINE_SOURCE
         var installed = Cards.All.Where(c => Cards.IsFormatLegal(c, SabberStoneCore.Enums.FormatType.FT_CLASSIC)).ToArray();
@@ -333,6 +379,27 @@ public static class FairPackRules
             throw new InvalidOperationException("Unsupported Wild fair-pack manifest schemaVersion.");
         currentWildPoolVersion = Convert.ToInt32(wildRoot["currentPoolVersion"]);
         int wildBoosterId = Convert.ToInt32(wildRoot["boosterId"]);
+        var wildExpansions = new List<(string PackType, int SetId, int BoosterId)>();
+        if (wildRoot.TryGetValue("expansions", out var expRaw) && expRaw is List<object> expRows)
+        {
+            var seenExpTypes = new HashSet<string>(StringComparer.Ordinal);
+            var seenExpSets = new HashSet<int>();
+            var usedBoosters = new HashSet<int>(boosters.Values.Select(Convert.ToInt32)) { wildBoosterId, LegacyBoosterId };
+            foreach (Dictionary<string, object> row in expRows)
+            {
+                string expType = (string)row["packType"];
+                int expSetId = Convert.ToInt32(row["setId"]);
+                int expBoosterId = Convert.ToInt32(row["boosterId"]);
+                if (string.IsNullOrEmpty(expType) || expType == Standard || expType == Classic || expType == Wild || expType == Legacy
+                    || pools.ContainsKey(expType) || !seenExpTypes.Add(expType)
+                    || expSetId <= 0 || !seenExpSets.Add(expSetId)
+                    || expBoosterId <= 0 || !usedBoosters.Add(expBoosterId))
+                    throw new InvalidOperationException("Invalid Wild expansion pack definition: " + expType);
+                wildExpansions.Add((expType, expSetId, expBoosterId));
+                wildExpansionPackTypes.Add(expType);
+                wildExpansionPools[expType] = new Dictionary<int, Pool>();
+            }
+        }
         var waves = ((List<object>)wildRoot["waves"]).Cast<Dictionary<string, object>>()
             .OrderBy(w => Convert.ToInt32(w["poolVersion"])).ToArray();
         if (waves.Length == 0 || Convert.ToInt32(waves[waves.Length - 1]["poolVersion"]) != currentWildPoolVersion)
@@ -357,12 +424,28 @@ public static class FairPackRules
                 cumulativeWild.Add(card);
             }
             wildPools.Add(waveVersion, new Pool(cumulativeWild));
+            foreach (var exp in wildExpansions)
+            {
+                var expCards = cumulativeWild.Where(c => (int)c.Set == exp.SetId).ToArray();
+                if (Pool.CanForm(expCards))
+                    wildExpansionPools[exp.PackType].Add(waveVersion, new Pool(expCards));
+            }
         }
         pools.Add(Wild, wildPools[currentWildPoolVersion]);
         boosters[Wild] = wildBoosterId;
-        types = Array.AsReadOnly(types.Concat(new[] { Wild }).ToArray());
+        foreach (var exp in wildExpansions)
+        {
+            if (!wildExpansionPools[exp.PackType].TryGetValue(currentWildPoolVersion, out var latestExpPool))
+                throw new InvalidOperationException("Wild expansion pack cannot fill every rarity at currentPoolVersion: " + exp.PackType);
+            pools.Add(exp.PackType, latestExpPool);
+            boosters[exp.PackType] = exp.BoosterId;
+        }
+        types = Array.AsReadOnly(types.Concat(new[] { Wild }).Concat(wildExpansionPackTypes).ToArray());
+        if (!wildExpansionPackTypes.SequenceEqual(ShippedWildExpansionPackTypes, StringComparer.Ordinal))
+            throw new InvalidOperationException("Wild expansion pack types drifted from the shipped identities.");
 #endif
-        return new PackCatalogue(types, newestSet, Hash(Encoding.UTF8.GetBytes(canonicalMeta)), pools, boosters, wildPools, currentWildPoolVersion);
+        return new PackCatalogue(types, newestSet, Hash(Encoding.UTF8.GetBytes(canonicalMeta)), pools, boosters, wildPools, currentWildPoolVersion,
+            Array.AsReadOnly(wildExpansionPackTypes.ToArray()), wildExpansionPools);
     }
 
     private struct PackRandom

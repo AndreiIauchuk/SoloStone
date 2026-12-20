@@ -331,7 +331,7 @@ internal static class RunProfileChecks
             using var profile = new LocalProfile(legacy);
             var run = profile.RunOf(book);
             var upgraded = XDocument.Load(legacy);
-            Check((int)upgraded.Root.Element("Version") == 27 && run.Difficulty == RunDifficulty.Normal && run.Offer != null
+            Check((int)upgraded.Root.Element("Version") == LocalProfile.SaveVersion && run.Difficulty == RunDifficulty.Normal && run.Offer != null
                 && run.DeckSlots.Select(slot => slot.SlotId).SequenceEqual(Enumerable.Range(1, run.DeckSlots.Count))
                 && run.NextDeckSlotId == run.DeckSlots.Count + 1
                 && profile.RunChapterProgress(book, RunDifficulty.Normal).Single() is { Cleared: true, ClearLoadouts.Count: 0 }

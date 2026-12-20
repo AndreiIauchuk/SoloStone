@@ -2,6 +2,78 @@
   "schemaVersion": 1,
   "currentPoolVersion": 10,
   "boosterId": 714,
+  "expansions": [
+    {
+      "packType": "BLACK_TEMPLE",
+      "setId": 1414,
+      "boosterId": 423
+    },
+    {
+      "packType": "DRAGONS",
+      "setId": 1347,
+      "boosterId": 347
+    },
+    {
+      "packType": "ULDUM",
+      "setId": 1158,
+      "boosterId": 128
+    },
+    {
+      "packType": "DALARAN",
+      "setId": 1130,
+      "boosterId": 49
+    },
+    {
+      "packType": "TROLL",
+      "setId": 1129,
+      "boosterId": 40
+    },
+    {
+      "packType": "BOOMSDAY",
+      "setId": 1127,
+      "boosterId": 38
+    },
+    {
+      "packType": "GILNEAS",
+      "setId": 1125,
+      "boosterId": 31
+    },
+    {
+      "packType": "LOOTAPALOOZA",
+      "setId": 1004,
+      "boosterId": 30
+    },
+    {
+      "packType": "ICECROWN",
+      "setId": 1001,
+      "boosterId": 21
+    },
+    {
+      "packType": "UNGORO",
+      "setId": 27,
+      "boosterId": 20
+    },
+    {
+      "packType": "GANGS",
+      "setId": 25,
+      "boosterId": 19
+    },
+    {
+      "packType": "OG",
+      "setId": 21,
+      "boosterId": 11
+    },
+    {
+      "packType": "TGT",
+      "setId": 15,
+      "boosterId": 10
+    },
+    {
+      "packType": "GVG",
+      "setId": 13,
+      "boosterId": 9
+    }
+  ],
   "waves": [
     {
       "poolVersion": 1,

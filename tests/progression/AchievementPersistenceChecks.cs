@@ -107,7 +107,7 @@ internal static class AchievementPersistenceChecks
         VirtualOwnershipDoesNotQualify(root);
         string path = Path.Combine(root, "achievement-collection.xml");
         string packType = FairPackRules.PackTypes
-            .Where(type => type != FairPackRules.Standard && type != FairPackRules.Legacy && type != FairPackRules.Classic && type != FairPackRules.Wild)
+            .Where(type => type != FairPackRules.Standard && type != FairPackRules.Legacy && type != FairPackRules.Classic && !FairPackRules.IsWildPackType(type))
             .OrderBy(type => FairPackRules.Eligible(type, FairPackRules.RuleVersion).Count)
             .First();
         var sets = FairPackRules.Eligible(packType, FairPackRules.RuleVersion).Select(card => card.Set).ToHashSet();

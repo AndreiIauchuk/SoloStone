@@ -36,7 +36,7 @@ internal static class ShopJsonTests
         }
         if (!FairPackRules.IsKnown(FairPackRules.Wild)) {
             var products = expectedCatalog["Products"]!.AsArray();
-            foreach (var row in products.Where(row => (string?)row!["Id"] == "pack-wild" || (string?)row!["Format"] == LocalProfile.WildFormat).ToArray())
+            foreach (var row in products.Where(row => FairPackRules.IsWildPackType((string?)row!["PackType"]) || (string?)row!["Format"] == LocalProfile.WildFormat).ToArray())
                 products.Remove(row);
         }
         var backs = shop.Products.Where(p => p.Kind == "CardBack").ToArray();
