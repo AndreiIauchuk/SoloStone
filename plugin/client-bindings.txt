@@ -903,6 +903,7 @@ M	Assembly-CSharp	AchievementCategoryDbfRecord	get_Icon	System.String()
 M	Assembly-CSharp	AchievementCategoryDbfRecord	get_Subcategories	System.Collections.Generic.List`1<AchievementSubcategoryDbfRecord>()
 M	Assembly-CSharp	AchievementSubcategoryDbfRecord	get_Icon	System.String()
 M	Assembly-CSharp	AchievementSubcategoryDbfRecord	get_SortOrder	System.Int32()
+M	Assembly-CSharp	Actor	ActivateSpellBirthState	*
 M	Assembly-CSharp	Actor	Destroy	System.Void()
 M	Assembly-CSharp	Actor	GetCard	Card()
 M	Assembly-CSharp	Actor	GetCollider	UnityEngine.Collider()
@@ -914,11 +915,13 @@ M	Assembly-CSharp	Actor	GetPremium	TAG_PREMIUM()
 M	Assembly-CSharp	Actor	GetSpell	*
 M	Assembly-CSharp	Actor	IsColliderEnabled	System.Boolean()
 M	Assembly-CSharp	Actor	IsShown	System.Boolean()
+M	Assembly-CSharp	Actor	SetBlockTextComponentUpdate	System.Void(System.Boolean)
 M	Assembly-CSharp	Actor	SetFullDef	System.Void(DefLoader+DisposableFullDef)
 M	Assembly-CSharp	Actor	SetPortraitMaterial	System.Void(UnityEngine.Material,System.Int32)
 M	Assembly-CSharp	Actor	SetPortraitTexture	System.Void(UnityEngine.Texture)
 M	Assembly-CSharp	Actor	SetPremium	System.Void(TAG_PREMIUM)
 M	Assembly-CSharp	Actor	UpdateAllComponents	System.Void(System.Boolean)
+M	Assembly-CSharp	Actor	UpdateTextComponents	System.Void()
 M	Assembly-CSharp	ActorNames	GetHandActor	System.String(EntityDef,TAG_PREMIUM)
 M	Assembly-CSharp	AdjustBuyingAmount	RefreshQuantity	()
 M	Assembly-CSharp	AdventureChooserTray	BackToGameModes	*
@@ -993,13 +996,16 @@ M	Assembly-CSharp	AssetLoader	LoadAsset	*
 M	Assembly-CSharp	AssetLoader	LoadGameObject	*
 M	Assembly-CSharp	AssetLoader	LoadMaterial	*
 M	Assembly-CSharp	AttackSpellController	ActivateSpellDeathState	(Card)
+M	Assembly-CSharp	AttackSpellController	AddPowerSourceAndTargets	(PowerTaskList)
 M	Assembly-CSharp	AttackSpellController	FinishEverything	()
 M	Assembly-CSharp	AttackSpellController	LaunchAttack	()
 M	Assembly-CSharp	AttackSpellController	LaunchAttack	*
+M	Assembly-CSharp	AttackSpellController	MoveSourceHeroBack	(Card)
 M	Assembly-CSharp	AttackSpellController	OnFinishedTaskList	*
 M	Assembly-CSharp	AttackSpellController	OnHeroMoveBackFinished	()
 M	Assembly-CSharp	AttackSpellController	OnHeroMoveBackFinished	*
 M	Assembly-CSharp	AttackSpellController	OnHeroSourceAttackStateFinished	*
+M	Assembly-CSharp	AttackSpellController	OnProcessTaskList	()
 M	Assembly-CSharp	AttackSpellController	OnProcessTaskList	*
 M	Assembly-CSharp	AttackSpellController	OnSourceAttackStateStarted	*
 M	Assembly-CSharp	AttackSpellController	OnStaticHeroSourceAttackStateFinished	*
@@ -1128,6 +1134,7 @@ M	Assembly-CSharp	CameraUtils	FindFirstByLayer	(System.Int32)
 M	Assembly-CSharp	CameraUtils	FindFirstByLayerMask	UnityEngine.Camera(UnityEngine.LayerMask)
 M	Assembly-CSharp	Card	EnableAttacking	System.Void(System.Boolean)
 M	Assembly-CSharp	Card	GetActor	Actor()
+M	Assembly-CSharp	Card	GetController	Player()
 M	Assembly-CSharp	Card	GetEmoteEntry	EmoteEntry(EmoteType,System.Boolean)
 M	Assembly-CSharp	Card	GetEntity	Entity()
 M	Assembly-CSharp	Card	GetPlaySpell	Spell(System.Int32,System.Boolean)
@@ -1138,6 +1145,7 @@ M	Assembly-CSharp	Card	IsInputEnabled	System.Boolean()
 M	Assembly-CSharp	Card	IsShown	System.Boolean()
 M	Assembly-CSharp	Card	OnActorChanged	(Actor)
 M	Assembly-CSharp	Card	OnActorChanged	*
+M	Assembly-CSharp	Card	OnMetaData	(Network+HistMetaData)
 M	Assembly-CSharp	Card	OverrideCustomDeathSpell	(Spell)
 M	Assembly-CSharp	Card	OverrideCustomDeathSpell	System.Void(Spell)
 M	Assembly-CSharp	Card	ReleaseCardSpell	*
@@ -1148,6 +1156,7 @@ M	Assembly-CSharp	Card	ShowSecretTrigger	()
 M	Assembly-CSharp	Card	SuppressKeywordDeaths	System.Void(System.Boolean)
 M	Assembly-CSharp	Card	TransitionToZone	(Zone,ZoneChange)
 M	Assembly-CSharp	Card	TransitionToZone	*
+M	Assembly-CSharp	Card	TransitionToZone	System.Void(Zone,ZoneChange)
 M	Assembly-CSharp	Card	get_HasCardDef	System.Boolean()
 M	Assembly-CSharp	CardBackDbfRecord	get_Data1	System.Int64()
 M	Assembly-CSharp	CardBackDbfRecord	get_Description	DbfLocValue()
@@ -1660,6 +1669,7 @@ M	Assembly-CSharp	EntityBase	GetClass	TAG_CLASS()
 M	Assembly-CSharp	EntityBase	GetClasses	System.Void(System.Collections.Generic.IList`1<TAG_CLASS>)
 M	Assembly-CSharp	EntityBase	GetControllerId	System.Int32()
 M	Assembly-CSharp	EntityBase	GetCost	System.Int32()
+M	Assembly-CSharp	EntityBase	GetDamage	System.Int32()
 M	Assembly-CSharp	EntityBase	GetEntityId	System.Int32()
 M	Assembly-CSharp	EntityBase	GetHealth	System.Int32()
 M	Assembly-CSharp	EntityBase	GetReferencedTag	(GAME_TAG)
@@ -1674,6 +1684,7 @@ M	Assembly-CSharp	EntityBase	HasTag	System.Boolean(GAME_TAG)
 M	Assembly-CSharp	EntityBase	IsDormant	System.Boolean()
 M	Assembly-CSharp	EntityBase	IsHero	System.Boolean()
 M	Assembly-CSharp	EntityBase	IsSecret	System.Boolean()
+M	Assembly-CSharp	EntityBase	IsWeapon	System.Boolean()
 M	Assembly-CSharp	EntityDef	GetFlavorText	System.String()
 M	Assembly-CSharp	EntityDef	GetReferencedTag	(System.Int32)
 M	Assembly-CSharp	EntityDef	GetReferencedTag	*
@@ -2606,6 +2617,7 @@ M	Assembly-CSharp	Network+HistBlockStart	get_EffectIndex	System.Int32()
 M	Assembly-CSharp	Network+HistBlockStart	get_Entities	System.Collections.Generic.List`1<System.Int32>()
 M	Assembly-CSharp	Network+HistBlockStart	get_SubOption	System.Int32()
 M	Assembly-CSharp	Network+HistBlockStart	get_TriggerKeyword	System.Int32()
+M	Assembly-CSharp	Network+HistMetaData	get_MetaType	PegasusGame.HistoryMeta+Type()
 M	Assembly-CSharp	Network+MassDisenchantResponse	get_Amount	System.Int32()
 M	Assembly-CSharp	Network+MassDisenchantResponse	set_Amount	System.Void(System.Int32)
 M	Assembly-CSharp	Network+Options	get_ID	System.Int32()
@@ -2768,6 +2780,7 @@ M	Assembly-CSharp	PowerProcessor	CreateSwapGameStateSpellController	*
 M	Assembly-CSharp	PowerProcessor	DoCurrentTaskList	()
 M	Assembly-CSharp	PowerProcessor	DoTaskListWithSpellController	(GameState,PowerTaskList,Entity)
 M	Assembly-CSharp	PowerProcessor	EndCurrentTaskList	()
+M	Assembly-CSharp	PowerProcessor	ForEachTaskList	System.Void(System.Action`2<System.Int32,PowerTaskList>)
 M	Assembly-CSharp	PowerProcessor	ForceStopHistoryBlocking	System.Void()
 M	Assembly-CSharp	PowerProcessor	GetCurrentTaskList	PowerTaskList()
 M	Assembly-CSharp	PowerProcessor	GetPowerQueue	PowerQueue()
@@ -2779,11 +2792,13 @@ M	Assembly-CSharp	PowerSpellController	ActivatePowerSpell	*
 M	Assembly-CSharp	PowerSpellController	GetOrCreateEffect	(Card,PowerTaskList)
 M	Assembly-CSharp	PowerSpellController	InitPowerSpell	(CardEffect,Card)
 M	Assembly-CSharp	PowerTask	DoEarlyConcedeTask	System.Void()
+M	Assembly-CSharp	PowerTask	GetPower	Network+PowerHistory()
 M	Assembly-CSharp	PowerTask	IsCompleted	System.Boolean()
 M	Assembly-CSharp	PowerTaskList	GetAttackType	AttackType()
 M	Assembly-CSharp	PowerTaskList	GetBlockStart	Network+HistBlockStart()
 M	Assembly-CSharp	PowerTaskList	GetBlockType	PegasusGame.HistoryBlock+Type()
 M	Assembly-CSharp	PowerTaskList	GetId	System.Int32()
+M	Assembly-CSharp	PowerTaskList	GetOrigin	PowerTaskList()
 M	Assembly-CSharp	PowerTaskList	GetSourceEntity	Entity(System.Boolean)
 M	Assembly-CSharp	PowerTaskList	GetTaskList	System.Collections.Generic.List`1<PowerTask>()
 M	Assembly-CSharp	PowerTaskList	IsComplete	System.Boolean()
@@ -3136,8 +3151,10 @@ M	Assembly-CSharp	Zone	GetCards	System.Collections.Generic.List`1<Card>()
 M	Assembly-CSharp	Zone	IsInputEnabled	System.Boolean()
 M	Assembly-CSharp	Zone	UpdateLayout	System.Void()
 M	Assembly-CSharp	ZoneChange	GetEntity	Entity()
+M	Assembly-CSharp	ZoneChange	GetParentList	ZoneChangeList()
 M	Assembly-CSharp	ZoneChange	GetSourceZone	Zone()
 M	Assembly-CSharp	ZoneChangeList	GetChanges	System.Collections.Generic.List`1<ZoneChange>()
+M	Assembly-CSharp	ZoneChangeList	GetTaskList	PowerTaskList()
 M	Assembly-CSharp	ZoneHand	GetMousedOverCard	()
 M	Assembly-CSharp	ZoneHand	HandEnlarged	System.Boolean()
 M	Assembly-CSharp	ZoneHand	HandleInput	System.Void()
@@ -3310,6 +3327,7 @@ M	UnityEngine.CoreModule	UnityEngine.Object	Instantiate	!!0(!!0,UnityEngine.Tran
 M	UnityEngine.CoreModule	UnityEngine.Object	Instantiate	!!0(!!0,UnityEngine.Vector3,UnityEngine.Quaternion)
 M	UnityEngine.CoreModule	UnityEngine.Object	get_name	System.String()
 M	UnityEngine.CoreModule	UnityEngine.Object	op_Equality	System.Boolean(UnityEngine.Object,UnityEngine.Object)
+M	UnityEngine.CoreModule	UnityEngine.Object	op_Implicit	System.Boolean(UnityEngine.Object)
 M	UnityEngine.CoreModule	UnityEngine.Object	op_Inequality	System.Boolean(UnityEngine.Object,UnityEngine.Object)
 M	UnityEngine.CoreModule	UnityEngine.Object	set_hideFlags	System.Void(UnityEngine.HideFlags)
 M	UnityEngine.CoreModule	UnityEngine.Object	set_name	System.Void(System.String)
@@ -4193,11 +4211,13 @@ T	Assembly-CSharp	Network+DraftRetired
 T	Assembly-CSharp	Network+EntityChoices		
 T	Assembly-CSharp	Network+GameSetup		
 T	Assembly-CSharp	Network+HistBlockStart		
+T	Assembly-CSharp	Network+HistMetaData		
 T	Assembly-CSharp	Network+MassDisenchantResponse		
 T	Assembly-CSharp	Network+Options		
 T	Assembly-CSharp	Network+Options+Option		
 T	Assembly-CSharp	Network+Options+Option+PlayErrorInfo		
 T	Assembly-CSharp	Network+Options+Option+SubOption		
+T	Assembly-CSharp	Network+PowerHistory		
 T	Assembly-CSharp	Network+RewardChest		
 T	Assembly-CSharp	Network+ShopSection		
 T	Assembly-CSharp	Network+UserUI		
@@ -4409,10 +4429,12 @@ T	Assembly-CSharp	Zone
 T	Assembly-CSharp	ZoneChange		
 T	Assembly-CSharp	ZoneChangeList		
 T	Assembly-CSharp	ZoneDeck		
+T	Assembly-CSharp	ZoneGraveyard		
 T	Assembly-CSharp	ZoneHand		
 T	Assembly-CSharp	ZoneMgr		
 T	Assembly-CSharp	ZonePlay		
 T	Assembly-CSharp	ZoneSecret		
+T	Assembly-CSharp	ZoneWeapon		
 T	Assembly-CSharp	floatyObj		
 T	Assembly-CSharp	floatyObj2		
 T	Blizzard.T5.Core	Blizzard.T5.Core.Map`2		

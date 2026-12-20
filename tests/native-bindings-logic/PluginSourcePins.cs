@@ -137,6 +137,7 @@ internal static class PluginSourcePins
             failures.Add("the idle-kick guard must stay trivial and off (InactivePlayerKicker.Update calls it every frame, #185 review)");
         DeckImportPins(root, failures);
         RunModePins(root, failures);
+        WeaponDurabilityAndHandPositionPins(root, failures);
         CollectionUiPins(root, failures);
         ArenaV02Pins(root, failures);
         FeatsDrawerPins(root, failures);
@@ -677,5 +678,22 @@ internal static class PluginSourcePins
             failures.Add("the copy observer must keep and log only a deck code, never other clipboard text");
         foreach (string forbidden in new[] { "systemCopyBuffer =", "CopyToClipboard" })
             if (hooks.Contains(forbidden, StringComparison.Ordinal)) failures.Add("the share observer must never write the clipboard: " + forbidden);
+    }
+
+    private static void WeaponDurabilityAndHandPositionPins(string root, List<string> failures)
+    {
+        string bridge = File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs"));
+        foreach (string required in new[] {
+            "NativeWeaponDurabilityGate.Initialize(harmony, logger);",
+            "NativeWeaponDurabilityGate.Update(OwnsLiveMatch, matchId);",
+            "NativeWeaponDurabilityGate.ResetMatch();" })
+            if (!bridge.Contains(required, StringComparison.Ordinal))
+                failures.Add("ClientBridge lost weapon durability gate wiring: " + required);
+        string probe = File.ReadAllText(Path.Combine(root, "plugin/OfflineProbe.cs"));
+        foreach (string required in new[] {
+            "NativeWeaponDurabilityGate.ApplicationPause(paused);",
+            "NativeWeaponDurabilityGate.ApplicationFocus(focused);" })
+            if (!probe.Contains(required, StringComparison.Ordinal))
+                failures.Add("OfflineProbe lost weapon durability gate focus forwarding: " + required);
     }
 }

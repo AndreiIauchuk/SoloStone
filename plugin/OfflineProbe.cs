@@ -556,6 +556,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
     {
         if (paused) NativeMatchTracker.EndDrag();
         NativeSpellWatchdog.ApplicationPause(paused);
+        NativeWeaponDurabilityGate.ApplicationPause(paused);
         ClientBridge.ChoiceApplicationPause(paused);
         if (paused) NativeCollectionStatus.FlushPendingSeen(true, true);
     }
@@ -563,6 +564,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
     {
         if (!focused) NativeMatchTracker.EndDrag();
         NativeSpellWatchdog.ApplicationFocus(focused);
+        NativeWeaponDurabilityGate.ApplicationFocus(focused);
         ClientBridge.ChoiceApplicationFocus(focused);
     }
     private void OnApplicationQuit() { ClientBridge.CloseMatchJournal(); NativeFxTelemetry.CloseDisk(); NativeCollectionStatus.FlushPendingSeen(true, true); }
