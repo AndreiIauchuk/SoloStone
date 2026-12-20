@@ -557,7 +557,11 @@ namespace SabberStoneCore.Model.Entities
         private static IPlayable PoisonousDamageSource(IPlayable source, bool combat)
         {
             if (combat && source is Hero hero && hero.Weapon?.Poisonous == true) return hero.Weapon;
-            return (source is Minion minion ? minion.Poisonous : source[GameTag.POISONOUS] == 1) ? source : null;
+            if (source is Minion minion) return minion.Poisonous ? minion : null;
+            if (source is Spell && source.Controller != null
+                && (CardSets.Client.WildEffectHooks.PoisonousSpells?.Invoke(source.Controller) ?? false))
+                return source;
+            return source[GameTag.POISONOUS] == 1 ? source : null;
         }
 
 		/// <summary>

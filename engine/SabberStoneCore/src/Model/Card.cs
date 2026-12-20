@@ -1202,6 +1202,17 @@ namespace SabberStoneCore.Model
 			return clone;
 		}
 
+        internal Card WithBaseStats(int attack, int health, GameTag? extraTag = null, int extraValue = 0)
+        {
+            var result = Clone();
+            result.ATK = attack;
+            result.Health = health;
+            result.Tags[GameTag.ATK] = attack;
+            result.Tags[GameTag.HEALTH] = health;
+            if (extraTag.HasValue) result.Tags[extraTag.Value] = extraValue;
+            return result;
+        }
+
         internal Card WithVisibleBase(Card visible, Dictionary<GameTag, int> tags)
         {
             // Keep the visible definition's recipe metadata; allocation must not reveal how it was generated.

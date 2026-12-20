@@ -188,6 +188,8 @@ namespace SabberStoneCore.Model.Entities
 			HasLifeSteal = false;
 			Poisonous = false;
 			this[GameTag.REBORN] = 0;
+			// Spellburst is silenceable text: the icon clears with the tag, and the listener dies with ActivatedTrigger below.
+			if (this[GameTag.SPELLBURST] > 0) this[GameTag.SPELLBURST] = 0;
 			//CantBeTargetedByHeroPowers = false;
 			CantBeTargetedBySpells = false;
 			IsImmune = false;

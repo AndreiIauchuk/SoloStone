@@ -1227,6 +1227,24 @@ namespace SabberStoneCore.Model
 			TriggerManager.OnTurnStartTrigger(CurrentPlayer);
 			ProcessTasks();
 
+			// A start-of-turn effect (e.g. Sphere of Sapience) suspended on a player decision:
+			// park the phase before the natural MAIN_START draw; the answer resumes only the tail.
+			if (Resolution.HasSuspendedEffect)
+			{
+				this[Objectives.ObjectiveState.PendingStart] = 2;
+				return;
+			}
+
+			FinishMainStartTriggers();
+		}
+
+		/// <summary>
+		/// The tail of <see cref="MainStartTriggers"/>: deaths, the trigger history block and the step
+		/// transition that leads to the natural turn draw. Also the resume path when a start-of-turn
+		/// decision (PendingStart == 2) is answered.
+		/// </summary>
+		public void FinishMainStartTriggers()
+		{
 			if (History)
 				PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, CurrentPlayer.Id, "", 8, 0, effectIndex: -1));
 
