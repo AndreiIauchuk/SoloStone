@@ -88,7 +88,7 @@ internal static class Program
             if (definition.Id == "loot") Check(definition.Client.BossCardBack == 119, "loot: bosses use the Candle King card back (119)");
 
             var ids = definition.Classes.SelectMany(c => c.AllCards())
-                .Concat(definition.Bosses.SelectMany(b => b.AllCards()))
+                .Concat(definition.Bosses.SelectMany(b => b.AllCards().Concat(b.Deck).Concat(b.HeroicDeck)))
                 .Concat(definition.Buckets.SelectMany(b => b.Cards.Concat(new[] { b.Title })))
                 .Concat(definition.BonusChallenge?.AllCards() ?? Enumerable.Empty<string>())
                 .Concat(definition.ExtraCards ?? Enumerable.Empty<string>())
@@ -112,11 +112,11 @@ internal static class Program
                 EngineCard hero = Find(boss.Hero);
                 Check(hero.Type == CardType.HERO, boss.Id + ": " + boss.Hero + " is a hero card");
                 EngineCard power = EngineCards.FromAssetId(hero[GameTag.HERO_POWER]);
-                Check(power != null && power.Id == boss.HeroPower, boss.Id + ": heroPower " + boss.HeroPower + " is the hero's own (" + power?.Id + ")");
-                Check(boss.Source.StartsWith("https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), boss.Id + ": names its wiki source");
+                Check(boss.TavernHost || power != null && power.Id == boss.HeroPower, boss.Id + ": heroPower " + boss.HeroPower + " is the hero's own (" + power?.Id + ")");
+                Check(boss.Source.StartsWith(definition.Id == "dalaran-heist" ? "https://" : "https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), boss.Id + ": names its wiki source");
             }
             foreach (RunBucket bucket in definition.Buckets)
-                Check(bucket.Source.StartsWith("https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), bucket.Id + ": names its wiki source");
+                Check(bucket.Source.StartsWith(definition.Id == "dalaran-heist" ? "https://" : "https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), bucket.Id + ": names its wiki source");
 
             RunAdmission admission = RunAdmission.Evaluate(definition, Playable, Labelled, RunClassCards.ClassCards);
             Check(admission.IsReady == (admission.Problems().Count == 0), definition.Id + ": readiness agrees with its problems");
@@ -657,10 +657,12 @@ internal static class Program
                 ids.AddRange(cls.Deck);
                 if (cls.StartingBoard != null) ids.AddRange(cls.StartingBoard);
             }
-            foreach (var bucket in definition.Buckets) ids.AddRange(bucket.Cards);
+            var admission = RunAdmission.Evaluate(definition, Playable, Labelled);
+            foreach (var bucket in definition.Buckets)
+                ids.AddRange(bucket.SampleDistinct ? admission.Pool(bucket) : bucket.Cards);
             foreach (var boss in definition.Bosses)
             {
-                ids.AddRange(boss.Deck);
+                ids.AddRange(boss.HeistDeck ? boss.Deck.Concat(boss.HeroicDeck).Where(id => Playable(id) && Playable(RunEncounterSpec.CurrentPrinting(id))) : boss.Deck);
                 ids.AddRange(boss.Board);
                 ids.AddRange(boss.PlayerHand);
                 if (boss.StartingWeapon != null) ids.Add(boss.StartingWeapon);

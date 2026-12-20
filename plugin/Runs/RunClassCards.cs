@@ -9,7 +9,7 @@ using System.Linq;
 // VAN_ cards (legal in the Classic format only), so no extra filtering is needed here.
 public static class RunClassCards
 {
-    public static IEnumerable<string> ClassCards(string cardClass) =>
+    internal static IEnumerable<SabberStoneCore.Model.Card> Eligible(string cardClass) =>
         SabberStoneCore.Model.Cards.All.Where(c =>
             SabberStoneCore.Model.Cards.IsFormatLegal(c, SabberStoneCore.Enums.FormatType.FT_WILD)
             && c.Class.ToString() == cardClass)
@@ -21,6 +21,9 @@ public static class RunClassCards
             // the general class pools.
             .Where(c => !SabberStoneCore.Model.GenerationBans.DraftExcluded(c))
 #endif
+            .OrderBy(c => c.Id, StringComparer.Ordinal);
+
+    public static IEnumerable<string> ClassCards(string cardClass) => Eligible(cardClass)
             .GroupBy(c => c.Name).Select(g => g.Select(c => c.Id).OrderBy(id => id, StringComparer.Ordinal).First())
             .OrderBy(id => id, StringComparer.Ordinal).ToList();
 }

@@ -55,7 +55,7 @@ public static class RunSaveData
     public const int BossesDefeated = 13, DeckCardList = 14, DeckClass = 15, BossesFoughtList = 18, NextBossFight = 19,
         LootOptionA = 23, LootOptionB = 24, LootOptionC = 25, TreasureOption = 26, IsRunActive = 81, BossLostTo = 100,
         ChosenLoot = 101, ChosenTreasure = 102, NextBossHealth = 123, HeroHealth = 130, SeenRunComplete = 168,
-        HeroId = 155, HeroPowerId = 156, FirstTavern = 227, SecondTavern = 228, ScenarioOverride = 266,
+        HeroId = 155, HeroPowerId = 156, FirstTavern = 227, SecondTavern = 228, TotalBossWins = 248, TotalRunWins = 249, ScenarioOverride = 266,
         PowerWingWins = 299, DeckWingWins = 304, HeroWingWins = 309, EnchantSlots = 368, Enchantments = 369,
         Food = 370, ScenarioId = 375, CurrentHeroPower = 376, FinalBossHealth = 439,
         TreasureWingWins = 478, HeroCardDbId = 817, IsRunRetired = 662;
@@ -85,13 +85,19 @@ public static class RunSaveData
     // health: a hero card's Health.
     public static IReadOnlyDictionary<int, long[]> Project(RunDefinition definition, RunState run, IEnumerable<RunClassWinCount> wins,
         int playerHealth, Func<string, int> dbf, Func<string, int> classId, Func<string, int> health, string previewFirstBoss = null, IEnumerable<LocalRunChapterProgress> progress = null,
-        RunDifficulty difficulty = RunDifficulty.Normal)
+        RunDifficulty difficulty = RunDifficulty.Normal, IReadOnlyList<string> chapterPreviews = null)
     {
         var values = Owned().ToDictionary(subkey => subkey, subkey => new long[0]);
         if (!definition.Enabled) return values;
         long[] Ids(IEnumerable<string> cards) => cards.Select(id => (long)dbf(id)).ToArray();
         long[] Heroes(IEnumerable<string> bosses) => Ids(bosses.Select(id => definition.Boss(id).Hero));
-        foreach (RunClassWinCount win in wins ?? Enumerable.Empty<RunClassWinCount>())
+        var classWins = (wins ?? Enumerable.Empty<RunClassWinCount>()).ToList();
+        if (definition.UsesClientLoadouts)
+        {
+            values[TotalBossWins] = new long[] { classWins.Sum(win => (long)win.Bosses) };
+            values[TotalRunWins] = new long[] { classWins.Sum(win => (long)win.Runs) };
+        }
+        foreach (RunClassWinCount win in classWins)
             if (ClassWinSubkeys.TryGetValue(win.Class, out int[] keys))
             {
                 values[keys[0]] = new long[] { win.Bosses };
@@ -141,7 +147,13 @@ public static class RunSaveData
                 values[HeroHealth] = new long[] { startHealth };
                 values[DeckCardList] = Ids(start.Deck.Concat(start.StartingPassives ?? Array.Empty<string>()));
             }
-            if (previewFirstBoss != null)
+            if (chapterPreviews != null)
+            {
+                values[NextBossFight] = chapterPreviews.Select(id => id == null ? 0L : dbf(definition.Boss(id).Hero)).ToArray();
+                var chapter = definition.Chapters[0];
+                values[NextBossHealth] = new long[] { definition.RoundsFor(chapter.Id)[0].BossHealth };
+            }
+            else if (previewFirstBoss != null)
             {
                 RunBoss first = definition.Boss(previewFirstBoss);
                 values[NextBossFight] = new long[] { dbf(first.Hero) };
@@ -178,10 +190,10 @@ public static class RunSaveData
             if (run.NextBoss != null)
             {
                 RunTavern tavern = definition.Tavern(run.ChapterId, run.PendingTavernId);
-                RunBoss boss = definition.Boss(tavern?.HostBossId ?? run.NextBoss);
+                RunBoss boss = definition.Boss(RunEngine.TavernHost(run, tavern) ?? run.NextBoss);
                 values[ScenarioOverride] = new long[] { tavern?.Mission(run.Difficulty) ?? 0 };
-                values[NextBossFight] = new long[] { dbf(boss.Hero) };
-                values[NextBossHealth] = new long[] { tavern == null ? RunEngine.EffectiveBossHealth(run, boss, health(boss.Hero))
+                values[NextBossFight] = Enumerable.Repeat((long)dbf(boss.Hero), definition.UsesClientLoadouts ? definition.Chapters.Count : 1).ToArray();
+                values[NextBossHealth] = new long[] { tavern == null ? RunEngine.EffectiveBossHealth(definition, run, boss, health(boss.Hero))
                     : boss.Health > 0 ? boss.Health : health(boss.Hero) };
             }
             if (run.Offer != null && run.Offer.Kind == RunRewardKind.Loot)

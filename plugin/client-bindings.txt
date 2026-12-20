@@ -1004,6 +1004,10 @@ M	Assembly-CSharp	AdventureDungeonCrawlPlayMat	GetPlayMatState	AdventureDungeonC
 M	Assembly-CSharp	AdventureLocationSelectBook	PlayButtonRelease	(UIEvent)
 M	Assembly-CSharp	AdventureLocationSelectBook	PlayButtonRelease	System.Void(UIEvent)
 M	Assembly-CSharp	AdventureProgressMgr	CanPlayScenario	*
+M	Assembly-CSharp	AdventureProgressMgr	CreateOrUpdateProgress	*
+M	Assembly-CSharp	AdventureProgressMgr	CreateOrUpdateWingAck	*
+M	Assembly-CSharp	AdventureProgressMgr	CreateOrUpdateWingFlags	*
+M	Assembly-CSharp	AdventureProgressMgr	Get	AdventureProgressMgr()
 M	Assembly-CSharp	AdventureProgressMgr	GetRewardsForDefeatingScenario	*
 M	Assembly-CSharp	AdventureProgressMgr	HasDefeatedScenario	*
 M	Assembly-CSharp	AdventureProgressMgr	IsWingEventActive	*
@@ -4683,3 +4687,11 @@ T	blizzard.bgsclient	PegasusUtil.MedalInfoData
 T	blizzard.bgsclient	PegasusUtil.ProductType		
 T	blizzard.bgsclient	PegasusUtil.RewardTrackXpChange		
 T	blizzard.bgsclient	PegasusUtil.SaveArenaDeckResponse		
+M	Assembly-CSharp	AdventureUtils	GetHeroPowersForAdventureAndClass	*
+M	Assembly-CSharp	AdventureUtils	GetDecksForAdventureAndClass	*
+M	Assembly-CSharp	AdventureUtils	AdventureHeroPowerIsUnlocked	*
+M	Assembly-CSharp	AdventureUtils	AdventureDeckIsUnlocked	*
+M	Assembly-CSharp	AdventureHeroPowerDbfRecord	get_CardId	System.Int32()
+M	Assembly-CSharp	AdventureDeckDbfRecord	get_DeckId	System.Int32()
+M	Assembly-CSharp	DeckCardDbfRecord	get_DeckId	System.Int32()
+M	Assembly-CSharp	DeckCardDbfRecord	get_CardId	System.Int32()

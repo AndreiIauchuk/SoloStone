@@ -65,6 +65,9 @@ internal static class RunCatalog
         // Parsed lazily, one resource at a time, so a resource is checked against the ones before it as it is read.
         IReadOnlyList<RunDefinition> definitions = CheckDefinitions(assembly.GetManifestResourceNames()
             .Where(n => n.StartsWith(Prefix, StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal)
+#if !ENGINE_SOURCE
+            .Where(n => n != Prefix + "dalaran-heist-v1.json")
+#endif
             .Select(name =>
             {
                 using (Stream stream = assembly.GetManifestResourceStream(name))

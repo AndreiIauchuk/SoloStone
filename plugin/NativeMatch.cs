@@ -1754,7 +1754,9 @@ public sealed class NativeMatch
     private Random timeoutRandom;
     private readonly HashSet<int> expiredHumanOptions = new HashSet<int>();
     private readonly HashSet<int> expiredHumanChoices = new HashSet<int>();
-    private int HumanTurnSeconds => Game.CurrentPlayer[GameTag.TIMEOUT] == 15 ? 15 : Game.Turn <= 2 ? 45 : 75;
+    // Norroa's power advertises 30 seconds, including the client's five-second animation allowance.
+    private bool NorroaTurnLimit => Game.Player2.Hero.HeroPower.Card.Id == "DALA_BOSS_43p" && Game.Player1[GameTag.TIMEOUT] == 30;
+    private int HumanTurnSeconds => Game.CurrentPlayer[GameTag.TIMEOUT] == 15 ? 15 : NorroaTurnLimit ? 25 : Game.Turn <= 2 ? 45 : 75;
     private long TimerNow => TurnTimerClock?.Invoke() ?? MonotonicMilliseconds;
 
     private void NoteHumanTimerAction()
@@ -1777,7 +1779,7 @@ public sealed class NativeMatch
     {
         send(19, new NativePowerHistory { List = new List<PowerHistoryData> {
             new PowerHistoryData { TagChange = new PegasusGame.PowerHistoryTagChange {
-                Entity = Game.Player1.Id, Tag = (int)GameTag.TIMEOUT, Value = seconds } }
+                Entity = Game.Player1.Id, Tag = (int)GameTag.TIMEOUT, Value = NorroaTurnLimit && seconds == 25 ? 30 : seconds } }
         } });
     }
 
@@ -1854,7 +1856,7 @@ public sealed class NativeMatch
         timedTurn = Game.Turn;
         npcClockPausedAt = -1;
         humanActed = false;
-        humanShortFuse = PlayerTurnTimerEnabled && Game.CurrentPlayer == Game.Player1 && humanAfk;
+        humanShortFuse = PlayerTurnTimerEnabled && Game.CurrentPlayer == Game.Player1 && humanAfk && !NorroaTurnLimit;
         humanTurnStarted = now;
         humanTimeoutTag = Game.Player1[GameTag.TIMEOUT];
         turnDeadline = Game.CurrentPlayer == Game.Player1 && PlayerTurnTimerEnabled

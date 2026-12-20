@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 #if ENGINE_SOURCE
 using SabberStoneCore.CardSets.Client;
+using SabberStoneCore.CardSets.Client.Adventures.SharedAdventure;
 #endif
 
 // A run's next boss fight as the match to build: the player's run deck and hero at the run's Health with its passive
@@ -50,6 +51,7 @@ public static class RunEncounterSpec
             PlayerBoard = encounter.PlayerBoard.Count == 0 ? null : Printed(encounter.PlayerBoard),
             PlayerHand = encounter.Boss.PlayerHand.Count == 0 ? null : Printed(encounter.Boss.PlayerHand),
             NpcHero = encounter.Boss.Hero,
+            NpcHeroPower = definition.UsesClientLoadouts || boss.HeroicHeroPower != null ? boss.PowerFor(encounter.Difficulty) : null,
             NpcHeroSkin = encounter.Boss.HeroSkin,
             NpcDeck = Printed(boss.MirrorsPlayerDeck ? encounter.Deck : boss.Deck),
             NpcHasNoDeck = (boss.MirrorsPlayerDeck ? encounter.Deck : boss.Deck).Count == 0,
@@ -62,7 +64,23 @@ public static class RunEncounterSpec
             SkipMulligan = boss.SkipMulligan,
             PreserveBossVoice = boss.PreserveBossVoice,
 #if ENGINE_SOURCE
-            PreOpeningSetup = boss.PreOpeningSetup == null ? null : new System.Action<SabberStoneCore.Model.Game>(game => boss.PreOpeningSetup(game, phase)),
+            PreOpeningSetup = boss.PreOpeningSetup == null && !definition.UsesClientLoadouts ? null
+                : new System.Action<SabberStoneCore.Model.Game>(game =>
+                {
+                    if (definition.UsesClientLoadouts)
+                    {
+                        game[SabberStoneCore.Enums.GameTag.IS_ADVENTURE_SCENARIO] = 1;
+                        if (encounter.Twist != null)
+                            SabberStoneCore.Actions.StartOfGameRules.AddLoadout(game.Player1, new[] { encounter.Twist });
+                        if (encounter.Kind == RunEncounterKind.Tavern)
+                        {
+                            game[SabberStoneCore.Enums.GameTag.PUZZLE_MODE] = 1;
+                            game.Player1.HeroPowerDisabled = game.Player2.HeroPowerDisabled = true;
+                            AdventureHeroPowers.Activate(game.Player2);
+                        }
+                    }
+                    boss.PreOpeningSetup?.Invoke(game, phase);
+                }),
             OpeningChoice = boss.OpeningChoice,
 #endif
             NpcStartingMana = encounter.BossStartingMana,

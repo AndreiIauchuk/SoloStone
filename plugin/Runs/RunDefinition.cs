@@ -16,6 +16,7 @@ public sealed class RunChapter
     public int Scenario { get; }
 
     public int HeroicScenario, Wing, WingOffset;
+    public string Name, Twist;
     public bool FixedTwist, HeroicRequiresNormalClear, PersistBossHealth;
     public string PersistentBossId;
     internal bool Checkpoints(string bossId) => PersistBossHealth && (PersistentBossId == null || PersistentBossId == bossId);
@@ -31,7 +32,7 @@ public sealed class RunChapter
 
 public sealed class RunTavern
 {
-    public string Id, HostBossId;
+    public string Id, HostBossId, AlternateHostBossId;
     public int Scenario, HeroicScenario, AfterRound;
     public bool OnEscape, ReplaceBossOnEscape;
     public int Mission(RunDifficulty difficulty) => difficulty == RunDifficulty.Heroic ? HeroicScenario : Scenario;
@@ -71,7 +72,8 @@ public sealed class RunRound
     public int Number;
     // Offered after winning this round, in order (the client shows a pending treasure before pending loot).
     public IReadOnlyList<RunRewardKind> Rewards;
-    public int BossStartingMana;
+    public int BossStartingMana, BossHealth;
+    public IReadOnlyList<string> BossIds;
     // Optional non-linear player starting Health for this round (0 uses BaseHealth + HealthPerWin * wins).
     public int PlayerHealth;
     // Cards automatically added to the run deck upon winning this round (e.g. League of Explorers: Revived! Explorers).
@@ -102,7 +104,13 @@ public sealed class RunBoss
 {
     // Family: the forms of one boss (Dungeon Run's later-round bosses are separate hero cards, e.g. Blackseed at 40 Health
     // with Evolvomancy and at 60 with Greater Evolution). A run fights at most one boss of a family. Defaults to the id.
-    public string Id, Family, Hero, HeroPower, Source;
+    public string Id, Family, Hero, HeroPower, HeroicHeroPower, Source;
+    public bool HeistDeck;
+    public IReadOnlyList<string> HeroicDeck = Array.Empty<string>();
+    public IReadOnlyList<int> SampleSizes = Array.Empty<int>();
+    public int LowerRoundTrim;
+
+    public string PowerFor(RunDifficulty difficulty) => difficulty == RunDifficulty.Heroic ? HeroicHeroPower ?? HeroPower : HeroPower;
     public IReadOnlyList<int> Rounds;
     // How often the boss comes up against the others of its round: the chance is weight / the round's total (default 4;
     // the Treasure Vault, a rare bonus encounter, has 1).
@@ -146,9 +154,10 @@ public sealed class RunBoss
     {
         yield return Hero;
         yield return HeroPower;
+        if (HeroicHeroPower != null) yield return HeroicHeroPower;
         if (StartingWeapon != null) yield return StartingWeapon;
         if (TreasureDrop != null) yield return TreasureDrop;
-        foreach (string id in Deck) yield return id;
+        if (!HeistDeck) foreach (string id in Deck.Concat(HeroicDeck)) yield return id;
         foreach (string id in Board) yield return id;
         foreach (string id in PlayerHand) yield return id;
     }
@@ -193,7 +202,7 @@ public sealed class RunBucket
     // "pool": "class" (Dungeon Run's Mage, Priest and Warlock "Unique" bundles): the bundle draws from the listed cards and
     // every deckable Wild collectible card of the class (RunClassCards: playable Hero cards in, hero portraits, hero skins
     // and Classic VAN_ cards out), three different cards the run deck does not hold yet.
-    public bool ClassPool;
+    public bool ClassPool, SampleDistinct;
 }
 
 // A cosmetic the run mode grants once (retail Dungeon Run: the Candle King card back for a run won with every class).
@@ -209,6 +218,7 @@ public sealed class RunDefinition
     // An authored switch, read once with the catalog. It never changes card registration or save validation.
     public bool Enabled { get; private set; } = true;
     public IReadOnlyList<RunChapter> Chapters { get; private set; } = Array.Empty<RunChapter>();
+    internal bool UsesClientLoadouts => Id == "dalaran-heist";
     public bool RequiresFullAdmission { get; private set; }
     public const string Schema = "solostone.run/1";
     // The classes a run can be played with (CardClass names).
@@ -260,6 +270,7 @@ public sealed class RunDefinition
             var row = NpcWorldJson.Object(item);
             visits.Add(new RunTavern {
                 Id = Slug(NpcWorldJson.Text(row, "id"), "tavern.id"),
+                AlternateHostBossId = NpcWorldJson.Text(row, "alternateHost", false) is string host ? Slug(host, "tavern.alternateHost") : null,
                 HostBossId = Slug(NpcWorldJson.Text(row, "host"), "tavern.host"),
                 Scenario = Positive(NpcWorldJson.Integer(row, "scenario"), "tavern.scenario"),
                 HeroicScenario = heroic ? Positive(NpcWorldJson.Integer(row, "heroicScenario"), "tavern.heroicScenario") : 0,
@@ -285,6 +296,8 @@ public sealed class RunDefinition
             rounds.Add(new RunRound {
                 Number = number,
                 Rewards = NpcWorldJson.Strings(row, "rewards", true).Select(RewardKind).ToList(),
+                BossHealth = NonNegative(NpcWorldJson.Integer(row, "bossHealth", 0), "rounds.bossHealth"),
+                BossIds = row.ContainsKey("bosses") ? Unique(NpcWorldJson.Strings(row, "bosses"), "rounds.bosses") : null,
                 BossStartingMana = NonNegative(NpcWorldJson.Integer(row, "bossStartingMana", 0), "rounds.bossStartingMana"),
                 PlayerHealth = NonNegative(NpcWorldJson.Integer(row, "playerHealth", 0), "rounds.playerHealth"),
                 DeckGrants = CardIds(NpcWorldJson.Strings(row, "deckGrants"), "rounds." + number + ".deckGrants", true),
@@ -378,6 +391,14 @@ public sealed class RunDefinition
             && (difficulty != RunDifficulty.Heroic || !chapter.HeroicRequiresNormalClear || normalCleared?.Contains(chapter.Id) == true);
     }
 
+    internal IEnumerable<RunBoss> BossesFor(string chapterId, int round)
+    {
+        var roster = Chapter(chapterId)?.BossIds;
+        var roundIds = RoundsFor(chapterId)[round - 1].BossIds;
+        return Bosses.Where(b => !b.TavernHost && (roster == null || roster.Contains(b.Id))
+            && (roundIds == null || roundIds.Contains(b.Id)) && b.Rounds.Contains(round));
+    }
+
     public RunRound Round(int number) => Rounds[number - 1];
     public RunClassStart ClassStart(string cls) => Classes.FirstOrDefault(c => c.Class == cls);
     public RunBoss Boss(string id) => Bosses.FirstOrDefault(b => b.Id == id);
@@ -424,6 +445,9 @@ public sealed class RunDefinition
             Name = NonEmpty(NpcWorldJson.Text(root, "name"), "name"),
             Source = NonEmpty(NpcWorldJson.Text(root, "source"), "source"),
         };
+#if ENGINE_SOURCE
+        if (definition.Id == HeistCatalog.Id) HeistCatalog.Populate(root);
+#endif
         var client = NpcWorldJson.Object(root.TryGetValue("client", out object clientValue) ? clientValue : null);
         var extraWings = NpcWorldJson.List(client, "extraWings", false).Cast<object>()
             .Select(w => Positive(w is long l && l >= int.MinValue && l <= int.MaxValue ? (int)l : throw new InvalidDataException("Expected integer in client.extraWings"), "client.extraWings"))
@@ -514,7 +538,12 @@ public sealed class RunDefinition
                 Family = family == null ? id : Slug(family, id + ".family"),
                 Hero = CardId(NpcWorldJson.Text(row, "hero"), id + ".hero"),
                 HeroPower = CardId(NpcWorldJson.Text(row, "heroPower"), id + ".heroPower"),
+                HeroicHeroPower = NpcWorldJson.Text(row, "heroicHeroPower", false) is string heroicPower ? CardId(heroicPower, id + ".heroicHeroPower") : null,
                 Source = NonEmpty(NpcWorldJson.Text(row, "source"), id + ".source"),
+                HeistDeck = NpcWorldJson.Boolean(row, "heistDeck", false),
+                HeroicDeck = Counted(NpcWorldJson.List(row, "heroicDeck", false), id + ".heroicDeck", true),
+                SampleSizes = NpcWorldJson.List(row, "sampleSizes", false).Cast<object>().Select(size => RoundNumber(size, 60, id)).ToArray(),
+                LowerRoundTrim = NonNegative(NpcWorldJson.Integer(row, "lowerRoundTrim", 0), id + ".lowerRoundTrim"),
                 Rounds = bossRounds, TavernHost = tavernHost,
                 SkipMulligan = NpcWorldJson.Boolean(row, "skipMulligan", false),
                 PreserveBossVoice = NpcWorldJson.Boolean(row, "preserveBossVoice", false),
@@ -559,6 +588,7 @@ public sealed class RunDefinition
                 Cards = BucketCards(CardIds(NpcWorldJson.Strings(row, "cards", true), id + ".cards", false),
                     CardIds(NpcWorldJson.Strings(row, "excluded"), id + ".excluded", true), id, out var excluded),
                 Excluded = excluded,
+                SampleDistinct = NpcWorldJson.Boolean(row, "sampleDistinct", false),
                 ClassPool = BucketPool(NpcWorldJson.Text(row, "pool", false), id),
                 GuaranteedCard = NpcWorldJson.Text(row, "guaranteedCard", false),
                 ChosenWeight = DraftWeight(NpcWorldJson.Integer(row, "chosenWeight", DefaultWeight), id + ".chosenWeight"),
@@ -604,6 +634,8 @@ public sealed class RunDefinition
                     HeroicScenario = ids.HeroicMode == 0 ? 0 : Positive(NpcWorldJson.Integer(row, "heroicScenario"), id + ".heroicScenario"),
                     Wing = NonNegative(NpcWorldJson.Integer(row, "wing", 0), id + ".wing"),
                     WingOffset = NonNegative(NpcWorldJson.Integer(row, "wingOffset", Math.Min(chapters.Count, 4)), id + ".wingOffset"),
+                    Name = NpcWorldJson.Text(row, "name", false),
+                    Twist = NpcWorldJson.Text(row, "twist", false) is string twist ? CardId(twist, id + ".twist") : null,
                     FixedTwist = NpcWorldJson.Boolean(row, "fixedTwist", false),
                     PersistBossHealth = NpcWorldJson.Boolean(row, "persistBossHealth", false),
                     PersistentBossId = NpcWorldJson.Text(row, "persistentBoss", false),
@@ -621,7 +653,11 @@ public sealed class RunDefinition
                         || chapter.BossIds != null && !chapter.BossIds.Contains(chapter.PersistentBossId)))
                     || (chapter.PersistBossHealth && bosses.Where(b => !b.TavernHost && chapter.Checkpoints(b.Id)
                         && (chapter.BossIds == null || chapter.BossIds.Contains(b.Id))).Any(b => b.Health <= 0))
+                    || (chapter.Rounds ?? rounds).Any(round => round.BossIds != null &&
+                        (round.BossIds.Count == 0 || round.BossIds.Any(bossId =>
+                            !(definition.Boss(bossId) is RunBoss boss) || boss.TavernHost || !boss.Rounds.Contains(round.Number))))
                     || chapter.Taverns.Any(t => definition.Boss(t.HostBossId)?.TavernHost != true
+                        || t.AlternateHostBossId != null && definition.Boss(t.AlternateHostBossId)?.TavernHost != true
                         || (!t.OnEscape && (t.AfterRound < 1 || t.AfterRound >= (chapter.Rounds ?? rounds).Count))))
                     throw new InvalidDataException(id + ": invalid wing offset, boss roster or tavern schedule.");
                 chapters.Add(chapter);

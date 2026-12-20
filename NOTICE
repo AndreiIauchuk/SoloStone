@@ -22,7 +22,7 @@ LICENSE-ADDITIONAL-PERMISSION.md. It does not apply to files in section 2.
 
 Our documentation (README.md, AGENTS.md, docs/INSTALL.md, docs/BUILDING.md, docs/TESTING.md, docs/GIT.md,
 .github/SECURITY.md, .github/CONTRIBUTING.md and this file) and our own data files are licensed under CC BY 4.0
-(LICENSES/CC-BY-4.0.txt). The card data files (section 5) are not.
+(LICENSES/CC-BY-4.0.txt). The card data files (section 5) and the data/adventure/ files (see section 2) are not.
 
 
 One file inside our own tests is not ours: tests/shared/MiniJSON.cs is MiniJSON, a JSON reader and writer by Calvin
@@ -61,6 +61,20 @@ project's history is at the address above. Every file in engine/ that came from 
 copyright header.
 
 Files inside engine/ that we added are not covered by the additional permission (see section 1).
+
+The Dalaran Heist adventure (the data/adventure/ encounter scripts and run data, and the parts of the engine and
+plugin that drive it) adapts work from OpenHS Server, a Hearthstone server project.
+
+  Project:     https://github.com/Renovice/OpenHS-Server
+  Copyright:   Renovice and OpenHS Server contributors
+  Licence:     GNU Affero General Public License version 3 (or later). The licence text is in LICENSE.
+  Taken from:  commit 7e41397fe54a27bdf2471c41787e545d92ec59f9 (2026-11-14), specifically Server/data/heist/
+               (boss-pools.json, treasures.json, boss-decks.json and loot-pools.json), from which
+               data/adventure/heist-pools.txt, data/adventure/heist/boss-decks.json and
+               data/adventure/heist/loot-bundles.json were adapted.
+
+SoloStone contributors adapted the encounter scripts and run data to SoloStone's offline rules engine, run saves
+and encounter handling; the adaptations are licensed like the rest of our own files (see section 1).
 
 Inherited notices inside the engine:
   - engine/SabberStoneCore/src/Config/DeckSerializer.cs comes from HearthDb (https://github.com/HearthSim/HearthDb),

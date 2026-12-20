@@ -136,13 +136,42 @@ internal static class NativeRunModes
     }
 
     private static readonly System.Reflection.FieldInfo SelectedMission = AccessTools.Field(typeof(AdventureConfig), "m_SelectedMission");
+    private static readonly System.Reflection.MethodInfo WingProgressMethod = AccessTools.Method(typeof(AdventureProgressMgr), "CreateOrUpdateProgress");
+    private static readonly System.Reflection.MethodInfo WingFlagsMethod = AccessTools.Method(typeof(AdventureProgressMgr), "CreateOrUpdateWingFlags");
+    private static readonly System.Reflection.MethodInfo WingAckMethod = AccessTools.Method(typeof(AdventureProgressMgr), "CreateOrUpdateWingAck");
     private static (int Adventure, int Mode) lastSelection;
     private static RunSelection selection = new RunSelection();
+
+    // Seed chapter progress, owned flags and ack=1 so the native chapter book shows unlocked chapters without replaying
+    // "Chapter Unlocked!" banners on every entry or return.
+    private static void SeedWings(RunDefinition definition)
+    {
+        var manager = AdventureProgressMgr.Get();
+        var profile = LocalLadder.Profile;
+        if (manager == null || profile == null || definition?.Enabled != true || definition.Chapters.Count == 0) return;
+        foreach (var chapter in definition.Chapters)
+        {
+            if (chapter.Wing <= 0) continue;
+            bool playable = profile.CanPlayRunScenario(definition, chapter.Mission(RunDifficulty.Normal), RunDifficulty.Normal)
+                || profile.CanPlayRunScenario(definition, chapter.Mission(RunDifficulty.Heroic), RunDifficulty.Heroic);
+            if (!playable) continue;
+            int wingProgress = profile.ChapterCleared(definition, chapter.Id, RunDifficulty.Heroic) ? 3
+                : profile.ChapterCleared(definition, chapter.Id, RunDifficulty.Normal) ? 2 : 1;
+            try
+            {
+                WingProgressMethod?.Invoke(manager, new object[] { true, chapter.Wing, wingProgress });
+                WingFlagsMethod?.Invoke(manager, new object[] { true, chapter.Wing, 1UL });
+                WingAckMethod?.Invoke(manager, new object[] { chapter.Wing, 1 });
+            }
+            catch (Exception error) { log?.LogWarning("RUNMODE wing " + chapter.Wing + " not seeded: " + (error.InnerException ?? error).Message); }
+        }
+    }
 
     private static void DropStaleMission(AdventureConfig __instance, AdventureDbId __0, AdventureModeDbId __1)
     {
         var next = ((int)__0, (int)__1);
         var definition = RunCatalog.ForAdventure(next.Item1);
+        if (definition?.Chapters.Count > 0) SeedWings(definition);
         if (next != lastSelection)
         {
             bool localSwitch = definition != null || RunCatalog.ForAdventure(lastSelection.Adventure) != null;
@@ -342,6 +371,7 @@ internal static class NativeRunModes
             || (int)config.GetSelectedMode() != definition.ModeFor(ShownDifficulty)
             || definition.Entry(LocalLadder.Profile?.RunOf(definition, ShownDifficulty), difficulty: ShownDifficulty) != RunTarget.ChapterBook) return false;
         config.ResetSubScene();
+        SeedWings(definition);
         config.ChangeSubScene(Assets.AdventureData.Adventuresubscene.LOCATION_SELECT);
         return true;
     }
@@ -756,6 +786,46 @@ internal static class NativeRunModes
         return seed;
     }
 
+#if ENGINE_SOURCE
+    private static RunLoadout ResolveClientLoadout(RunEngine engine, RunChapter chapter, string hero, TAG_CLASS cls, long seed)
+    {
+        RunDefinition definition = engine.Definition;
+        var adventure = (AdventureDbId)definition.Client.Adventure;
+        var key = (GameSaveKeyId)definition.ServerKeyFor(engine.Difficulty);
+        if (chapter == null || selection.Mission != 0 && selection.Mission != chapter.Mission(engine.Difficulty)
+            || selection.Class != 0 && selection.Class != (int)cls)
+            throw new InvalidOperationException("Run selection belongs to another chapter or class.");
+
+        var powers = AdventureUtils.GetHeroPowersForAdventureAndClass(adventure, cls)
+            .Where(record => selection.HeroPower == 0 || record.CardId == selection.HeroPower);
+        var power = powers.FirstOrDefault(record => AdventureUtils.AdventureHeroPowerIsUnlocked(key, record, out _, out _));
+        var decks = AdventureUtils.GetDecksForAdventureAndClass(adventure, cls)
+            .Where(record => selection.StarterDeck == 0 || record.DeckId == selection.StarterDeck);
+        var deck = decks.FirstOrDefault(record => AdventureUtils.AdventureDeckIsUnlocked(key, record, out _, out _));
+        if (power == null || deck == null) throw new InvalidOperationException("Choose an unlocked Hero Power and starter deck.");
+
+        var rows = GameDbf.DeckCard?.GetRecords(row => row.DeckId == deck.DeckId);
+        var cards = rows?.Select(row => SabberStoneCore.Model.Cards.FromAssetId(row.CardId)).ToArray() ?? Array.Empty<SabberStoneCore.Model.Card>();
+        if (cards.Length == 0 || cards.Any(card => card == null))
+            throw new InvalidOperationException("The selected starter deck is unavailable.");
+        string cardClass = cls.ToString();
+        IReadOnlyList<string> ids = cards.Select(card => card.Id).ToArray();
+        if (ids.Count == 1 && cards[0].Class.ToString() == cardClass && ids[0].Length == 8
+            && ids[0].StartsWith("DALA_80", StringComparison.Ordinal) && ids[0][7] >= '0' && ids[0][7] <= '8')
+            ids = HeistCatalog.RandomStart(cardClass, new System.Random(StableSeed.Derive(seed, 0x53544152)), engine.Admission.CanPlay);
+        var selectedPower = SabberStoneCore.Model.Cards.FromAssetId(power.CardId);
+        if (selectedPower?.Type != SabberStoneCore.Enums.CardType.HERO_POWER)
+            throw new InvalidOperationException("The selected Hero Power is unavailable.");
+        if (ids.Count != 10)
+            throw new InvalidOperationException("The selected starter deck must contain ten playable cards.");
+        return new RunLoadout {
+            HeroId = hero, HeroPowerId = selectedPower.Id,
+            StarterDeckId = deck.DeckId.ToString(System.Globalization.CultureInfo.InvariantCulture), Deck = ids,
+        };
+    }
+
+#endif
+
     private static void StartFight(RunDefinition definition, int heroCardDbId, int missionId, RunDifficulty difficulty)
     {
         LocalProfile profile = LocalLadder.Profile ?? throw new InvalidOperationException("No save is loaded.");
@@ -777,7 +847,11 @@ internal static class NativeRunModes
             string baseHero = chapter?.Loadouts.Count > 0 ? hero.Id
                 : definition.ClassStart(cls)?.Hero ?? SabberStoneCore.Model.Cards.HeroCard(hero.Class).Id;
             long seed = PendingSeed(definition, difficulty);
-            var loadout = selection.Resolve(chapter, difficulty, baseHero, (int)hero.Class, Dbf, engine.Admission);
+            var loadout =
+#if ENGINE_SOURCE
+                definition.UsesClientLoadouts ? ResolveClientLoadout(engine, chapter, baseHero, (TAG_CLASS)hero.Class, seed) :
+#endif
+                selection.Resolve(chapter, difficulty, baseHero, (int)hero.Class, Dbf, engine.Admission);
             run = profile.StartRun(engine, cls, baseHero, seed, missionId, loadout);
             selection = new RunSelection();
             pendingSeeds.Remove((definition.Id, difficulty));
@@ -932,6 +1006,9 @@ internal static class NativeRunModes
                 .Concat(mutations.Where(edit => edit.Kind != SabberStoneCore.Actions.RunDeckMutationKind.Escape)
                 .Select(edit => new RunDeckEdit { Kind = (RunDeckEditKind)Enum.Parse(typeof(RunDeckEditKind), edit.Kind.ToString()),
                     SlotId = edit.SlotId, CardId = edit.CardId, Amount = edit.Amount, IsPassive = edit.IsPassive })).ToList();
+            int healthBonus = SabberStoneCore.CardSets.Client.Adventures.SharedAdventure.AdventureTavernRules.StartingHealthBonus(match.Game.Player1);
+            if (healthBonus > 0)
+                edits = edits.Concat(new[] { new RunDeckEdit { Kind = RunDeckEditKind.StartingHealth, Amount = healthBonus } }).ToList();
 #endif
             run = profile.ResolveRunFight(fightEngine, fightId, result, out RunFightXp xp, additions, passiveRemovals: removals,
                 conceded: outcome.Conceded, debugFight: debugFight, remainingBossHealth: match.Game.Player2.Hero.Health, edits: edits);
@@ -946,6 +1023,7 @@ internal static class NativeRunModes
         try
         {
             var definition = fightEngine.Definition;
+            if (definition.Chapters.Count > 0) SeedWings(definition);
             var key = (GameSaveKeyId)definition.ServerKeyFor(fightEngine.Difficulty);
             RefreshSaveKey(key);
             var display = AdventureDungeonCrawlDisplay.Get();
@@ -1141,6 +1219,8 @@ internal static class NativeRunModes
     internal static void SceneLoaded()
     {
         if (!Enabled) return;
+        foreach (var chapterDef in RunCatalog.All)
+            if (chapterDef.Enabled && chapterDef.Chapters.Count > 0) SeedWings(chapterDef);
         var config = AdventureConfig.Get();
         Trace("adventure scene loaded: selected=" + config.GetSelectedAdventure() + "/" + config.GetSelectedMode() + " subscene=" + config.CurrentSubScene);
         // Preserve the single-mode fallback on unsolicited scene loads too, but never force
@@ -1462,8 +1542,12 @@ internal static class NativeRunModes
             string preview = idle && IsVisible(definition) ? engine.PreviewFirstBoss(PendingSeed(definition, difficulty)) : null;
             int health = run == null ? 0 : engine.FightStartHealth(run);
             var wins = profile.RunWins(definition, difficulty).Select(w => new RunClassWinCount { Class = w.Class, Bosses = w.Bosses, Runs = w.Runs });
-            values = RunSaveData.Project(definition, run, wins, health, Dbf, ClassId, Health, preview, profile.RunChapterProgress(definition, difficulty), difficulty);
-            if (idle && Shown == definition && ShownDifficulty == difficulty && definition.Chapters.Any(c => c.Loadouts.Count > 0))
+            var previews = preview != null && definition.UsesClientLoadouts
+                ? definition.Chapters.Select(chapter => engine.PreviewFirstBoss(PendingSeed(definition, difficulty), chapterId: chapter.Id)).ToArray()
+                : null;
+            values = RunSaveData.Project(definition, run, wins, health, Dbf, ClassId, Health, preview,
+                profile.RunChapterProgress(definition, difficulty), difficulty, previews);
+            if (idle && Shown == definition && ShownDifficulty == difficulty && (definition.UsesClientLoadouts || definition.Chapters.Any(c => c.Loadouts.Count > 0)))
             {
                 var picks = new[] {
                     new KeyValuePair<int, long[]>(RunSaveData.SelectMission, new long[] { selection.Mission }),
@@ -1544,7 +1628,7 @@ internal static class NativeRunModes
 
     private static void UpdateSelection(RunDefinition definition, RunDifficulty difficulty, RunState run, RunAdmission admission, RunWrite write)
     {
-        if (definition.Chapters.All(chapter => chapter.Loadouts.Count == 0)) return;
+        if (!definition.UsesClientLoadouts && definition.Chapters.All(chapter => chapter.Loadouts.Count == 0)) return;
         if (run?.OnDisplay == true && write.Value == 0) return;
         if (Shown != definition || ShownDifficulty != difficulty || run?.OnDisplay == true)
             throw new InvalidOperationException("Run selection belongs to a different adventure or active run.");
@@ -1554,6 +1638,17 @@ internal static class NativeRunModes
                 || !LocalLadder.Profile.CanPlayRunScenario(definition, write.Value, difficulty)))
                 throw new InvalidOperationException("The selected chapter is unavailable.");
             selection.Mission = write.Value;
+            return;
+        }
+        if (definition.UsesClientLoadouts)
+        {
+            // The final selection is validated together against the adventure's unlocked client rows.
+            switch (write.Kind)
+            {
+                case RunWriteKind.SelectHeroPower: selection.HeroPower = write.Value; break;
+                case RunWriteKind.SelectDeck: selection.StarterDeck = write.Value; break;
+                case RunWriteKind.SelectClass: selection.Class = write.Value; break;
+            }
             return;
         }
         var allowed = definition.Chapters.Where(c => selection.Mission == 0 || c.Mission(difficulty) == selection.Mission)

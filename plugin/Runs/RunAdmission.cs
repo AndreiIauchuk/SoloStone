@@ -27,11 +27,13 @@ public sealed class RunAdmission
     public IReadOnlyList<string> MissingExtraCards { get; private set; }
     public IReadOnlyList<RunBlocked> Blocked { get; private set; }
     private IReadOnlyDictionary<string, IReadOnlyList<string>> pools;
-    private Func<string, bool> playableCard;
+    private Func<string, bool> playableCard, labelledCard;
 
     public bool CanPlay(string id) => !string.IsNullOrEmpty(id) && playableCard(id);
 
-    internal bool CanUse(RunLoadout loadout) => CanPlay(loadout.HeroId)
+    internal bool CanUse(RunLoadout loadout) =>
+        (Definition.UsesClientLoadouts ? Definition.Classes.Any(start => start.Hero == loadout.HeroId) && labelledCard(loadout.HeroId)
+            : CanPlay(loadout.HeroId))
         && (loadout.HeroPowerId == null || CanPlay(loadout.HeroPowerId))
         && (loadout.SignatureTreasureId == null || CanPlay(loadout.SignatureTreasureId))
         && (loadout.Deck == null || loadout.Deck.All(CanPlay));
@@ -39,7 +41,7 @@ public sealed class RunAdmission
     // The cards a bundle of this bucket draws from: its list, and for a class-pool bucket also every playable Wild collectible
     // card of its class (the classCards source given to Evaluate; none when it was not given).
     public IReadOnlyList<string> Pool(RunBucket bucket) =>
-        bucket.ClassPool && pools.TryGetValue(bucket.Id, out var pool) ? pool : bucket.Cards;
+        pools.TryGetValue(bucket.Id, out var pool) ? pool : bucket.Cards;
 
     // playable: the engine implements the card and the client can show it. labelled: the client can show the card; used for
     // display-only cards (a loot bucket's title card), which never enter play.
@@ -81,6 +83,20 @@ public sealed class RunAdmission
             pools[bucket.Id] = bucket.Cards.Concat((classCards?.Invoke(bucket.Class) ?? new string[0]).Where(Playable))
                 .Distinct(StringComparer.Ordinal).ToList();
 
+#if ENGINE_SOURCE
+        foreach (RunBucket bucket in definition.Buckets.Where(b => b.SampleDistinct))
+            pools[bucket.Id] = HeistCatalog.Bundle(bucket, Playable);
+#endif
+        var bucketIds = Admit("bucket", definition.Buckets.Where(b => !b.SampleDistinct).Select(b => Entry(b.Id, b.Cards)),
+            id => definition.Bucket(id).Title);
+        foreach (RunBucket bucket in definition.Buckets.Where(b => b.SampleDistinct))
+        {
+            if (labelled(bucket.Title) && pools.TryGetValue(bucket.Id, out var pool) && pool.Count >= OfferSize)
+                bucketIds.Add(bucket.Id);
+            else blocked.Add(new RunBlocked { Kind = "bucket", Id = bucket.Id,
+                Missing = new[] { "title or three distinct playable cards" } });
+        }
+
         var bonusCards = definition.BonusChallenge == null ? new List<string>()
             : definition.BonusChallenge.AllCards().Where(id => !Playable(id)).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
         if (definition.BonusChallenge != null && bonusCards.Count > 0)
@@ -88,6 +104,7 @@ public sealed class RunAdmission
         var extraMissing = (definition.ExtraCards ?? Array.Empty<string>())
             .Concat(definition.Rounds.Concat(definition.Chapters.SelectMany(c => c.Rounds ?? Array.Empty<RunRound>()))
                 .SelectMany(r => r.DeckGrants ?? Array.Empty<string>()))
+            .Concat(definition.Chapters.Select(c => c.Twist).Where(id => id != null))
             .Where(id => !Playable(id))
             .Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
         if (extraMissing.Count > 0)
@@ -97,9 +114,15 @@ public sealed class RunAdmission
             Definition = definition,
             pools = pools,
             playableCard = playable,
-            Classes = Admit("class", definition.Classes.Select(c => Entry(c.Class, c.AllCards()))),
-            Bosses = Admit("boss", definition.Bosses.Select(b => Entry(b.Id, b.AllCards()))),
-            Buckets = Admit("bucket", definition.Buckets.Select(b => Entry(b.Id, b.Cards)), id => definition.Bucket(id).Title),
+            labelledCard = labelled,
+            // Heist's plain hero portraits carry printed stats. Their separate Hero Powers carry the card scripts.
+            Classes = Admit("class", definition.Classes.Select(c => Entry(c.Class,
+                definition.UsesClientLoadouts ? c.AllCards().Where(id => id != c.Hero) : c.AllCards())),
+                cls => definition.UsesClientLoadouts ? definition.ClassStart(cls).Hero : null),
+            Bosses = Admit("boss", definition.Bosses.Select(b => Entry(b.Id,
+                b.HeistDeck ? b.AllCards().Where(id => id != b.Hero) : b.AllCards())),
+                id => definition.Boss(id).HeistDeck ? definition.Boss(id).Hero : null),
+            Buckets = bucketIds,
             PassiveTreasures = Admit("passive", definition.PassiveTreasures.Select(t => Entry(t, new[] { t }))),
             ActiveTreasures = Admit("active", definition.ActiveTreasures.Select(t => Entry(t, new[] { t }))),
             BonusChallengeAdmitted = bonusCards.Count == 0,
@@ -118,14 +141,13 @@ public sealed class RunAdmission
             if (!Classes.Contains(start.Class)) problems.Add("class " + start.Class + ": start deck is not playable");
         foreach (var chapter in Definition.Chapters.DefaultIfEmpty())
         {
-            var roster = Definition.Bosses.Where(b => !b.TavernHost && (chapter?.BossIds == null || chapter.BossIds.Contains(b.Id)));
             foreach (var round in chapter?.Rounds ?? Definition.Rounds)
                 foreach (var start in Definition.Classes)
-                    if (!roster.Any(b => Bosses.Contains(b.Id) && b.Rounds.Contains(round.Number) && b.MatchesClass(start.Class)))
+                    if (!Definition.BossesFor(chapter?.Id, round.Number).Any(b => Bosses.Contains(b.Id) && b.MatchesClass(start.Class)))
                         problems.Add("round " + round.Number + " (" + start.Class + "): no admitted boss");
             if (chapter == null) continue;
             foreach (var tavern in chapter.Taverns)
-                if (!Bosses.Contains(tavern.HostBossId)) problems.Add("tavern " + tavern.Id + ": no admitted host");
+                if (!Bosses.Contains(tavern.HostBossId) || tavern.AlternateHostBossId != null && !Bosses.Contains(tavern.AlternateHostBossId)) problems.Add("tavern " + tavern.Id + ": no admitted host");
             foreach (var loadout in chapter.Loadouts)
                 if (!CanUse(loadout)) problems.Add(chapter.Id + ": unavailable loadout for " + loadout.HeroId);
         }
@@ -170,7 +192,7 @@ public sealed class RunAdmission
         if (MissingExtraCards.Count > 0) problems.Add("extra cards missing: " + string.Join(", ", MissingExtraCards));
         if (Definition.RequiresFullAdmission)
             foreach (var group in Blocked.Where(entry => entry.Kind == "boss" || entry.Kind == "bucket" ||
-                entry.Kind == "passive" || entry.Kind == "active").GroupBy(entry => entry.Kind))
+                (!Definition.UsesClientLoadouts && (entry.Kind == "passive" || entry.Kind == "active"))).GroupBy(entry => entry.Kind))
                 problems.Add(group.Count() + " blocked " + group.Key + " entries");
         return problems;
     }

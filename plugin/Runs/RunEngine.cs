@@ -9,7 +9,7 @@ public sealed class RunEncounter
     public RunEncounterKind Kind;
     public RunDifficulty Difficulty;
     public int Mission, BossHealth, PlayerStartingMana, PlayerExtraDraws;
-    public string PlayerHeroPower;
+    public string PlayerHeroPower, Twist;
     public IReadOnlyList<RunDeckSlot> DeckSlots;
     public int LastDeckSlot;
     public int Round, PlayerHealth, BossStartingMana;
@@ -46,11 +46,11 @@ public sealed class RunEngine
 
     // The Round 1 boss a new run with this seed will face (identical to Start(cls, hero, seed).NextBoss), so the run screen
     // can preview the actual first opponent and its Health before the player picks a class.
-    public string PreviewFirstBoss(long seed, string cls = null)
+    public string PreviewFirstBoss(long seed, string cls = null, string chapterId = null)
     {
         Definition.RequireEnabled();
         if (!Admission.IsReady && !AllowIncomplete) throw new InvalidOperationException(Definition.Id + " is not ready: " + string.Join("; ", Admission.Problems()));
-        return PickBoss(new RunState { Definition = Definition.Id, DefinitionVersion = Definition.Version, Class = cls, Seed = seed, Difficulty = Difficulty, ChapterId = Definition.Chapters.FirstOrDefault()?.Id },
+        return PickBoss(new RunState { Definition = Definition.Id, DefinitionVersion = Definition.Version, Class = cls, Seed = seed, Difficulty = Difficulty, ChapterId = chapterId ?? Definition.Chapters.FirstOrDefault()?.Id },
             preview: true);
     }
 
@@ -65,7 +65,7 @@ public sealed class RunEngine
         if (string.IsNullOrEmpty(resolvedHero)) throw new ArgumentException("A run needs a hero card.");
         var chapter = Definition.Chapter(chapterId);
         if (loadout == null ? chapter?.Loadouts.Count > 0
-            : chapter?.Loadouts.Contains(loadout) != true || loadout.HeroId != hero || (loadout.Difficulty.HasValue && loadout.Difficulty != Difficulty)
+            : (!Definition.UsesClientLoadouts && chapter?.Loadouts.Contains(loadout) != true) || loadout.HeroId != hero || (loadout.Difficulty.HasValue && loadout.Difficulty != Difficulty)
                 || !Admission.CanUse(loadout))
             throw new InvalidOperationException("The selected run loadout is unavailable.");
         var state = new RunState {
@@ -105,19 +105,24 @@ public sealed class RunEngine
         RunTavern tavern = Definition.Tavern(state.ChapterId, state.PendingTavernId);
         if (state.PendingTavernId != null && tavern == null)
             throw new InvalidOperationException("The pending tavern is unavailable.");
-        RunBoss boss = Definition.Boss(tavern?.HostBossId ?? state.NextBoss);
+        RunBoss boss = Definition.Boss(TavernHost(state, tavern) ?? state.NextBoss);
         if (boss == null || !Admission.Bosses.Contains(boss.Id)
             || tavern == null && IsFullCatalogFinal(state) && !boss.Rounds.Contains(state.Round))
             throw new InvalidOperationException(Definition.Name + ": the Round " + state.Round + " encounter is not available in this build.");
+        if (boss.MirrorsPlayerDeck) boss = boss.WithDeck(state.Deck);
+#if ENGINE_SOURCE
+        if (boss.HeistDeck) boss = boss.WithDeck(HeistCatalog.Deck(boss, state, Definition, Admission));
+#endif
         return new RunEncounter {
-            Boss = boss.MirrorsPlayerDeck ? boss.WithDeck(state.Deck) : boss, Round = state.Round, PlayerHealth = PlayerHealth(state), Difficulty = Difficulty,
+            Boss = boss, Round = state.Round, PlayerHealth = PlayerHealth(state), Difficulty = Difficulty,
             Kind = tavern == null ? RunEncounterKind.Boss : RunEncounterKind.Tavern,
             Mission = tavern?.Mission(Difficulty) ?? Definition.ScenarioFor(state.ChapterId, Difficulty),
-            BossHealth = tavern == null ? EffectiveBossHealth(state, boss) : boss.Health,
+            BossHealth = tavern == null ? EffectiveBossHealth(Definition, state, boss) : boss.Health,
             BossStartingMana = tavern == null ? Definition.RoundsFor(state.ChapterId)[state.Round - 1].BossStartingMana : 0,
             PlayerStartingMana = tavern == null ? state.NextBossBonusMana : 0,
             PlayerExtraDraws = tavern == null ? state.NextBossExtraDraws : 0,
             PlayerHeroPower = state.CurrentHeroPowerId,
+            Twist = tavern == null ? Definition.Chapter(state.ChapterId)?.Twist : null,
             LastDeckSlot = state.NextDeckSlotId - 1,
             DeckSlots = state.VisibleSlots.Select(slot => slot.Copy()).ToList(),
             Class = state.Class, Hero = state.Hero, ChapterId = state.ChapterId, Deck = state.Deck,
@@ -126,11 +131,28 @@ public sealed class RunEngine
         };
     }
 
-    internal static int EffectiveBossHealth(RunState state, RunBoss boss, int defaultHealth = 0)
+    internal static string TavernHost(RunState state, RunTavern tavern)
+    {
+        if (tavern?.AlternateHostBossId != null
+            && new Random(StableSeed.Derive(state.Seed, state.Round, 0x54415645)).Next(20) == 0
+#if ENGINE_SOURCE
+            && state.Deck.Count(id => SabberStoneCore.Model.Cards.FromId(id).IsRace(SabberStoneCore.Enums.Race.MECHANICAL)) >= 4
+#endif
+            ) return tavern.AlternateHostBossId;
+        return tavern?.HostBossId;
+    }
+
+    internal static int EffectiveBossHealth(RunDefinition definition, RunState state, RunBoss boss, int defaultHealth = 0)
     {
         int health = state.CheckpointBossId == boss.Id && state.RemainingBossHealth.HasValue
-            ? state.RemainingBossHealth.Value : boss.Health > 0 ? boss.Health : defaultHealth;
+            ? state.RemainingBossHealth.Value : BossHealth(definition, state.ChapterId, state.Round, boss, defaultHealth);
         return health > 0 ? Math.Max(1, health - state.PendingBossDamage) : 0;
+    }
+
+    internal static int BossHealth(RunDefinition definition, string chapterId, int round, RunBoss boss, int defaultHealth)
+    {
+        int roundHealth = definition.RoundsFor(chapterId)[round - 1].BossHealth;
+        return boss.Health > 0 ? boss.Health : roundHealth > 0 ? roundHealth : defaultHealth;
     }
 
     private void ApplyEdits(RunState state, IReadOnlyList<RunDeckEdit> edits, bool consumeBossBonuses = false)
@@ -395,6 +417,7 @@ public sealed class RunEngine
                     if (remaining.Count > 0) option.Cards.AddRange(Take(remaining, RunAdmission.OfferSize - option.Cards.Count, cards));
                     while (option.Cards.Count < RunAdmission.OfferSize) option.Cards.Add(bundlePool[cards.Next(bundlePool.Count)]);
                 }
+                else if (bucket.SampleDistinct) option.Cards.AddRange(Take(bundlePool.ToList(), needed, cards));
                 else
                     // A bundle draws with replacement: the same card can appear more than once.
                     while (option.Cards.Count < RunAdmission.OfferSize) option.Cards.Add(bundlePool[cards.Next(bundlePool.Count)]);
@@ -438,7 +461,7 @@ public sealed class RunEngine
     {
         var roster = Definition.Chapter(state.ChapterId)?.BossIds;
         var bosses = Definition.Bosses.Where(b => !b.TavernHost && (roster == null || roster.Contains(b.Id)));
-        var round = bosses.Where(b => b.Rounds.Contains(state.Round) && b.MatchesClass(state.Class) && Admission.Bosses.Contains(b.Id)).Select(b => b.Id).ToList();
+        var round = Definition.BossesFor(state.ChapterId, state.Round).Where(b => b.MatchesClass(state.Class) && Admission.Bosses.Contains(b.Id)).Select(b => b.Id).ToList();
         if (preserveCheckpoint && round.Contains(state.CheckpointBossId) && !state.Defeated.Contains(state.CheckpointBossId))
             return state.CheckpointBossId;
         if (round.Count == 0 && AllowIncomplete)
@@ -447,6 +470,10 @@ public sealed class RunEngine
                 .Select(b => b.Id).ToList();
         var foughtFamilies = new HashSet<string>(state.BossesFought.Select(id => Definition.Boss(id)?.Family ?? id), StringComparer.Ordinal);
         var fresh = round.Where(id => !foughtFamilies.Contains(Definition.Boss(id).Family)).ToList();
+        // A stage-specific roster may share bosses with later stages. Keep a complete distinct
+        // assignment available, including mandatory slots, as each next boss is drawn.
+        if (Definition.RoundsFor(state.ChapterId)[state.Round - 1].BossIds != null)
+            fresh = fresh.Where(id => CanFillLaterRounds(state, foughtFamilies, id)).ToList();
         var candidates = fresh.Count > 0 ? fresh : round.Where(id => id != state.NextBoss).ToList();
         if (candidates.Count == 0) candidates = round;
         if (candidates.Count == 0)
@@ -467,6 +494,29 @@ public sealed class RunEngine
         return candidates[candidates.Count - 1];
     }
 
+    private bool CanFillLaterRounds(RunState state, HashSet<string> fought, string candidate)
+    {
+        var assigned = new Dictionary<string, int>(StringComparer.Ordinal);
+        var future = Definition.RoundsFor(state.ChapterId).Skip(state.Round).ToArray();
+        var rosters = future.Select(round => Definition.BossesFor(state.ChapterId, round.Number)
+            .Where(b => Admission.Bosses.Contains(b.Id) && (state.Class == null || b.MatchesClass(state.Class))
+                && b.Family != Definition.Boss(candidate).Family && !fought.Contains(b.Family))
+            .Select(b => b.Family).Distinct().ToArray()).ToArray();
+
+        bool Assign(int index, HashSet<string> visited)
+        {
+            foreach (string family in rosters[index])
+            {
+                if (!visited.Add(family)) continue;
+                if (assigned.TryGetValue(family, out int previous) && !Assign(previous, visited)) continue;
+                assigned[family] = index;
+                return true;
+            }
+            return false;
+        }
+        return Enumerable.Range(0, rosters.Length).All(index => Assign(index, new HashSet<string>(StringComparer.Ordinal)));
+    }
+
     private void ReplaceBoss(RunState state, bool preserveCheckpoint = true)
     {
         state.NextBoss = PickBoss(state, preserveCheckpoint: preserveCheckpoint);
@@ -478,7 +528,7 @@ public sealed class RunEngine
     private static Random Draw(RunState state, long purpose) => new Random(StableSeed.Derive(state.Seed, state.Step++, purpose));
 
     // Up to count distinct items in a random order (partial Fisher-Yates over a copy).
-    private static List<T> Take<T>(List<T> items, int count, Random random)
+    internal static List<T> Take<T>(List<T> items, int count, Random random)
     {
         var copy = items.ToList();
         int take = Math.Min(count, copy.Count);

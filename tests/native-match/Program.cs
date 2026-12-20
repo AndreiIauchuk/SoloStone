@@ -192,6 +192,7 @@ internal static partial class Program
         if (args.Contains("--powered-up-inventory-only")) { PoweredUpInventory.ValidateClassifications(); return; }
         if (args.Contains("--run-staging-only")) { NativeMatch.ClockFreeBot = true; RunEncounterMatch(); RejectedScenarioDropsItsEncounter(); return; }
         if (args.Contains("--tracker-facts-only")) { TrackerFacts(); return; }
+        if (args.Contains("--heist-admission-only")) { NativeMatch.ClockFreeBot = true; HeistChapterAdmission(); FinishAdmissionSweep(); return; }
         if (args.Contains("--run-admission-only")) { NativeMatch.ClockFreeBot = true; RunTreasureAdmission(); FinishAdmissionSweep(); return; }
         if (args.Contains("--freeze-regressions-only")) { NativeMatch.ClockFreeBot = true; FreezeRegressions(); return; }
         if (args.Contains("--choice-admission-only")) { NativeMatch.ClockFreeBot = true; ChoiceAdmission(); return; }
@@ -237,6 +238,7 @@ internal static partial class Program
         WildProfileProof();
         TrackerFacts();
         RunTreasureAdmission();
+        HeistChapterAdmission();
         Check(admissionResults.All(result => result.Faults.Count == 0), "run treasure native admission");
         HeroSkinPresentationTests();
         BoardIdentityHistory();
