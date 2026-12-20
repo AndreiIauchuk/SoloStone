@@ -314,6 +314,10 @@ namespace SabberStoneCore.Model
 						needsTarget = true;
 						TargetingAvailabilityPredicate += TargetingPredicates.DragonInHand;
 						break;
+					case PlayReq.REQ_MANA_CRYSTAL:
+						needsTarget = true;
+						TargetingAvailabilityPredicate += TargetingPredicates.MinimumManaCrystals(requirement.Value);
+						break;
 					case PlayReq.REQ_TARGET_IF_AVAILABLE_AND_HAS_OVERLOADED_MANA:
 						needsTarget = true;
 						TargetingAvailabilityPredicate += TargetingPredicates.HasOverloadedMana;
@@ -545,6 +549,10 @@ namespace SabberStoneCore.Model
 				case PlayReq.REQ_TARGET_IF_AVAILABLE_AND_DRAGON_IN_HAND:
 					needsTarget = true;
 					TargetingAvailabilityPredicate += TargetingPredicates.DragonInHand;
+					break;
+				case PlayReq.REQ_MANA_CRYSTAL:
+					needsTarget = true;
+					TargetingAvailabilityPredicate += TargetingPredicates.MinimumManaCrystals(requirement.Value);
 					break;
 				case PlayReq.REQ_TARGET_IF_AVAILABLE_AND_HAS_OVERLOADED_MANA:
 					needsTarget = true;

@@ -161,7 +161,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 						foreach (Enchantment e in minion.AppliedEnchantments)
 						{
                             if (DormantRules.IsHelper(e) || enrage?.OwnsAttachment(e) == true) continue;
-							Enchantment instance = Enchantment.CopyAttachment(controller, copy, copy, e);
+							Enchantment instance = Enchantment.CopyAttachment(controller, copy, copy, e, copyControlLease: true);
 							if (e[GameTag.TAG_SCRIPT_DATA_NUM_1] > 0)
 							{
 								instance[GameTag.TAG_SCRIPT_DATA_NUM_1] = e[GameTag.TAG_SCRIPT_DATA_NUM_1];

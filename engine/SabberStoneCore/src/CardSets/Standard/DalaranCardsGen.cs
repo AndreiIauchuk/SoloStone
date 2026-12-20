@@ -2107,7 +2107,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("DAL_770", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_MINION_TARGET,0},{PlayReq.REQ_MANA_CRYSTAL,10}}, new Power
 			{
-				PowerTask = ComplexTask.Conditional(SelfCondition.IsManaCrystalFull, new DamageTask(10, EntityType.TARGET))
+				PowerTask = ComplexTask.Conditional(SelfCondition.HasOmegaMana, new DamageTask(10, EntityType.TARGET))
 			}));
 
 			// ---------------------------------------- SPELL - WARRIOR

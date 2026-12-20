@@ -40,7 +40,7 @@ internal static class LackeyProof
         Console.WriteLine("PASS EVIL Conscripter generates both Lackeys; exact summon, full board, Dragon Discover");
     }
 
-    private static IPlayable Generate(Game game, string expected)
+    internal static IPlayable Generate(Game game, string expected)
     {
         var conscripter = (Minion)Play(game, game.Player1, "DAL_413");
         var pool = LegacyGenerationV1.Get("Lackeys");

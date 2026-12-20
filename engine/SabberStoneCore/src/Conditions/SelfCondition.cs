@@ -144,6 +144,8 @@ namespace SabberStoneCore.Conditions
 		public static readonly SelfCondition IsFrozen = new SelfCondition(me => me is ICharacter character && character.IsFrozen);
 		public static SelfCondition IsHeroPowerCard(string cardId) => new SelfCondition(me => me.Controller.Hero.HeroPower.Card.Id.Equals(cardId));
 		public static readonly SelfCondition IsManaCrystalFull = new SelfCondition(me => me.Controller.BaseMana == 10);
+		internal static bool HasManaCrystals(Controller controller, int count) => controller.BaseMana >= count;
+		public static readonly SelfCondition HasOmegaMana = new SelfCondition(me => HasManaCrystals(me.Controller, 10));
 		public static readonly SelfCondition IsRemaningManaFull = new SelfCondition(me => me.Controller.RemainingMana == 10);
 
 		public static readonly SelfCondition IsNotDead = new SelfCondition(me => me is ICharacter && !me.ToBeDestroyed);

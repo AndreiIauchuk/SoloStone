@@ -582,7 +582,8 @@ namespace SabberStoneCore.Model.Entities
 		}
 
 		// Silence removes the Freeze keyword from any freezing minion (retail), not only the Wings.
-		public bool Freeze => Card.Freeze && !IsSilenced;
+		// Frost Elemental carries FREEZE for its Battlecry's presentation.
+		public bool Freeze => Card.Freeze && !IsSilenced && Card.Id != "EX1_283" && Card.Id != "VAN_EX1_283";
 
 		public bool Poisonous
 		{

@@ -106,6 +106,9 @@ namespace SabberStoneCore.Loader
 				? c.HandZone.CountOf(p => p.Card.IsRace(Race.DRAGON)) > 1
 				: c.DragonInHand;
 
+		internal static AvailabilityPredicate MinimumManaCrystals(int count)
+			=> (c, card) => Conditions.SelfCondition.HasManaCrystals(c, count);
+
 		public static readonly AvailabilityPredicate HasOverloadedMana
 			= (c, card) => c.OverloadLocked > 0 || c.OverloadOwed > 0;
 

@@ -126,7 +126,8 @@ namespace SabberStoneCore.Actions
                         if (DormantRules.IsHelper(e) || e.Card.Id == "GBL_999e") continue;
                         // Destination adjacency owns presentation; never inherit another slot's actor.
                         if (e.Creator?.OngoingEffect is HandAdjacencyCostAura adjacency && adjacency.OwnsPresentation(e)) continue;
-						Enchantment instance = Enchantment.CopyAttachment(in controller, e.Creator, copiedEntity, e);
+						Enchantment instance = Enchantment.CopyAttachment(in controller, e.Creator, copiedEntity, e,
+                            copyControlLease: sourceZone == Zone.PLAY && targetZone == Zone.PLAY);
 						if (e.NativeTags.ContainsKey(GameTag.TAG_SCRIPT_DATA_NUM_1))
 						{
 							instance[GameTag.TAG_SCRIPT_DATA_NUM_1] = e[GameTag.TAG_SCRIPT_DATA_NUM_1];

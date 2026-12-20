@@ -2969,9 +2969,11 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_058e", new CardDef(new Power
 			{
-				Aura = new Aura(AuraType.HAND, Effects.ReduceCost(3))
+				Aura = new Aura(AuraType.HAND, Effects.ReduceCost(3)) { Condition = SelfCondition.IsSpell },
+				Trigger = new Trigger(TriggerType.CAST_SPELL)
 				{
-					RemoveTrigger = (TriggerType.CAST_SPELL, null)
+					TriggerSource = TriggerSource.FRIENDLY,
+					SingleTask = RemoveEnchantmentTask.Task
 				}
 			}));
 
