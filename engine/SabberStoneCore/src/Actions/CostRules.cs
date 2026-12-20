@@ -218,7 +218,7 @@ namespace SabberStoneCore.Actions
                     m.ExpiryTurn, CopyEnchantment(source, copy, m.EnchantmentId), NextPaymentOrder(copy.Game)));
         }
 
-        private static int CopyEnchantment(Playable source, Playable copy, int id)
+        internal static int CopyEnchantment(Playable source, Playable copy, int id)
         {
             if (id == 0 || source.AppliedEnchantments == null || copy.AppliedEnchantments == null) return 0;
             int index = source.AppliedEnchantments.FindIndex(e => e.Id == id);

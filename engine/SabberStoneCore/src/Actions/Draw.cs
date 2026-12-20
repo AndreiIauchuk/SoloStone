@@ -62,13 +62,7 @@ namespace SabberStoneCore.Actions
             var playable = deckOwner.DeckZone.Draw(selected);
             using var transfer=recipient.Game.Facts.CardTransfer(playable,deckOwner.Id,Zone.DECK);
             if (playable.Controller != recipient)
-            {
-                playable.Controller = recipient;
-                playable[GameTag.CONTROLLER] = recipient.PlayerId;
-                if (playable.AppliedEnchantments != null)
-                    foreach (var effect in playable.AppliedEnchantments)
-                    { effect.Controller = recipient; effect[GameTag.CONTROLLER] = recipient.PlayerId; }
-            }
+                SwapRules.TransferController(playable, recipient);
             return CompleteDraw(recipient, playable);
         }
 

@@ -1809,10 +1809,12 @@ internal static partial class Program
                 else if (source.ChooseOne && !owner.ChooseBoth)
                 {
                     var branches = legal.Select(task => task.ChooseOne).Where(branch => branch > 0).Distinct().OrderBy(branch => branch).ToArray();
-                    Check(option.SubOptions.Count == branches.Length, "Standard Choose One native branches: " + id);
-                    for (int branch = 0; branch < option.SubOptions.Count; branch++)
-                        Check(option.SubOptions[branch].Id == source.ChooseOnePlayables[branches[branch] - 1].Id
-                            && option.SubOptions[branch].Targets.Select(target => target.Id).ToHashSet()
+                    var playableSubs = option.SubOptions.Where(sub => sub.PlayError == 0).ToArray();
+                    Check(option.SubOptions.Count == source.ChooseOnePlayables.Length && playableSubs.Length == branches.Length,
+                        "Standard Choose One native branches: " + id);
+                    for (int branch = 0; branch < playableSubs.Length; branch++)
+                        Check(playableSubs[branch].Id == source.ChooseOnePlayables[branches[branch] - 1].Id
+                            && playableSubs[branch].Targets.Select(target => target.Id).ToHashSet()
                                 .SetEquals(legal.Where(task => task.ChooseOne == branches[branch] && task.ActionTarget != null).Select(task => task.ActionTarget.Id)),
                             "Standard Choose One branch targets: " + id + "/" + branch);
                 }
@@ -1892,15 +1894,22 @@ internal static partial class Program
         var options = capture.Last<AllOptions>(14);
         int index = options.Options.FindIndex(entry => entry.Type_ == NativeOption.Type.POWER && entry.MainOption?.Id == source.Id
             && entry.MainOption.PowerKeyword == 0);
-        Check(index >= 0 && options.Options[index].SubOptions.Count == 1
-            && options.Options[index].SubOptions[0].Id == source.ChooseOnePlayables[1].Id,
-            "unplayable first Choose One branch is omitted from native sub-options");
+        Check(index >= 0 && options.Options[index].SubOptions.Count == 2
+            && options.Options[index].SubOptions[0].Id == source.ChooseOnePlayables[0].Id
+            && options.Options[index].SubOptions[0].PlayError != 0
+            && options.Options[index].SubOptions[1].Id == source.ChooseOnePlayables[1].Id
+            && options.Options[index].SubOptions[1].PlayError == 0,
+            "unplayable first Choose One branch stays visible with PlayError while second stays playable");
+        bool rejectedDisabled = false;
+        try { match.ValidateOption(options.Id, index, 0, 0, 0); }
+        catch (ArgumentException) { rejectedDisabled = true; }
+        Check(rejectedDisabled, "ValidateOption rejects disabled first Choose One branch");
         int friendly = game.Player1.BoardZone.Count;
-        match.SendOption(options.Id, index, 0, 0, 0);
+        match.SendOption(options.Id, index, 0, 1, 0);
         Check(!game.Player1.HandZone.Contains(source) && game.Player2.BoardZone.Count == 1 && game.Player1.BoardZone.Count == friendly + 1,
-            "native sub-option 0 plays the remaining second Choose One branch");
+            "native sub-option 1 plays the remaining second Choose One branch");
         capture.SerializeAll();
-        Console.WriteLine("PASS omitted Choose One branch maps native sub-option by entity");
+        Console.WriteLine("PASS disabled Choose One branch carries PlayError and second branch plays cleanly");
     }
 
     // Extra context for seat-loaner cards whose every native branch needs a condition the
@@ -4328,7 +4337,8 @@ internal static partial class Program
         int sub = -1;
         if (options.Options[selected].SubOptions.Count > 0)
         {
-            sub = 0;
+            sub = options.Options[selected].SubOptions.FindIndex(s => s.PlayError == 0);
+            if (sub < 0) sub = 0;
             target = options.Options[selected].SubOptions[sub].Targets.FirstOrDefault()?.Id ?? 0;
         }
         try { match.SendOption(options.Id, selected, target, sub, position); }

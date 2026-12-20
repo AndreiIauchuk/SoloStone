@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Linq;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -120,6 +121,9 @@ namespace SabberStoneCore.Loader
 
 		public static readonly AvailabilityPredicate ReqNumMinionSlots
 			= (c, card) => c.BoardZone.FreeSpace >= Math.Max(1, card.PlayRequirements[PlayReq.REQ_NUM_MINION_SLOTS]);
+
+		public static AvailabilityPredicate ReqMinimumCorpses(int value)
+			=> (c, card) => c.Game.EnableCorpses && CorpseRules.Available(c) >= value;
 
 		public static readonly AvailabilityPredicate ReqHandNotFull
 			= (c, card) => !c.HandZone.IsFull;

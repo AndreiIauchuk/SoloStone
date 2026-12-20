@@ -77,6 +77,8 @@ public static class Canonical
         {
             // PlayerTaskList is the engine's resolution cache, not part of the client packet.
             if (value is PowerAllOptions && member.Name == nameof(PowerAllOptions.PlayerTaskList)) continue;
+            if (value is PowerSubOption subOption && ((member.Name == nameof(PowerSubOption.PlayError) && subOption.PlayError == 0)
+                || (member.Name == nameof(PowerSubOption.PlayErrorParam) && subOption.PlayErrorParam == 0))) continue;
             writer.WritePropertyName(member.Name);
             if (packetIndex.HasValue && member.Name == "Index" && value is PowerAllOptions or PowerEntityChoices)
                 writer.WriteNumberValue(packetIndex.Value);

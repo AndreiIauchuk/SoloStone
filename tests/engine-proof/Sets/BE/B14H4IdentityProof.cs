@@ -35,8 +35,10 @@ internal static partial class B14H4IdentityProof
         Play(g,p,"RLK_060");ParkMinions(p);Core2026Proof.Check(fetid.Card.Id=="BE_781t8","Pinned_Fetid: U map");
         Play(g,p,"CORE_RLK_506");Core2026Proof.Check(fetid.Card.Id=="BE_781t2","Pinned_Fetid: latest B replaces U");
         Play(g,p,"CS2_182");Core2026Proof.Check(fetid.Card.Id=="BE_781t2","rune-less play unchanged");
-        Generic.AddEnchantmentBlock(g,Cards.FromId("CS2_009e"),fetid,fetid);fetid.Cost=1;
-        Play(g,p,"RLK_060");ParkMinions(p);Core2026Proof.Check(fetid.Id==entity && fetid.Cost==7 && ((Minion)fetid).AttackDamage==9 && ((Minion)fetid).Health==6 && fetid.AppliedEnchantments?.Count==0,"Unpinned_FetidFormTransitionState: same entity, outside buff removed");
+        Generic.AddEnchantmentBlock(g,Cards.FromId("CS2_009e"),fetid,fetid); // +2/+2 Taunt hand buff
+        Play(g,p,"RLK_060");ParkMinions(p);Core2026Proof.Check(fetid.Id==entity && ((Minion)fetid).AttackDamage==11 && ((Minion)fetid).Health==8 && fetid[GameTag.TAUNT]==1 && fetid.AppliedEnchantments?.Count==1,"Unpinned_FetidFormTransitionState: same entity, outside hand buff survives");
+        Play(g,p,"RLK_067");Core2026Proof.Check(fetid.Card.Id=="BE_781t3" && ((Minion)fetid).AttackDamage==11 && ((Minion)fetid).Health==8 && fetid[GameTag.TAUNT]==1 && fetid.AppliedEnchantments?.Count==1,"Unpinned_FetidFormTransitionState: B->BB keeps buff without duplicate actors");
+        Play(g,p,"RLK_060");Core2026Proof.Check(fetid.Card.Id=="BE_781t8" && ((Minion)fetid).AttackDamage==11 && ((Minion)fetid).Health==8 && fetid[GameTag.TAUNT]==1 && fetid.AppliedEnchantments?.Count==1,"Unpinned_FetidFormTransitionState: BB->U keeps buff without duplicate actors");
         ParkBoard(p);Future(g,next=>{
             PlayEntity(next,next.Player1,next.IdEntityDic[entity]);
             Core2026Proof.Check(next.Player1.BoardZone.Count==3 && next.Player1.BoardZone.Where(m=>m.Id!=entity).All(m=>m.Card.Cost==3),"U form summons two exact three-Cost minions");
@@ -44,6 +46,15 @@ internal static partial class B14H4IdentityProof
         ParkBoard(p);EmptyHand(p);fetid=Add(p,id);Play(g,p,"CORE_RLK_506");
         var enemy=Summon(p.Opponent,"CS2_200");
         PlayEntity(g,p,fetid);PlayerDecisionProof.Answer(g,enemy.Id);Core2026Proof.Check(enemy.Zone==p.Opponent.GraveyardZone,"B form destroys chosen enemy");
+        // Acolyte mark -> Fetid Rune form change -> Acolyte death must still unlock Fetid (no permanent lock).
+        ParkBoard(p);EmptyHand(p);var markedFetid=(Playable)Add(p,id);
+        var acolyte=(Minion)Play(g,p,"END_018");
+        Core2026Proof.Check(markedFetid.Cost==int.MaxValue,"Acolyte marks Fetid Devourer in hand");
+        Play(g,p,"RLK_060");
+        Core2026Proof.Check(markedFetid.Card.Id=="BE_781t8" && markedFetid.Cost==int.MaxValue,"Fetid shifts form while retaining Infinity lock");
+        Kill(g,acolyte);
+        Core2026Proof.Check(markedFetid.Cost==7 && (markedFetid.AppliedEnchantments==null || markedFetid.AppliedEnchantments.All(e=>e.Card.Id!="END_018e")),
+            "Acolyte death unlocks Fetid Devourer even after a Rune form change");
     }
     private static void Pinned_FetidLatestRuneMap(long seed)
     {

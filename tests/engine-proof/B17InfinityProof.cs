@@ -240,6 +240,61 @@ internal static class B17InfinityProof
                 Core2026Proof.Check(target.Cost == int.MaxValue - 1, "tax removal preserves permanent reduction");
             }
         });
+        Test("Unpinned_AcolyteOfInfinityDoubleMarkUnlock", g => {
+            foreach (int first in new[] { 0, 1 })
+            {
+                var p = g.Player1;
+                while (p.HandZone.Count > 0) p.SetasideZone.Add(p.HandZone.Remove(p.HandZone[0]));
+                var card = (Playable)Add(p, "CS2_029");
+                Effects.ReduceCost(1).ApplyTo(card); // prior permanent discount before the mark
+                Play(g, p, "END_018"); Play(g, p, "END_018"); // both Acolytes mark the only hand card
+                Core2026Proof.Check(card.Cost == int.MaxValue, "double Acolyte mark pins hand Cost");
+                Effects.ReduceCost(1).ApplyTo(card); // intervening discount between mark and death
+                Core2026Proof.Check(card.Cost == int.MaxValue - 1, "intervening discount sits beneath the lock");
+                var acolytes = p.BoardZone.Where(m => m.Card.Id == "END_018").ToArray();
+                Core2026Proof.Check(acolytes.Length == 2, "both Acolytes on board");
+                Kill(g, acolytes[first]);
+                Core2026Proof.Check(card.Cost == 4 - 1 - 1, "first dying (Acolyte " + first + ") restores Cost, keeping prior and intervening discounts");
+                Core2026Proof.Check(card.AppliedEnchantments == null || card.AppliedEnchantments.All(e => e.Card.Id != "END_018e"),
+                    "first death removes every attached END_018e actor");
+                Core2026Proof.Check(!g.IdEntityDic.Values.OfType<Enchantment>().Any(e => e.Card.Id == "END_018e2"),
+                    "no END_018e2 emitted on unlock");
+                Kill(g, acolytes[1 - first]);
+                Core2026Proof.Check(card.Cost == 2, "second death is a harmless no-op");
+                Core2026Proof.Check(card.AppliedEnchantments == null || card.AppliedEnchantments.All(e => e.Card.Id != "END_018e"),
+                    "no END_018e actor remains after second death");
+                Core2026Proof.Check(!g.IdEntityDic.Values.OfType<Enchantment>().Any(e => e.Card.Id == "END_018e2"),
+                    "still no END_018e2 after second death");
+            }
+        });
+        Test("Pinned_AcolyteOfInfinityReMarkedAndCopiedCleanup", g => {
+            var p = g.Player1;
+            while (p.HandZone.Count > 0) p.SetasideZone.Add(p.HandZone.Remove(p.HandZone[0]));
+            var card = (Playable)Add(p, "CS2_029");
+            // Retail build 37.2 (wild-b258741-16d5d059): A + B mark card -> B dies clearing both -> C marks card -> A dies clearing C.
+            var a = (Minion)Play(g, p, "END_018");
+            var b = (Minion)Play(g, p, "END_018");
+            Kill(g, b);
+            Core2026Proof.Check(card.Cost == 4, "B death clears both A and B locks");
+            var c = (Minion)Play(g, p, "END_018");
+            Core2026Proof.Check(card.Cost == int.MaxValue, "C re-marks the card");
+            Kill(g, a);
+            Core2026Proof.Check(card.Cost == 4 && (card.AppliedEnchantments == null || card.AppliedEnchantments.All(e => e.Card.Id != "END_018e")),
+                "A death clears C's newer lock on the remembered target (retail 37.2)");
+            Kill(g, c);
+            Core2026Proof.Check(card.Cost == 4, "C death after unlock is a no-op");
+
+            // Copied marked card remaps its inherited END_018e actor ID so a later Acolyte on the copy cleans both locks.
+            var d = (Minion)Play(g, p, "END_018");
+            Core2026Proof.Check(card.Cost == int.MaxValue, "D marks original card");
+            var copy = (Playable)Generic.Copy(p, d, card, Zone.HAND);
+            p.SetasideZone.Add(p.HandZone.Remove(card)); // leave only copy in hand
+            Core2026Proof.Check(copy.Cost == int.MaxValue, "copied card inherits Infinity lock");
+            var e = (Minion)Play(g, p, "END_018");
+            Kill(g, e);
+            Core2026Proof.Check(copy.Cost == 4 && (copy.AppliedEnchantments == null || copy.AppliedEnchantments.All(x => x.Card.Id != "END_018e")),
+                "Acolyte death on copied card clears both inherited and new END_018e locks");
+        });
         Core2026Proof.Check(failures.Count == 0, string.Join("\n", failures));
     }
 }

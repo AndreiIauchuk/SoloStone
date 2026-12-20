@@ -60,11 +60,25 @@ namespace SabberStoneCore.Actions
         {
             if (HasCost(card)) card[DefinitionGeneration]++;
         }
-        internal static void CopyCost(IPlayable source, IPlayable copy)
+        internal static int SnapshotDefinitionGeneration(IEntity card) => Raw(card, DefinitionGeneration);
+        internal static void RestoreDefinitionGeneration(IEntity card, int value)
+        {
+            if (HasCost(card)) card[DefinitionGeneration] = value;
+        }
+        internal static void CopyCost(Playable source, Playable copy)
         {
             if (!HasCost(source)) return;
             foreach (var tag in source.NativeTags.Where(pair => IsInternalTag(pair.Key)))
                 copy.NativeTags[tag.Key] = tag.Value;
+            // Remap active END_018e application IDs to the copy's newly cloned enchantment actors
+            // so a later Acolyte Deathrattle on the copy clears inherited Infinity locks too.
+            for (int i = 0; i < copy[OperationCount] - 1; i++)
+            {
+                int app = Raw(copy, Slot(i, 2));
+                if (app <= 0) continue;
+                int mapped = CostRules.CopyEnchantment(source, copy, app);
+                if (mapped > 0) copy[Slot(i, 2)] = mapped;
+            }
         }
         public static void MarkCost(IPlayable source)
         {
@@ -95,16 +109,24 @@ namespace SabberStoneCore.Actions
                 if (!source.Game.IdEntityDic.TryGetValue(link[PayloadRules.Link], out var target)
                     || target.Zone != target.Controller.HandZone || Residence(target) != link[PayloadRules.Generation]
                     || target[DefinitionGeneration] != link[PayloadRules.Recipient]) continue;
-                int application = link[PayloadRules.Value];
+                // Retail build 37.2 (wild-b258741-16d5d059 / 57a558f3): any linked Acolyte death unlocks
+                // the remembered hand card outright — even if its own END_018e was already cleared by an
+                // earlier Acolyte death and a third Acolyte re-marked the card in between. Every active
+                // Infinity SET op is voided and every attached END_018e leaves; no END_018e2 is emitted,
+                // and recomputed Cost keeps earlier and intervening non-aura discounts.
+                bool cleared = false;
                 for (int i = 0; i < target[OperationCount] - 1; i++)
-                    if (target[Slot(i, 2)] == application) {
-                        target[Slot(i, 2)] = -1;
-                        if (source.Game.IdEntityDic.TryGetValue(application, out var entity)
-                            && entity is Enchantment actor && actor.Target == target
-                            && target.AppliedEnchantments?.Contains(actor) == true) actor.Remove();
-                        Enchantment.GetInstance(target.Controller, (IPlayable)source, target, Cards.FromId("END_018e2"));
-                        PublishCost(target);
-                    }
+                {
+                    if (target[Slot(i, 2)] < 0 || (EffectOperator)target[Slot(i, 0)] != EffectOperator.SET
+                        || target[Slot(i, 1)] != Value) continue;
+                    if (!source.Game.IdEntityDic.TryGetValue(target[Slot(i, 2)], out var entity)
+                        || entity is not Enchantment actor || actor.Card.Id != "END_018e"
+                        || actor.Target != target) continue;
+                    target[Slot(i, 2)] = -1;
+                    if (target.AppliedEnchantments?.Contains(actor) == true) actor.Remove();
+                    cleared = true;
+                }
+                if (cleared) PublishCost(target);
             }
         }
         private static void PublishCost(IPlayable target)

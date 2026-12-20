@@ -341,6 +341,9 @@ namespace SabberStoneCore.Model
 					case PlayReq.REQ_NUM_MINION_SLOTS:
 						PlayAvailabilityPredicate += TargetingPredicates.ReqNumMinionSlots;
 						break;
+					case PlayReq.REQ_MINIMUM_CORPSES:
+						PlayAvailabilityPredicate += TargetingPredicates.ReqMinimumCorpses(requirement.Value);
+						break;
 					case PlayReq.REQ_MINIMUM_ENEMY_MINIONS:
 						PlayAvailabilityPredicate += TargetingPredicates.ReqMinimumEnemyMinions(requirement.Value);
 						break;
@@ -576,6 +579,9 @@ namespace SabberStoneCore.Model
 					break;
 				case PlayReq.REQ_NUM_MINION_SLOTS:
 					PlayAvailabilityPredicate += TargetingPredicates.ReqNumMinionSlots;
+					break;
+				case PlayReq.REQ_MINIMUM_CORPSES:
+					PlayAvailabilityPredicate += TargetingPredicates.ReqMinimumCorpses(requirement.Value);
 					break;
 				case PlayReq.REQ_MINIMUM_ENEMY_MINIONS:
 					PlayAvailabilityPredicate += TargetingPredicates.ReqMinimumEnemyMinions(requirement.Value);

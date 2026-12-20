@@ -1224,6 +1224,9 @@ public sealed class NativeMatch
             throw new InvalidOperationException("Option set is stale or unknown.");
         if (index < 0 || index >= humanOptions.PowerOptionList.Count)
             throw new ArgumentOutOfRangeException(nameof(index));
+        PowerOption chosen = humanOptions.PowerOptionList[index];
+        if (chosen.SubOptions != null && sub >= 0 && sub < chosen.SubOptions.Count && OptionPlayError(chosen.SubOptions[sub]) != 0)
+            throw new ArgumentException("Chosen sub-option carries a play error and is unplayable.", nameof(sub));
 
 #if ENGINE_SOURCE
         target = EngineReturnId(target);
@@ -2539,14 +2542,22 @@ public sealed class NativeMatch
 
 #if ENGINE_SOURCE || STANDARD_PROOF
     private static int OptionPowerKeyword(PowerSubOption option) => option.PowerKeyword;
+    private static int OptionPlayError(PowerSubOption option) => option.PlayError;
+    private static int OptionPlayErrorParam(PowerSubOption option) => option.PlayErrorParam;
 
     internal bool IsOpposingBoardPlay(BotAction action) => action.Type == PlayerTaskType.PLAY_CARD
         && action.ChooseOne == 2 && humanOptions?.PowerOptionList.Any(option =>
             option.MainOption?.EntityId == action.Source && option.MainOption.PowerKeyword == DisguisedPowerKeyword) == true;
 #else
     private static readonly System.Reflection.PropertyInfo PowerSubOptionKeyword = typeof(PowerSubOption).GetProperty("PowerKeyword");
+    private static readonly System.Reflection.PropertyInfo PowerSubOptionPlayError = typeof(PowerSubOption).GetProperty("PlayError");
+    private static readonly System.Reflection.PropertyInfo PowerSubOptionPlayErrorParam = typeof(PowerSubOption).GetProperty("PlayErrorParam");
     private static int OptionPowerKeyword(PowerSubOption option) =>
         PowerSubOptionKeyword != null ? (int)PowerSubOptionKeyword.GetValue(option) : 0;
+    private static int OptionPlayError(PowerSubOption option) =>
+        PowerSubOptionPlayError != null ? (int)PowerSubOptionPlayError.GetValue(option) : 0;
+    private static int OptionPlayErrorParam(PowerSubOption option) =>
+        PowerSubOptionPlayErrorParam != null ? (int)PowerSubOptionPlayErrorParam.GetValue(option) : 0;
 #endif
 
     private bool IsEitherSideHandCard(int source) => Game.IdEntityDic.TryGetValue(source, out var entity)
@@ -3770,15 +3781,19 @@ public sealed class NativeMatch
     {
         if (option == null)
             return null;
-        return new SubOption
+        var sub = new SubOption
         {
             Id = option.EntityId,
-            PlayError = 0,
+            PlayError = OptionPlayError(option),
             PowerKeyword = OptionPowerKeyword(option),
             Targets = option.Targets == null
                 ? new List<TargetOption>()
                 : option.Targets.Distinct().Select(id => new TargetOption { Id = id, PlayError = 0 }).ToList()
         };
+        int errorParam = OptionPlayErrorParam(option);
+        if (errorParam != 0)
+            sub.PlayErrorParam = errorParam;
+        return sub;
     }
 
 #if ENGINE_SOURCE
