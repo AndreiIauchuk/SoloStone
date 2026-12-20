@@ -39,7 +39,7 @@ public static class RunEncounterSpec
         NpcStartingMana = encounter.BossStartingMana,
         NpcCoin = definition.BossCoin,
         FirstPlayer = definition.PlayerFirst ? 1 : (int?)null,
-        MissionId = definition.Client.Scenario,
+        MissionId = definition.ScenarioFor(encounter.ChapterId),
         BoardId = definition.Client.Board,
         NpcCardBack = definition.Client.BossCardBack,
     };

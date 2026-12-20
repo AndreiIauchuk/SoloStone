@@ -325,6 +325,42 @@ internal static class PluginSourcePins
         int change = awake.IndexOf("__instance.ChangeSubScene(Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL);", StringComparison.Ordinal);
         if (reset < 0 || change < reset || runs.Contains("ResetSubScene(Assets.AdventureData.Adventuresubscene.", StringComparison.Ordinal))
             failures.Add("Dungeon Run: the adventure scene must reach the run screen by ResetSubScene() then ChangeSubScene; a reset straight onto it empties the client's subscene back stack");
+        if (!Body(runs, "internal static bool IsVisible(").Contains("definition?.Enabled != true", StringComparison.Ordinal)
+            || !Body(runs, "private static void StartFight(").Contains("profile.CanPlayRunScenario(definition, missionId)", StringComparison.Ordinal)
+            || !Body(runs, "internal static void Write(").Contains("definition.RequireEnabled();", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: pause and chapter checks must cover the menu, direct start and save callbacks");
+        if (!Body(runs, "private static void OpenRun(").Contains("definition.Entry(", StringComparison.Ordinal)
+            || awake.IndexOf("RunTarget.ChapterBook", StringComparison.Ordinal) < reset
+            || !awake.Contains("__instance.ChangeSubSceneToSelectedAdventure()", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: resolve re-entry from the profile and reset the subscene before opening a chapter book");
+        // Review #534: the Adventure Chooser enters through the client's own step into the selected adventure, which never
+        // reads the save. Its prefix routes by the tested RunDefinition.ClientEntryOverride: the crawl for a chapter run on
+        // display, the Modes screen for an adventure that cannot be opened, and the client's own step otherwise.
+        string choose = Body(runs, "private static bool ChooseSelectedAdventure(");
+        int chooseVisible = choose.IndexOf("IsVisible(definition)", StringComparison.Ordinal);
+        int chooseRoute = choose.IndexOf("definition.ClientEntryOverride((int)mode, mode == AdventureModeDbId.BONUS_CHALLENGE, LocalLadder.Profile?.RunOf(definition))", StringComparison.Ordinal);
+        int chooseClient = choose.IndexOf("if (target == null) return true;", StringComparison.Ordinal);
+        if (!runs.Contains("harmony.Patch(AccessTools.Method(typeof(AdventureConfig), \"ChangeSubSceneToSelectedAdventure\"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(ChooseSelectedAdventure)));", StringComparison.Ordinal)
+            || !choose.Contains("if (!Enabled || choosingAdventure) return true;", StringComparison.Ordinal)
+            || !choose.Contains("RunCatalog.ForAdventure((int)__instance.GetSelectedAdventure())", StringComparison.Ordinal)
+            || chooseVisible < 0 || chooseRoute < chooseVisible || chooseClient < chooseRoute
+            || !choose.Contains(": RunTarget.None;", StringComparison.Ordinal)
+            || !choose.Contains("if (target == RunTarget.None && __instance.CurrentSubScene != Assets.AdventureData.Adventuresubscene.CHOOSER) return true;", StringComparison.Ordinal)
+            || !choose.Contains("__instance.ChangeSubScene(Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL);", StringComparison.Ordinal)
+            || !choose.Contains("NativeModesMenu.Open();", StringComparison.Ordinal)
+            || !choose.Contains("finally { choosingAdventure = false; }", StringComparison.Ordinal)
+            || choose.Contains("ChangeSubSceneToSelectedAdventure", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: the Adventure Chooser's step into an adventure must follow RunDefinition.ClientEntryOverride, without re-entering itself");
+        // Review of #534: the chooser opens whenever the visible adventures offer more than one way in, a bonus challenge
+        // counting as one (RunCatalog.UsesChooser, tested in tests/progression), so pausing Dungeon Run leaves Monster Hunt's
+        // bonus challenge reachable. Opening, the scene fallback and every Back follow that one rule.
+        if (!runs.Contains("private static bool UseChooser => RunCatalog.UsesChooser(VisibleDefinitions());", StringComparison.Ordinal)
+            || !Body(runs, "internal static void Open(").Contains("if (UseChooser)", StringComparison.Ordinal)
+            || !Body(runs, "internal static void SceneLoaded(").Contains("if (!UseChooser && Current is { } single", StringComparison.Ordinal)
+            || !Body(runs, "private static bool DisplayBack(").Contains("if (UseChooser)", StringComparison.Ordinal)
+            || !Body(runs, "private static bool NavigateBack(").Contains("if (UseChooser)", StringComparison.Ordinal)
+            || !Body(runs, "private static bool RetireAnswered(").Contains("if (UseChooser)", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: open the chooser by RunCatalog.UsesChooser, so a lone adventure's bonus challenge stays reachable");
         // The client's own Back answers only for a display that is up, is the current subscene, and is not changing over.
         string back = Body(runs, "private static bool NavigateBack(");
         int showing = back.IndexOf("CurrentSubScene != Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL", StringComparison.Ordinal);
@@ -345,6 +381,17 @@ internal static class PluginSourcePins
             || !runs.Contains("AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), \"HandleRetireSuccessOrFail\")", StringComparison.Ordinal)
             || !runs.Contains("\"OnRetirePopupResponse\"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireAnswered))", StringComparison.Ordinal))
             failures.Add("Dungeon Run: Retire must save before the screen is left, with the client's own failure handling for a refused save");
+        string book = Body(runs, "private static bool ReturnToChapterBook(");
+        int resetBook = book.IndexOf("config.ResetSubScene();", StringComparison.Ordinal);
+        int saved = retire.IndexOf("if (saved)", StringComparison.Ordinal);
+        int retiredBook = retire.IndexOf("if (ReturnToChapterBook())", StringComparison.Ordinal);
+        if (!Body(runs, "internal static bool IsVisible(").Contains("?.DungeonCrawlSelectChapter != true", StringComparison.Ordinal)
+            || !book.Contains("definition.Entry(LocalLadder.Profile?.RunOf(definition)) != RunTarget.ChapterBook", StringComparison.Ordinal)
+            || resetBook < 0 || book.IndexOf("config.ChangeSubScene(Assets.AdventureData.Adventuresubscene.LOCATION_SELECT)", StringComparison.Ordinal) < resetBook
+            || saved < 0 || retiredBook < saved || retiredBook > retire.IndexOf("if (UseChooser)", StringComparison.Ordinal)
+            || !Body(runs, "private static bool DisplayBack(").Contains("if (ReturnToChapterBook())", StringComparison.Ordinal)
+            || !back.Contains("if (ReturnToChapterBook())", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: chapter modes need a picker, and both Back handlers and a saved retirement must restore the book before the chooser");
         string sceneRewards = Body(runs, "private static void QueueSceneRewards(");
         if (!Body(runs, "internal static void SceneLoaded(").Contains("QueueSceneRewards(config);", StringComparison.Ordinal)
             || !sceneRewards.Contains("NextRunReward(VisibleDefinitions(), Shown,", StringComparison.Ordinal)
@@ -397,6 +444,18 @@ internal static class PluginSourcePins
             || !Body(probe, "public static void Navigate(").Contains("NativeRunModes.FlushFailedStart();", StringComparison.Ordinal)
             || !Body(probe, "private static bool SavePreferences(").Contains("NativeRunModes.TryWrite(request)", StringComparison.Ordinal))
             failures.Add("Dungeon Run: every match start and every scene change must roll back a refused run fight marker first (FlushFailedStart), and a refused run write is answered as a failed save (TryWrite)");
+
+        // A batch that writes a paused adventure's key is refused whole before its first write (#534 review): no preference
+        // or run write in it is committed, and it is answered as a failed save.
+        string savePreferences = Body(probe, "private static bool SavePreferences(");
+        int pausedBatch = savePreferences.IndexOf("if (valid && RunCatalog.WritesPausedRun(__0.Select(r => (int)r.Key)))", StringComparison.Ordinal);
+        int writeLoop = savePreferences.IndexOf("else if (valid) foreach (var request in __0)", StringComparison.Ordinal);
+        int refused = pausedBatch < 0 ? -1 : savePreferences.IndexOf("valid = false;", pausedBatch, StringComparison.Ordinal);
+        if (pausedBatch < 0 || refused < pausedBatch || writeLoop < refused
+            || savePreferences.IndexOf("SaveLocal(request);", StringComparison.Ordinal) < writeLoop
+            || savePreferences.IndexOf("NativeRunModes.TryWrite(request)", StringComparison.Ordinal) < writeLoop
+            || savePreferences.IndexOf("EnsurePreference(request.Key);", StringComparison.Ordinal) < writeLoop)
+            failures.Add("Solo Adventures: a save batch that writes a paused adventure's key must be refused whole before any request in it is written");
 
         string scoop = Body(results, "private static void BeforeScoopShow(");
         string presentXp = Body(runs, "internal static bool PresentFightXp(");

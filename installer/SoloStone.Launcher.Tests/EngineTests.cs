@@ -880,6 +880,22 @@ static partial class Program
         Check(File.ReadAllText(seasonPath)==ProfileXml(23) && season.Engine().Rollback().Outcome==RollbackOutcome.Done,
             "the original V23 backup allows rollback");
 
+        var chapters=NewFixture(temp,profile:ProfileXml(24),saveSchema:24);
+        Check(Update(chapters,"2.0.0",25).Outcome==UpdateOutcome.Swapped,"swap from V24 to chapter saves V25");
+        string chapterPath=Path.Combine(chapters.Saves,"profile.xml");
+        string chapterSave=ProfileXml(25).Replace("</LocalProfileData>",
+            "<Runs><LocalRunSlot><Run><ChapterId>second</ChapterId></Run><ClearedChapters><string>first</string></ClearedChapters></LocalRunSlot></Runs></LocalProfileData>");
+        File.WriteAllText(chapterPath,chapterSave);
+        Check(!chapters.Engine().ReportHealth(HealthOutcome.RetryLater,"First start timed out.").Restored
+            && chapters.Engine().JournalActive,"a V25 chapter save blocks automatic rollback to V24");
+        var chapterRollback=chapters.Engine().Rollback();
+        Check(chapterRollback.Outcome==RollbackOutcome.SaveSchemaTooNew && chapterRollback.OffersBackup
+            && new Backups(chapters.Root).Verified(chapterRollback.BackupId).SaveSchema==24
+            && File.ReadAllText(chapterPath)==chapterSave,"manual rollback preserves chapters and offers the V24 backup");
+        chapters.Engine().RestoreBackup(chapterRollback.BackupId);
+        Check(File.ReadAllText(chapterPath)==ProfileXml(24) && chapters.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "restoring the original V24 backup permits rollback");
+
         // The same number on both sides is what lets a rollback through: two releases sharing V21 roll back over each other's save.
         var sameNumber=NewFixture(temp,profile:ProfileXml(21),saveSchema:21);
         Check(Update(sameNumber,"2.0.0",21).Outcome==UpdateOutcome.Swapped,"swap between two V21 releases");

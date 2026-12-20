@@ -36,6 +36,18 @@ internal static class Program
         catch (KeyNotFoundException) { return null; }
     }
 
+    // A shipped definition as the behaviour checks need it. "enabled" is the authored pause switch: a maintainer sets it to
+    // false to pause a shipped adventure in a release, so checks of what an adventure does force it on rather than
+    // depend on the file's value. The file still has to parse as it is.
+    private static RunDefinition Shipped(params string[] parts)
+    {
+        string text = Read(parts);
+        RunDefinition.Parse(text);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(text);
+        json["enabled"] = true;
+        return RunDefinition.Parse(json.ToJsonString());
+    }
+
     private static bool Playable(string id) { EngineCard card = Find(id); return card != null && card.Implemented; }
     private static bool Labelled(string id) => Find(id) != null;
 
@@ -51,6 +63,8 @@ internal static class Program
         SaveDataProjection();
         BossWeights();
         MonsterHuntFrameworkRules();
+        ChapterRouting(shipped);
+        ChooserRouting(shipped);
         ParserRejects();
         Console.WriteLine("PASS runs (" + checks + " checks)");
         return 0;
@@ -66,7 +80,7 @@ internal static class Program
         var definitions = new List<RunDefinition>();
         foreach (string file in files)
         {
-            RunDefinition definition = RunDefinition.Parse(File.ReadAllText(file));
+            RunDefinition definition = Shipped("data", "runs", Path.GetFileName(file));
             definitions.Add(definition);
             Check(Path.GetFileName(file) == definition.Id + "-v" + definition.Version + ".json", file + ": file name is <id>-v<version>.json");
             if (definition.Id == "loot") Check(definition.Client.BossCardBack == 119, "loot: bosses use the Candle King card back (119)");
@@ -120,7 +134,7 @@ internal static class Program
                     definition.Id + ": a run that is not ready cannot start");
         }
 
-        RunDefinition loot = RunDefinition.Parse(Read("data", "runs", "loot-v1.json"));
+        RunDefinition loot = Shipped("data", "runs", "loot-v1.json");
         Check(loot.Client.Scenario == 2663 && loot.Client.ServerKey == 24 && loot.Client.ClientKey == 42, "loot: client ids");
         Check(loot.Classes.Count == 9 && loot.Classes.All(c => c.Deck.Count == 10), "loot: nine classes with ten-card start decks");
         Check(loot.Rounds.Count == 8 && loot.Round(8).BossStartingMana == 2, "loot: eight rounds, the final boss starts with 2 mana");
@@ -239,7 +253,7 @@ internal static class Program
             Check(devRun.Status == RunStatus.Active && devRun.BossesDefeated == 3, "an incomplete run keeps going in developer builds");
         }
 
-        RunDefinition gil = RunDefinition.Parse(Read("data", "runs", "gil-v1.json"));
+        RunDefinition gil = Shipped("data", "runs", "gil-v1.json");
         Check(gil.Client.Adventure == 423 && gil.Client.Scenario == 2706 && gil.Client.ServerKey == 31 && gil.Client.ClientKey == 43
             && gil.Client.Board == 64 && gil.Client.BossCardBack == 131
             && gil.Client.AllWings().SequenceEqual(new[] { 1646, 1647, 1648, 1649, 1650 }), "gil: client ids and wings");
@@ -1108,6 +1122,89 @@ internal static class Program
         Check(bonusSpec.MissionId == 9903 && bonusSpec.NpcStartingHealth == 100 && bonusSpec.PlayerStartingHealth == 30
             && bonusSpec.NpcStartingWeapon == "CS2_106" && bonusSpec.PlayerBoard.SequenceEqual(new[] { "CS2_182" }),
             "mh fixture: ToBonusSpec carries hero/boss HP, board, and weapon");
+    }
+
+    private static void ChapterRouting(List<RunDefinition> shipped)
+    {
+        var dungeon = shipped.Single(d => d.Id == "loot");
+        var hunt = shipped.Single(d => d.Id == "gil");
+        Check(dungeon.Entry(null) == RunTarget.DungeonCrawl && hunt.Entry(null) == RunTarget.DungeonCrawl
+            && hunt.Entry(null, true) == RunTarget.BonusChallenge && dungeon.Entry(null, true) == RunTarget.None,
+            "ordinary crawls and the bonus challenge keep their entry points");
+        string json = Read("fixtures", "chapter-test-v1.json");
+        var book = RunDefinition.Parse(json);
+        Check(book.Scenarios().SequenceEqual(new[] { 9801, 9802 }) && book.Entry(null) == RunTarget.ChapterBook,
+            "a book opens on its chapter list and owns each mission");
+        Check(book.CanPlay(9801, null, null) && !book.CanPlay(9802, null, null) && !book.CanPlay(0, null, null)
+            && book.CanPlay(9802, null, new[] { "first" }), "only known and unlocked chapters can start");
+        var engine = new RunEngine(RunAdmission.Evaluate(book, Playable, Labelled));
+        var saved = engine.Start("MAGE", "HERO_08", 17, chapterId: "second").Clone();
+        var values = RunSaveData.Project(book, saved, null, 15, _ => 1, _ => 1, _ => 30);
+        Check(book.Entry(saved) == RunTarget.DungeonCrawl && book.CanPlay(9802, saved, new[] { "first" })
+            && !book.CanPlay(9801, saved, new[] { "first" }) && values[RunSaveData.ScenarioId].Single() == 9802
+            && engine.NextEncounter(saved).ToSpec(book).MissionId == 9802, "resume, save projection and staging agree on chapter two");
+        var foreign = saved.Clone();
+        foreign.Definition = dungeon.Id;
+        Check(book.Entry(foreign) == RunTarget.ChapterBook && !book.CanPlay(9802, foreign, null),
+            "switching adventures ignores the previous crawl");
+        var unknown = saved.Clone();
+        unknown.ChapterId = "future";
+        Throws<InvalidOperationException>(() => engine.NextEncounter(unknown), "an unknown chapter cannot stage the default mission");
+        var off = RunDefinition.Parse(json.Replace("\"enabled\": true", "\"enabled\": false"));
+        var blocked = new RunEngine(RunAdmission.Evaluate(off, Playable, Labelled), allowIncomplete: true);
+        Throws<InvalidOperationException>(() => blocked.Start("MAGE", "HERO_08", 17, chapterId: "first"), "developer admission cannot bypass a pause");
+        Throws<InvalidOperationException>(() => blocked.NextEncounter(saved), "a paused adventure cannot stage an old run");
+        Check(RunSaveData.Project(off, saved, null, 15, _ => 1, _ => 1, _ => 30).Values.All(v => v.Length == 0),
+            "a stale projection cannot expose paused progress");
+        engine.Retire(saved);
+        Check(book.Entry(saved) == RunTarget.ChapterBook, "retire returns to the chapter list");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("second", "first")), "duplicate chapter id");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("9802", "9801")), "duplicate chapter mission");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("9802", "0")), "invalid chapter mission");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("\"first\", \"scenario\": 9801", "\"first\", \"scenario\": 9803")),
+            "a book cannot orphan its default mission");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("\"enabled\": true", "\"enabled\": 1")), "non-boolean switch");
+    }
+
+    // Review #534: the Adventure Chooser enters through the client's own step (ChangeSubSceneToSelectedAdventure), which
+    // must go where Entry goes. Null leaves the step to the client; the plugin's prefix acts on any other answer.
+    private static void ChooserRouting(List<RunDefinition> shipped)
+    {
+        string json = Read("fixtures", "chapter-test-v1.json");
+        var book = RunDefinition.Parse(json);
+        int mode = book.Client.Mode;
+        Check(book.ClientEntryOverride(mode, false, null) == null, "chooser: a book without a run opens on the client's chapter list");
+        var engine = new RunEngine(RunAdmission.Evaluate(book, Playable, Labelled));
+        var active = engine.Start("MAGE", "HERO_08", 17, chapterId: "second").Clone();
+        Check(book.Entry(active) == RunTarget.DungeonCrawl && book.ClientEntryOverride(mode, false, active) == RunTarget.DungeonCrawl,
+            "chooser: a book with chapter two under way opens on the run, as Entry does");
+        Check(book.ClientEntryOverride(mode + 1, false, active) == null && book.ClientEntryOverride(mode, true, active) == null,
+            "chooser: a mode the book does not own stays the client's");
+        var unseen = active.Clone();
+        unseen.Status = RunStatus.Lost;
+        unseen.RunEndSeen = false;
+        Check(book.ClientEntryOverride(mode, false, unseen) == RunTarget.DungeonCrawl, "chooser: an unseen end banner opens on its run");
+        var seen = unseen.Clone();
+        seen.RunEndSeen = true;
+        Check(book.ClientEntryOverride(mode, false, seen) == null, "chooser: a seen end banner leaves the chapter list");
+        var retired = active.Clone();
+        engine.Retire(retired);
+        Check(book.ClientEntryOverride(mode, false, retired) == null, "chooser: a retired run leaves the chapter list");
+        var foreign = active.Clone();
+        foreign.Definition = "loot";
+        Check(book.ClientEntryOverride(mode, false, foreign) == null, "chooser: another adventure's run never opens this book's crawl");
+        var off = RunDefinition.Parse(json.Replace("\"enabled\": true", "\"enabled\": false"));
+        Check(off.ClientEntryOverride(mode, false, null) == RunTarget.None && off.ClientEntryOverride(mode, false, active) == RunTarget.None
+            && off.ClientEntryOverride(mode, true, null) == RunTarget.None, "chooser: a paused adventure cannot be entered");
+        // Shipped crawls (Dungeon Run, Monster Hunt and its bonus challenge) keep the client's own step; a paused one is refused.
+        Check(shipped.Any(d => d.BonusChallenge != null && d.Chapters.Count == 0)
+            && shipped.Where(d => d.Chapters.Count == 0).All(d => d.ClientEntryOverride(d.Client.Mode, false, null) == (d.Enabled ? (RunTarget?)null : RunTarget.None)
+                && d.ClientEntryOverride(d.Client.Mode, true, null) == (d.Enabled ? (RunTarget?)null : RunTarget.None)),
+            "chooser: ordinary crawls and the bonus challenge keep the client's own step");
+        // The client may still show the book; the mission checks refuse every chapter but the run's own.
+        Check(book.CanPlay(9802, active, new[] { "first" }) && !book.CanPlay(9801, active, new[] { "first" })
+            && !book.CanPlay(9801, unseen, new[] { "first" }) && !book.CanPlay(9802, unseen, new[] { "first" }),
+            "chooser: a chapter other than the run's own cannot start while the run is on display");
     }
 
     private static void ParserRejects()

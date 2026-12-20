@@ -675,6 +675,14 @@ static class Program
         Check(Saves.Scan(saves).MaxVersion == 24 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeSeasons, saves) == null
             && File.ReadAllText(profile) == reset && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
             "a V23 bundle cannot replace the payload over a V24 season reset");
+
+        string chapters = reset.Replace("<Version>24</Version>", "<Version>25</Version>")
+            .Replace("</LocalProfileData>", "<Runs><LocalRunSlot><Run><ChapterId>first</ChapterId></Run></LocalRunSlot></Runs></LocalProfileData>");
+        File.WriteAllText(profile, chapters);
+        string beforeChapters = BundleDir(Path.Combine(temp, "bundle-v24"), "0.8.0", "payload-v24", 24);
+        Check(Saves.Scan(saves).MaxVersion == 25 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeChapters, saves) == null
+            && File.ReadAllText(profile) == chapters && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V24 bundle cannot replace the payload over a V25 chapter save");
     }
 
     // #9: a cancelled or space-refused upgrade never costs the existing rollback backup.

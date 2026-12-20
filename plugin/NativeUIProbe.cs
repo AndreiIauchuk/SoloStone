@@ -2294,7 +2294,14 @@ internal static partial class NativeUIProbe
             && (NativeUIProjection.AllowedPreferenceSave(r.Key.ToString(), r.Subkey.ToString(), r.Long_Values) || NativeRunModes.OwnsKey(r.Key)));
         try
         {
-            if (valid) foreach (var request in __0)
+            // A batch that writes a paused run mode's key is refused whole before any of it is written or served, and answered
+            // as a failed save like a refused run write: the client is told the whole batch failed.
+            if (valid && RunCatalog.WritesPausedRun(__0.Select(r => (int)r.Key)))
+            {
+                valid = false;
+                log.LogWarning("NATIVE_UI refused a save batch that writes a paused run mode's key");
+            }
+            else if (valid) foreach (var request in __0)
             {
                 if (NativeRunModes.OwnsKey(request.Key))
                 {
