@@ -67,14 +67,22 @@ namespace SabberStoneCore.Actions
         /// deal and resolves with the other Start of Game sources after both mulligans. A card without a declared Start of
         /// Game effect would do nothing, so it is refused.</summary>
         public static void AddLoadout(Controller owner, IReadOnlyList<string> cardIds)
+            => AddLoadout(owner, cardIds, null, null);
+
+        internal static void AddLoadout(Controller owner, IReadOnlyList<string> cardIds, IReadOnlyList<int> runSlots,
+            List<(IPlayable Card, int Slot)> slottedCards)
         {
+            if (runSlots != null && runSlots.Count != cardIds?.Count)
+                throw new ArgumentException("Run passive slot IDs must match the starting loadout.");
             if (cardIds == null) return;
-            foreach (string id in cardIds)
+            for (int index = 0; index < cardIds.Count; index++)
             {
+                string id = cardIds[index];
                 Card card = Cards.FromId(id);
                 if (!Definitions.TryGetValue(card.AssetId, out var definition))
                     throw new InvalidOperationException("Loadout card " + id + " declares no Start of Game effect.");
                 IPlayable source = Entity.FromCard(owner, card, new EntityData { [GameTag.ZONE] = (int)Zone.SETASIDE }, owner.SetasideZone);
+                if (runSlots != null) slottedCards.Add((source, runSlots[index]));
                 source[Pending] = definition.Eligible == null || definition.Eligible(owner) ? 1 : -1;
                 source[Loadout] = 1;
             }

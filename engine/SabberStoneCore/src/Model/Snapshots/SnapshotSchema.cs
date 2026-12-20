@@ -70,7 +70,8 @@ namespace SabberStoneCore.Model.Snapshots
             .Concat(new[] { typeof(Kettle.PowerHistoryCardSubSpell) })
             // SpellburstTrigger is reachable from card definitions via RegisteredDefinitionTypes(): append it so
             // historical definition type IDs keep their numbers and pinned definitions/goldens stay unchanged.
-            .Concat(new[] { typeof(Actions.SpellburstRules.SpellburstTrigger) }).ToArray();
+            .Concat(new[] { typeof(Actions.SpellburstRules.SpellburstTrigger) })
+            .Concat(new[] { typeof(Actions.RunDeckMutation), typeof(Actions.RunDeckMutationKind) }).ToArray();
         private static readonly string[] Namespaces = {
             "SabberStoneCore.Model", "SabberStoneCore.Model.Entities", "SabberStoneCore.Model.Zones",
             "SabberStoneCore.Config", "SabberStoneCore.Enums", "SabberStoneCore.Enchants",

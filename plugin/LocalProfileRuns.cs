@@ -41,8 +41,8 @@ public sealed partial class LocalProfile
 
     // Gates are independent of profile deserialization: a paused slot still participates in every
     // snapshot, migration and rollback. The caller can never mutate or acknowledge it through a stale UI.
-    private LocalRunSlot VisibleSlot(RunDefinition definition) => definition?.Enabled == true
-        ? data.Runs?.FirstOrDefault(s => s.Definition == definition.Id) : null;
+    private LocalRunSlot VisibleSlot(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal) => definition?.Enabled == true
+        ? data.Runs?.FirstOrDefault(s => s.Definition == definition.Id && s.Difficulty == difficulty) : null;
 
     // Run feats follow the shipped definition of their mode (LocalProfileAchievements.cs): paused, or not shipped, hides them.
     // Asked while a save opens. Shipped run data that fails to load breaks the run modes (loudly, where they open), not the
@@ -55,36 +55,47 @@ public sealed partial class LocalProfile
         paused = catalog.FirstOrDefault(d => d.Id == mode)?.Enabled != true;
     }
 
-    internal bool ChapterCleared(RunDefinition definition, string id) =>
-        VisibleSlot(definition)?.ClearedChapters.Contains(id) == true;
+    private static IReadOnlyCollection<string> Cleared(LocalRunSlot slot) =>
+        slot?.ChapterProgress.Where(row => row.Cleared).Select(row => row.ChapterId).ToArray();
 
-    internal bool CanPlayRunScenario(RunDefinition definition, int scenario) =>
-        CanPlayRunScenario(definition, scenario, VisibleSlot(definition), RunOf(definition));
+    internal bool ChapterCleared(RunDefinition definition, string id, RunDifficulty difficulty = RunDifficulty.Normal) =>
+        VisibleSlot(definition, difficulty)?.ChapterProgress.Any(row => row.ChapterId == id && row.Cleared) == true;
+
+    internal IReadOnlyList<LocalRunChapterProgress> RunChapterProgress(RunDefinition definition, RunDifficulty difficulty) =>
+        VisibleSlot(definition, difficulty)?.ChapterProgress.Select(row => row.Copy()).ToList() ?? new List<LocalRunChapterProgress>();
+
+    internal long RunCounter(RunDefinition definition, RunDifficulty difficulty, string heroId, string counterId) =>
+        VisibleSlot(definition, difficulty)?.Counters.FirstOrDefault(row => row.HeroId == heroId && row.CounterId == counterId)?.Value ?? 0;
+
+    internal bool CanPlayRunScenario(RunDefinition definition, int scenario, RunDifficulty difficulty = RunDifficulty.Normal) =>
+        CanPlayRunScenario(definition, scenario, VisibleSlot(definition, difficulty), RunOf(definition, difficulty),
+            difficulty, Cleared(VisibleSlot(definition)));
 
     // Usable returns null for both obsolete and newer definitions. Keep an active chapter or unseen
     // banner from a newer build, or an unknown chapter at the same version, until its definition returns.
     // Older versions and retired or acknowledged runs can be replaced without losing the slot's clears.
-    private static bool CanPlayRunScenario(RunDefinition definition, int scenario, LocalRunSlot slot, RunState run)
+    private static bool CanPlayRunScenario(RunDefinition definition, int scenario, LocalRunSlot slot, RunState run,
+        RunDifficulty difficulty, IReadOnlyCollection<string> normalCleared)
     {
         LocalRunRecord stored = slot?.Run;
         if (stored?.ChapterId != null && (stored.Status == "Active" || (stored.Status != "Retired" && !stored.RunEndSeen))
             && (stored.DefinitionVersion > definition.Version || (stored.DefinitionVersion == definition.Version
                 && !definition.Chapters.Any(chapter => chapter.Id == stored.ChapterId))))
             return false;
-        return definition.CanPlay(scenario, run, slot?.ClearedChapters);
+        return definition.CanPlay(scenario, run, Cleared(slot), difficulty, normalCleared);
     }
 
     // Only a compatible run can be continued. StartRun separately checks whether it can be replaced.
-    internal RunState RunOf(RunDefinition definition)
+    internal RunState RunOf(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal)
     {
-        var slot = VisibleSlot(definition);
-        RunState state = slot?.Run == null ? null : Usable(definition, slot.Run);
+        var slot = VisibleSlot(definition, difficulty);
+        RunState state = Usable(definition, slot);
         if (state != null) state.UnlockedTreasures = (slot.UnlockedTreasures ?? new List<string>()).ToList();
         return state;
     }
 
-    internal bool RunFightUnderway(RunDefinition definition) =>
-        VisibleSlot(definition) is LocalRunSlot slot && (slot.FightId != null || slot.BonusFightId != null);
+    internal bool RunFightUnderway(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal) =>
+        VisibleSlot(definition, difficulty) is LocalRunSlot slot && (slot.FightId != null || slot.BonusFightId != null);
 
     internal bool BonusChallengeUnlocked(RunDefinition definition) =>
         definition?.IsBonusUnlocked(cls => VisibleSlot(definition)?.Wins.FirstOrDefault(w => w.Class == cls)?.Runs ?? 0) == true;
@@ -95,26 +106,29 @@ public sealed partial class LocalProfile
     internal bool BonusFightUnderway(RunDefinition definition) =>
         VisibleSlot(definition)?.BonusFightId != null;
 
-    internal IReadOnlyList<string> UnlockedRunTreasures(RunDefinition definition) =>
-        VisibleSlot(definition)?.UnlockedTreasures.ToList() ?? new List<string>();
+    internal IReadOnlyList<string> UnlockedRunTreasures(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal) =>
+        VisibleSlot(definition, difficulty)?.UnlockedTreasures.ToList() ?? new List<string>();
 
-    internal IReadOnlyList<LocalRunClassWins> RunWins(RunDefinition definition) =>
-        (VisibleSlot(definition)?.Wins ?? new List<LocalRunClassWins>())
+    internal IReadOnlyList<LocalRunClassWins> RunWins(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal) =>
+        (VisibleSlot(definition, difficulty)?.Wins ?? new List<LocalRunClassWins>())
             .Select(w => new LocalRunClassWins { Class = w.Class, Bosses = w.Bosses, Runs = w.Runs }).ToList();
 
     // A new run. Refused while a ladder match or a run fight is pending, or while this mode's run is still active.
-    internal RunState StartRun(RunEngine engine, string cls, string hero, long seed, int? scenario = null) => CommitChange(next =>
+    internal RunState StartRun(RunEngine engine, string cls, string hero, long seed, int? scenario = null, RunLoadout loadout = null) => CommitChange(next =>
     {
         RequireIdle(next);
         RunDefinition definition = engine.Definition;
-        LocalRunSlot slot = Slot(next, definition, true);
-        RunState current = slot.Run == null ? null : Usable(definition, slot.Run);
+        LocalRunSlot slot = Slot(next, definition, true, engine.Difficulty);
+        RunState current = Usable(definition, slot);
         if (current?.Status == RunStatus.Active) throw new InvalidOperationException("A run of " + definition.Id + " is already active.");
-        int mission = scenario ?? definition.Client.Scenario;
-        if (!CanPlayRunScenario(definition, mission, slot, current))
+        int mission = scenario ?? definition.FirstScenario(engine.Difficulty);
+        var normal = next.Runs.FirstOrDefault(row => row.Definition == definition.Id && row.Difficulty == RunDifficulty.Normal);
+        if (!CanPlayRunScenario(definition, mission, slot, current, engine.Difficulty, Cleared(normal)))
             throw new InvalidOperationException(definition.Id + ": this chapter is not available.");
         string chapterId = definition.ChapterFor(mission)?.Id;
-        RunState state = engine.Start(cls, hero, seed, slot.UnlockedTreasures, chapterId);
+        var progress = definition.Chapter(chapterId)?.PersistBossHealth == true
+            ? slot.ChapterProgress.FirstOrDefault(row => row.ChapterId == chapterId) : null;
+        RunState state = engine.Start(cls, hero, seed, slot.UnlockedTreasures, chapterId, loadout, progress);
         MarkDebugRun(engine, state);
         slot.Run = ToRecord(state);
         return state;
@@ -124,8 +138,8 @@ public sealed partial class LocalProfile
     internal LocalRunFight BeginRunFight(RunEngine engine) => CommitChange(next =>
     {
         RequireIdle(next);
-        LocalRunSlot slot = Slot(next, engine.Definition, false);
-        RunState state = slot?.Run == null ? null : Usable(engine.Definition, slot.Run);
+        LocalRunSlot slot = Slot(next, engine.Definition, false, engine.Difficulty);
+        RunState state = Usable(engine.Definition, slot);
         if (state == null) throw new InvalidOperationException("No run of " + engine.Definition.Id + " to continue.");
         RunEncounter encounter = engine.NextEncounter(state);
         slot.FightId = Guid.NewGuid().ToString();
@@ -133,9 +147,9 @@ public sealed partial class LocalProfile
     });
 
     // A staging failure rolls back only the marker created by that start.
-    internal void CancelRunFight(RunDefinition definition, string fightId) => CommitChange(next =>
+    internal void CancelRunFight(RunDefinition definition, string fightId, RunDifficulty difficulty = RunDifficulty.Normal) => CommitChange(next =>
     {
-        var slot = Slot(next, definition, false);
+        var slot = Slot(next, definition, false, difficulty);
         if (slot != null && slot.FightId == fightId) slot.FightId = null;
         return 0;
     });
@@ -147,18 +161,54 @@ public sealed partial class LocalProfile
         ResolveRunFight(engine, fightId, result, out _, deckAdditions);
 
     internal RunState ResolveRunFight(RunEngine engine, string fightId, RunFightResult result, out RunFightXp xp,
-        IReadOnlyList<string> deckAdditions = null, IReadOnlyList<string> passiveRemovals = null, bool conceded = false, bool debugFight = false)
+        IReadOnlyList<string> deckAdditions = null, IReadOnlyList<string> passiveRemovals = null, bool conceded = false, bool debugFight = false,
+        int? remainingBossHealth = null, IReadOnlyList<RunDeckEdit> edits = null,
+        IReadOnlyDictionary<string, long> counterDeltas = null)
     {
         var settled = CommitChange(next =>
         {
-            LocalRunSlot slot = Slot(next, engine.Definition, false);
+            LocalRunSlot slot = Slot(next, engine.Definition, false, engine.Difficulty);
             if (slot == null || slot.FightId == null || slot.FightId != fightId) throw new InvalidOperationException("No matching run fight.");
-            RunState state = Usable(engine.Definition, slot.Run) ?? throw new InvalidOperationException("The run under way no longer fits its definition.");
+            RunState state = Usable(engine.Definition, slot) ?? throw new InvalidOperationException("The run under way no longer fits its definition.");
             state.UnlockedTreasures = slot.UnlockedTreasures.ToList();
             int round = state.Round;
-            engine.ResolveFight(state, result, deckAdditions, passiveRemovals);
-            if (result != RunFightResult.Interrupted) MarkDebugRun(engine, state, debugFight);
-            if (result == RunFightResult.Won)
+            bool bossFight = state.PendingTavernId == null;
+            string bossId = state.NextBoss;
+            engine.ResolveFight(state, result, deckAdditions, passiveRemovals, edits);
+            if (bossFight && engine.Definition.Chapter(state.ChapterId)?.Checkpoints(bossId) == true)
+            {
+                if (result == RunFightResult.Won)
+                {
+                    var row = ProgressFor(slot, state.ChapterId);
+                    if (row.CheckpointBossId == bossId)
+                    {
+                        row.CheckpointBossId = null;
+                        row.RemainingBossHealth = null;
+                    }
+                }
+                else if (result != RunFightResult.Interrupted && remainingBossHealth is int hp && hp > 0
+                    && hp <= engine.Definition.Boss(bossId).Health)
+                {
+                    var row = ProgressFor(slot, state.ChapterId);
+                    row.CheckpointBossId = bossId;
+                    row.RemainingBossHealth = hp;
+                }
+                LoadCheckpoint(state, slot);
+            }
+            if (result != RunFightResult.Interrupted)
+            {
+                MarkDebugRun(engine, state, debugFight);
+                if (counterDeltas != null)
+                    foreach (var delta in counterDeltas)
+                    {
+                        if (delta.Value < 0) throw new ArgumentOutOfRangeException(nameof(counterDeltas));
+                        if (delta.Value == 0) continue;
+                        var counter = slot.Counters.FirstOrDefault(row => row.HeroId == state.Hero && row.CounterId == delta.Key);
+                        if (counter == null) slot.Counters.Add(counter = new LocalRunCounter { HeroId = state.Hero, CounterId = delta.Key });
+                        counter.Value = checked(counter.Value + delta.Value);
+                    }
+            }
+            if (bossFight && result == RunFightResult.Won)
             {
                 foreach (string unlocked in state.UnlockedTreasures)
                     if (!slot.UnlockedTreasures.Contains(unlocked)) slot.UnlockedTreasures.Add(unlocked);
@@ -167,8 +217,17 @@ public sealed partial class LocalProfile
                 wins.Bosses++;
                 if (state.Status == RunStatus.Won)
                 {
-                    if (state.ChapterId != null && !slot.ClearedChapters.Contains(state.ChapterId))
-                        slot.ClearedChapters.Add(state.ChapterId);
+                    if (state.ChapterId != null)
+                    {
+                        var row = ProgressFor(slot, state.ChapterId);
+                        row.Cleared = true;
+                        row.CheckpointBossId = null;
+                        row.RemainingBossHealth = null;
+                        LoadCheckpoint(state, slot);
+                        var loadout = new LocalRunClearLoadout { HeroId = state.Hero, HeroPowerId = state.SelectedHeroPowerId,
+                            StarterDeckId = state.StarterDeckId, SignatureTreasureId = state.SignatureTreasureId };
+                        if (!row.ClearLoadouts.Any(clear => clear.Key == loadout.Key)) row.ClearLoadouts.Add(loadout);
+                    }
                     wins.Runs++;
                     if (state.DebugRun) wins.DebugRuns++;
                     foreach (int back in engine.Definition.EarnedCardBacks(cls => slot.Wins.FirstOrDefault(w => w.Class == cls)?.Runs ?? 0))
@@ -190,7 +249,8 @@ public sealed partial class LocalProfile
                 GrantSoloBrawlFeats(next, UnclaimedSoloBrawlFeats(next));
             if (state.Status != RunStatus.Active) PayRunReward(next, slot, state, engine.Definition);
             // Commit grants Core and class rewards from this updated snapshot before saving it.
-            return (State: state, Xp: AwardRunFightXp(next, state.Hero, state.Class, round, result, conceded));
+            return (State: state, Xp: bossFight && result != RunFightResult.Escaped
+                ? AwardRunFightXp(next, state.Hero, state.Class, round, result, conceded) : default);
         });
         xp = settled.Xp;
         return settled.State;
@@ -204,7 +264,7 @@ public sealed partial class LocalProfile
             throw new InvalidOperationException(engine.Definition.Id + " is not ready: " + string.Join("; ", engine.Admission.Problems()));
         if (!engine.Admission.BonusChallengeAdmitted && !engine.AllowIncomplete)
             throw new InvalidOperationException(engine.Definition.Id + " bonus challenge is not playable.");
-        LocalRunSlot slot = Slot(next, engine.Definition, false);
+        LocalRunSlot slot = Slot(next, engine.Definition, false, engine.Difficulty);
         if (slot == null || !engine.Definition.IsBonusUnlocked(cls => slot.Wins.FirstOrDefault(w => w.Class == cls)?.Runs ?? 0))
             throw new InvalidOperationException("The bonus challenge is not unlocked yet.");
         slot.BonusFightId = Guid.NewGuid().ToString();
@@ -226,7 +286,7 @@ public sealed partial class LocalProfile
     {
         var settled = CommitChange(next =>
         {
-            LocalRunSlot slot = Slot(next, engine.Definition, false);
+            LocalRunSlot slot = Slot(next, engine.Definition, false, engine.Difficulty);
             if (slot == null || slot.BonusFightId == null || slot.BonusFightId != fightId)
                 throw new InvalidOperationException("No matching bonus fight.");
             RunBonusChallenge bonus = engine.Definition.BonusChallenge ?? throw new InvalidOperationException(engine.Definition.Id + " has no bonus challenge.");
@@ -295,12 +355,12 @@ public sealed partial class LocalProfile
     internal RunState MarkRunEndSeen(RunEngine engine) => ChangeRun(engine, engine.MarkRunEndSeen);
 
     // Card backs the mode granted that the client has not presented yet.
-    internal IReadOnlyList<int> UnshownRunCardBacks(RunDefinition definition) =>
-        VisibleSlot(definition)?.UnshownCardBacks.ToList() ?? new List<int>();
+    internal IReadOnlyList<int> UnshownRunCardBacks(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal) =>
+        VisibleSlot(definition, difficulty)?.UnshownCardBacks.ToList() ?? new List<int>();
 
-    internal void MarkRunCardBacksShown(RunDefinition definition, IEnumerable<int> shownBacks) => CommitChange(next =>
+    internal void MarkRunCardBacksShown(RunDefinition definition, IEnumerable<int> shownBacks, RunDifficulty difficulty = RunDifficulty.Normal) => CommitChange(next =>
     {
-        LocalRunSlot slot = Slot(next, definition, false);
+        LocalRunSlot slot = Slot(next, definition, false, difficulty);
         var shown = new HashSet<int>(shownBacks ?? Enumerable.Empty<int>());
         slot?.UnshownCardBacks.RemoveAll(back => shown.Contains(back));
         return 0;
@@ -308,19 +368,19 @@ public sealed partial class LocalProfile
 
     // Run rewards the mode paid that the client has not presented yet (#27), oldest first. The grant already happened with
     // the run's end; a receipt that survives a reload (the game closed before its popup) is presented on the next launch.
-    internal IReadOnlyList<LocalRunRewardReceipt> UnshownRunRewards(RunDefinition definition) =>
-        (VisibleSlot(definition)?.RunRewards ?? new List<LocalRunRewardReceipt>())
+    internal IReadOnlyList<LocalRunRewardReceipt> UnshownRunRewards(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal) =>
+        (VisibleSlot(definition, difficulty)?.RunRewards ?? new List<LocalRunRewardReceipt>())
             .Where(receipt => receipt != null && !receipt.Shown).Select(Copy).ToList();
 
     // A chooser selection is only a highlighted adventure. Any visible mode can still owe a popup on that screen.
     internal RunDefinition NextRunReward(IEnumerable<RunDefinition> visible, RunDefinition selected, bool chooser,
-        bool bonusChallenge, Func<int, bool> canDisplayCardBack)
+        bool bonusChallenge, Func<int, bool> canDisplayCardBack, RunDifficulty difficulty = RunDifficulty.Normal)
     {
         foreach (var definition in visible)
         {
             if (!chooser && definition != selected) continue;
-            if (UnshownRunRewards(definition).Count == 0 && !UnshownRunCardBacks(definition).Any(canDisplayCardBack)) continue;
-            var run = RunOf(definition);
+            if (UnshownRunRewards(definition, difficulty).Count == 0 && !UnshownRunCardBacks(definition, difficulty).Any(canDisplayCardBack)) continue;
+            var run = RunOf(definition, difficulty);
             if (bonusChallenge || run == null || run.Status == RunStatus.Active || run.Status == RunStatus.Retired || run.RunEndSeen)
                 return definition;
         }
@@ -330,9 +390,9 @@ public sealed partial class LocalProfile
     // Presentation bookkeeping only: flipping Shown never grants or credits anything again. Exactly the receipts this
     // batch presented flip (a receipt added while a popup was up stays unshown for its own), and the history cap trims
     // shown receipts, oldest first — never one still waiting for its popup.
-    internal void MarkRunRewardsShown(RunDefinition definition, IEnumerable<string> shownIds) => CommitChange(next =>
+    internal void MarkRunRewardsShown(RunDefinition definition, IEnumerable<string> shownIds, RunDifficulty difficulty = RunDifficulty.Normal) => CommitChange(next =>
     {
-        LocalRunSlot slot = Slot(next, definition, false);
+        LocalRunSlot slot = Slot(next, definition, false, difficulty);
         var shown = new HashSet<string>(shownIds ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
         foreach (var receipt in slot?.RunRewards ?? new List<LocalRunRewardReceipt>())
             if (receipt != null && shown.Contains(receipt.Id)) receipt.Shown = true;
@@ -380,15 +440,15 @@ public sealed partial class LocalProfile
             if (!receipts[index].Shown) { receipts.RemoveAt(index); index--; }
     }
 
-    internal IReadOnlyList<LocalRunFlag> RunClientFlags(RunDefinition definition) =>
-        (VisibleSlot(definition)?.ClientFlags ?? new List<LocalRunFlag>())
+    internal IReadOnlyList<LocalRunFlag> RunClientFlags(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal) =>
+        (VisibleSlot(definition, difficulty)?.ClientFlags ?? new List<LocalRunFlag>())
             .Select(f => new LocalRunFlag { Subkey = f.Subkey, Values = f.Values.ToList() }).ToList();
 
     // Keeps what the client wrote for the mode (voice lines and tutorials it has shown); an empty list removes the flag.
-    internal void SetRunClientFlag(RunDefinition definition, int subkey, IList<long> values) => CommitChange(next =>
+    internal void SetRunClientFlag(RunDefinition definition, int subkey, IList<long> values, RunDifficulty difficulty = RunDifficulty.Normal) => CommitChange(next =>
     {
         if (subkey <= 0 || values == null || values.Count > 512) throw new ArgumentException("Invalid run client flag.");
-        LocalRunSlot slot = Slot(next, definition, true);
+        LocalRunSlot slot = Slot(next, definition, true, difficulty);
         slot.ClientFlags.RemoveAll(f => f.Subkey == subkey);
         if (values.Count > 0) slot.ClientFlags.Add(new LocalRunFlag { Subkey = subkey, Values = values.ToList() });
         slot.ClientFlags.Sort((a, b) => a.Subkey.CompareTo(b.Subkey));
@@ -397,9 +457,9 @@ public sealed partial class LocalProfile
 
     private RunState ChangeRun(RunEngine engine, Action<RunState> change, bool payEndReward = false) => CommitChange(next =>
     {
-        LocalRunSlot slot = Slot(next, engine.Definition, false);
+        LocalRunSlot slot = Slot(next, engine.Definition, false, engine.Difficulty);
         if (slot?.FightId != null || slot?.BonusFightId != null) throw new InvalidOperationException("A run fight is under way.");
-        RunState state = slot?.Run == null ? null : Usable(engine.Definition, slot.Run);
+        RunState state = Usable(engine.Definition, slot);
         if (state == null) throw new InvalidOperationException("No run of " + engine.Definition.Id + ".");
         state.UnlockedTreasures = slot.UnlockedTreasures.ToList();
         change(state);
@@ -414,25 +474,51 @@ public sealed partial class LocalProfile
         if (RunFightUnderway(profile)) throw new InvalidOperationException("A run fight is under way.");
     }
 
-    private static LocalRunSlot Slot(LocalProfileData profile, RunDefinition definition, bool create)
+    private static LocalRunSlot Slot(LocalProfileData profile, RunDefinition definition, bool create, RunDifficulty difficulty = RunDifficulty.Normal)
     {
         definition.RequireEnabled();
-        LocalRunSlot slot = profile.Runs.FirstOrDefault(s => s.Definition == definition.Id);
-        if (slot == null && create) profile.Runs.Add(slot = new LocalRunSlot { Definition = definition.Id });
+        if (!definition.Difficulties().Contains(difficulty)) throw new ArgumentOutOfRangeException(nameof(difficulty));
+        LocalRunSlot slot = profile.Runs.FirstOrDefault(s => s.Definition == definition.Id && s.Difficulty == difficulty);
+        if (slot == null && create) profile.Runs.Add(slot = new LocalRunSlot { Definition = definition.Id, Difficulty = difficulty });
         return slot;
     }
 
-    private static RunState Usable(RunDefinition definition, LocalRunRecord run)
+    private static LocalRunChapterProgress ProgressFor(LocalRunSlot slot, string chapterId)
     {
+        var row = slot.ChapterProgress.FirstOrDefault(progress => progress.ChapterId == chapterId);
+        if (row == null) slot.ChapterProgress.Add(row = new LocalRunChapterProgress { ChapterId = chapterId });
+        return row;
+    }
+
+    private static void LoadCheckpoint(RunState state, LocalRunSlot slot)
+    {
+        var row = slot.ChapterProgress.FirstOrDefault(progress => progress.ChapterId == state.ChapterId);
+        state.CheckpointBossId = row?.CheckpointBossId;
+        state.RemainingBossHealth = row?.RemainingBossHealth;
+    }
+
+    private static RunState Usable(RunDefinition definition, LocalRunSlot slot)
+    {
+        LocalRunRecord run = slot?.Run;
+        if (run == null || !definition.Difficulties().Contains(slot.Difficulty)) return null;
         if (run.DefinitionVersion != definition.Version || definition.ClassStart(run.Class) == null) return null;
         if (definition.Chapters.Count == 0 ? run.ChapterId != null : !definition.Chapters.Any(c => c.Id == run.ChapterId)) return null;
         if (run.BossesFought.Concat(run.Defeated).Concat(new[] { run.NextBoss, run.LostTo }).Any(id => id != null && definition.Boss(id) == null)) return null;
         try
         {
             RunState state = ToState(definition, run);
+            state.Difficulty = slot.Difficulty;
+            if (state.PendingTavernId != null && definition.Tavern(state.ChapterId, state.PendingTavernId)?.OnEscape != state.TavernFromEscape)
+                return null;
+            if (definition.Chapter(state.ChapterId)?.PersistBossHealth == true)
+            {
+                LoadCheckpoint(state, slot);
+                if (state.CheckpointBossId != null && (definition.Boss(state.CheckpointBossId) is not RunBoss checkpoint
+                    || !definition.Chapter(state.ChapterId).Checkpoints(checkpoint.Id) || state.RemainingBossHealth > checkpoint.Health)) return null;
+            }
             // An Active run that already defeated every boss of the mode cannot exist (the engine ends the run as Won on
             // the last boss): a corrupted save like that is not continued, so it cannot be retired for a full-clear payout.
-            if (state.Status == RunStatus.Active && state.BossesDefeated >= definition.Rounds.Count) return null;
+            if (state.Status == RunStatus.Active && state.BossesDefeated >= definition.RoundsFor(state.ChapterId).Count) return null;
             return state;
         }
         catch (ArgumentException) { return null; }
@@ -440,12 +526,20 @@ public sealed partial class LocalProfile
 
     private static RunState ToState(RunDefinition definition, LocalRunRecord run) => new RunState {
         Definition = definition.Id, DefinitionVersion = run.DefinitionVersion, ChapterId = run.ChapterId, Class = run.Class, Hero = run.Hero, Seed = run.Seed,
-        Step = run.Step, Status = (RunStatus)Enum.Parse(typeof(RunStatus), run.Status), Deck = run.Deck.ToList(),
-        Passives = run.Passives.ToList(), BossesFought = run.BossesFought.ToList(), Defeated = run.Defeated.ToList(), BossesDefeated = run.BossesDefeated,
+        Step = run.Step, Status = (RunStatus)Enum.Parse(typeof(RunStatus), run.Status),
+        DeckSlots = run.DeckSlots.Select(slot => slot.Copy()).ToList(),
+        NextDeckSlotId = run.NextDeckSlotId, StarterDeckId = run.StarterDeckId,
+        SelectedHeroPowerId = run.SelectedHeroPowerId, CurrentHeroPowerId = run.CurrentHeroPowerId,
+        SignatureTreasureId = run.SignatureTreasureId, StartingHealthBonus = run.StartingHealthBonus,
+        NextBossBonusMana = run.NextBossBonusMana, NextBossExtraDraws = run.NextBossExtraDraws,
+        PendingBossDamage = run.PendingBossDamage, PendingTavernId = run.PendingTavernId,
+        TavernFromEscape = run.TavernFromEscape,
+        CompletedTavernIds = run.CompletedTavernIds.ToList(),
+        BossesFought = run.BossesFought.ToList(), Defeated = run.Defeated.ToList(), BossesDefeated = run.BossesDefeated,
         // Old saves only have the deck. Owning the guaranteed card is the closest evidence of a past pick.
         ChosenBuckets = run.ChosenBuckets?.ToList() ?? definition.Buckets
             .Where(b => b.Class == run.Class && b.ChosenWeight != RunDefinition.DefaultWeight
-                && b.GuaranteedCard != null && run.Deck.Contains(b.GuaranteedCard)).Select(b => b.Id).ToList(),
+                && b.GuaranteedCard != null && run.DeckSlots.Any(card => !card.IsPassive && card.CardId == b.GuaranteedCard)).Select(b => b.Id).ToList(),
         NextBoss = run.NextBoss, LostTo = run.LostTo,
         PendingRewards = run.PendingRewards.Select(kind => (RunRewardKind)Enum.Parse(typeof(RunRewardKind), kind)).ToList(),
         Offer = run.Offer == null ? null : new RunOffer {
@@ -456,7 +550,15 @@ public sealed partial class LocalProfile
 
     private static LocalRunRecord ToRecord(RunState state) => new LocalRunRecord {
         DefinitionVersion = state.DefinitionVersion, ChapterId = state.ChapterId, Class = state.Class, Hero = state.Hero, Seed = state.Seed, Step = state.Step,
-        Status = state.Status.ToString(), Deck = state.Deck.ToList(), Passives = state.Passives.ToList(),
+        Status = state.Status.ToString(),
+        DeckSlots = state.DeckSlots.Select(slot => slot.Copy()).ToList(),
+        NextDeckSlotId = state.NextDeckSlotId, StarterDeckId = state.StarterDeckId,
+        SelectedHeroPowerId = state.SelectedHeroPowerId, CurrentHeroPowerId = state.CurrentHeroPowerId,
+        SignatureTreasureId = state.SignatureTreasureId, StartingHealthBonus = state.StartingHealthBonus,
+        NextBossBonusMana = state.NextBossBonusMana, NextBossExtraDraws = state.NextBossExtraDraws,
+        PendingBossDamage = state.PendingBossDamage, PendingTavernId = state.PendingTavernId,
+        TavernFromEscape = state.TavernFromEscape,
+        CompletedTavernIds = state.CompletedTavernIds.ToList(),
         ChosenBuckets = state.ChosenBuckets.ToArray(),
         BossesFought = state.BossesFought.ToList(), Defeated = state.Defeated.ToList(), BossesDefeated = state.BossesDefeated, NextBoss = state.NextBoss, LostTo = state.LostTo,
         PendingRewards = state.PendingRewards.Select(kind => kind.ToString()).ToList(),

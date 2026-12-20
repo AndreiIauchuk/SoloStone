@@ -49,7 +49,7 @@ public sealed class RunRewardTable
     {
         if (round < 1 || round > fightXp.Length)
             throw new InvalidOperationException("No run XP row for boss round " + round + ".");
-        if (conceded || result == RunFightResult.Interrupted) return (0, 0);
+        if (conceded || (result == RunFightResult.Interrupted || result == RunFightResult.Escaped)) return (0, 0);
         var win = fightXp[round - 1];
         return result == RunFightResult.Won ? win
             : (GrindTiers.Scale(win.Hero, 0.5), GrindTiers.Scale(win.Pet, 0.5));

@@ -1010,6 +1010,7 @@ public sealed class NativeMatch
             // Preserve legacy fixtures' exact raw StartPlayer; production-path seat tests clear the fixture override.
             if (!StableSeed.TestFirstPlayer.HasValue)
 #endif
+            if (setup?.ForceFirstPlayer != true)
                 firstPlayer = StableSeed.ApplyFirstPlayerRules(firstPlayer, humanCards.Select(card => card.Id), botCards.Select(card => card.Id));
 #if ENGINE_SOURCE
             bool classic = IsClassic;
@@ -1038,7 +1039,7 @@ public sealed class NativeMatch
                 Shuffle = true,
                 RandomSeed = seed,
                 History = true,
-                SkipMulligan = false,
+                SkipMulligan = setup?.SkipMulligan == true,
 #if ENGINE_SOURCE
                 EnableCorpses = !classic,
                 // The live match is FT_WILD (the client shows the format), but Standard matches play the Standard pool;
@@ -1049,6 +1050,19 @@ public sealed class NativeMatch
                 Player1StartingHealth = setup?.PlayerStartingHealth ?? 0,
                 Player2StartingHealth = setup?.NpcStartingHealth ?? 0,
                 Player2StartingMana = setup?.NpcStartingMana ?? 0,
+                Player1StartingMana = setup?.PlayerStartingMana ?? 0,
+                Player1HeroPower = setup?.PlayerHeroPower != null ? EngineCards.FromId(setup.PlayerHeroPower) : null,
+                Player2HeroPower = setup?.NpcHeroPower != null ? EngineCards.FromId(setup.NpcHeroPower) : null,
+                Player1ExtraOpeningDraws = setup?.PlayerExtraDraws ?? 0,
+                Player1SkipOpeningDraws = setup?.PlayerHasNoDeck == true,
+                Player2SkipOpeningDraws = setup?.NpcHasNoDeck == true,
+                ForceFirstPlayer = setup?.ForceFirstPlayer == true,
+                Player1RunLastSlot = setup?.PlayerRunLastSlot ?? 0,
+                Player1RunSlotIds = setup?.PlayerDeckSlotIds?.ToArray(),
+                Player1RunPassiveSlotIds = setup?.PlayerPassiveSlotIds?.ToArray(),
+                Player1RunEnchantments = setup?.PlayerDeckEnchantments?.Select(ids => ids.ToArray()).ToArray(),
+                PreOpeningSetup = setup?.PreOpeningSetup,
+                OpeningChoice = setup?.OpeningChoice,
                 SkipCoin = setup != null && !setup.NpcCoin,
                 Player1Loadout = setup?.PlayerLoadout,
                 Player1StartingBoard = setup?.PlayerBoard,
@@ -1186,6 +1200,13 @@ public sealed class NativeMatch
     {
         ObserveRewardHistory(Game.PowerHistory.Last);
         SendHistory(Game.PowerHistory.Last);
+
+        if (activeEncounter?.SkipMulligan == true)
+        {
+            rewardPlayStartedAt = RewardClock();
+            DriveUntilHumanInput();
+            return;
+        }
 
         if (Game.Player2.Choice == null || Game.Player2.Choice.ChoiceType != ChoiceType.MULLIGAN)
             throw new InvalidOperationException("Bot mulligan was not created.");
@@ -8130,6 +8151,9 @@ public sealed class NativeMatch
             if (TagValue(privacyTags, GameTag.SECRET) == 1 && TagValue(privacyTags, GameTag.ZONE) == (int)EngineZone.SECRET)
                 outboundTags = outboundTags.Concat(HiddenSecretPresentationTags(entity));
         }
+        if (activeEncounter?.PreserveBossVoice == true && outboundTags != null
+            && TagValue(entity.Tags, GameTag.CONTROLLER) == 2)
+            outboundTags = outboundTags.Where(pair => pair.Key != GameTag.SUPPRESS_ALL_SUMMON_VO);
         var tags = ToNativeTags(outboundTags);
 #if ENGINE_SOURCE
         if (retiredChooseOneActors.Contains(entity.Id))

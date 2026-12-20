@@ -61,6 +61,7 @@ internal static class Program
         FixtureRules();
         ClassPoolBundles();
         SaveDataProjection();
+        PhysicalSlots();
         BossWeights();
         MonsterHuntFrameworkRules();
         LeagueRevivalRunRules(shipped.Single(d => d.Id == "loe-revival"));
@@ -205,7 +206,7 @@ internal static class Program
             "loot: Unique class pools exclude HERO_07/08/09 portraits and keep playable Death Knight Hero cards");
         var vitality = new RunEngine(lootAdmission, allowIncomplete: true).Start("PRIEST", "HERO_09", 5);
         int plain = new RunEngine(lootAdmission, allowIncomplete: true).FightStartHealth(vitality);
-        vitality.Passives.Add("LOOTA_800");
+        vitality.AddCard("LOOTA_800", passive: true);
         Check(plain == 15 && new RunEngine(lootAdmission, allowIncomplete: true).FightStartHealth(vitality) == 30,
             "loot: with Potion of Vitality the run screen shows the doubled starting Health (30, not 15)");
         // A ready run plays to its end for every class: eight bosses, a bundle of the class's admitted buckets after each of
@@ -529,7 +530,7 @@ internal static class Program
 
         RunBucket druidCult = cults[0];
         RunState sample = engine.Start(druidCult.Class, "HERO_06", 42);
-        sample.Deck.Add(cthun); // Own C'Thun, e.g. via a fight addition, without having taken Cult.
+        sample.AddCard(cthun); // Own C'Thun, e.g. via a fight addition, without having taken Cult.
         int baseline = 0, boosted = 0;
         bool sawAnother = false, sawWithout = false;
         for (long seed = 0; seed < 2000; seed++)
@@ -884,19 +885,62 @@ internal static class Program
         foreach (long badIndex in new[] { -1L, (long)int.MaxValue + 1, (long)uint.MaxValue + 2, long.MaxValue })
             Check(Write(101, badIndex).Kind == RunWriteKind.Ignore && Write(102, badIndex).Kind == RunWriteKind.Ignore,
                 "loot and treasure indices outside int range are ignored");
-        Check(Write(101, 0).Kind == RunWriteKind.Ignore && Write(236, 5).Kind == RunWriteKind.Ignore, "anything else is not a run operation");
+        Check(Write(101, 0).Kind == RunWriteKind.Ignore && Write(235, 5).Kind == RunWriteKind.Ignore, "anything else is not a run operation");
     }
 
     // The end-of-run reward table (data/runs/rewards-v1.json, issue #27): the shipped curve itself, and the parser's
     // rejection of a table that could farm a boss-less run or drift out of order. The payout contract runs too (RunCatalog
     // checks it at load in the plugin): every shipped round has a row, and no row — scaled by any pace a save can carry —
     // pays over what a receipt can hold.
+    private static void PhysicalSlots()
+    {
+        var game = new EngineGame(new GameConfig {
+            Player1HeroCard = Find("HERO_08"), Player2HeroCard = Find("HERO_04"),
+            Player1Deck = Enumerable.Repeat(Find("CS2_182"), 6).ToList(),
+            Player2Deck = new List<EngineCard>(), Player2SkipOpeningDraws = true,
+            Player1RunSlotIds = new[] { 4, 9, 12, 13, 14, 15 },
+            Player1ExtraOpeningDraws = 1, StartPlayer = 1, ForceFirstPlayer = true, Shuffle = false,
+            SkipMulligan = true, SkipCoin = true, History = true,
+        });
+        game.StartGame();
+        var cards = game.Player1.HandZone.Concat(game.Player1.DeckZone).ToList();
+        var original = cards.First(card => SabberStoneCore.Actions.RunDeckRules.Slot(game.Player1, card) == 9);
+        Check(game.Player1.HandZone.Count >= 4 && game.Player2.HandZone.Count == 0
+            && game.Player2.Hero.Damage == 0 && game.FirstPlayer == game.Player1
+            && cards.Select(card => SabberStoneCore.Actions.RunDeckRules.Slot(game.Player1, card)).OrderBy(id => id).SequenceEqual(new[] { 4, 9, 12, 13, 14, 15 }),
+            "opening keeps physical slot ids, authored first player, extra draw and explicit empty deck");
+        original.Reset();
+        Check(SabberStoneCore.Actions.RunDeckRules.Slot(game.Player1, original) == 9, "zone reset keeps the physical slot");
+        var copy = SabberStoneCore.Actions.Generic.Copy(game.Player1, game.Player1.Hero, original, Zone.SETASIDE, preserveCapturedState: true);
+        Check(SabberStoneCore.Actions.RunDeckRules.Slot(game.Player1, copy) == 0, "gameplay copy does not get the original slot");
+        SabberStoneCore.Actions.RunDeckRules.Record(game.Player1, SabberStoneCore.Actions.RunDeckMutationKind.Remove, slotId: 9);
+        var restored = EngineGame.LoadSnapshot(game.SaveSnapshot());
+        Check(SabberStoneCore.Actions.RunDeckRules.Slot(restored.Player1, restored.IdEntityDic[original.Id]) == 0
+            && SabberStoneCore.Actions.RunDeckRules.EditsOf(restored.Player1).Single()
+                == (SabberStoneCore.Actions.RunDeckRules.EditKind.RemoveCard, 9, original.Card),
+            "decision snapshot preserves physical slots and typed edit journal");
+    }
+
     private static void RewardTable(IReadOnlyList<RunDefinition> shipped)
     {
+        Check(AdventureMissionRules.Kept(15, 2, 3, 2, 3) == 15
+            && AdventureMissionRules.Kept(15, 2, 3, 2, 4) == 0 && AdventureMissionRules.Kept(15, 2, 3, 5, 3) == 0
+            && AdventureMissionRules.ForPlay(15, 16) == 15 && AdventureMissionRules.ForPlay(0, 16) == 16,
+            "book Play preserves the selected mission only within the same adventure and difficulty");
+        Check(new EncounterSpec { PlayerDeck = new string[0], PlayerHasNoDeck = true }.ReplacesPlayerDeck
+            && !new EncounterSpec { PlayerDeck = new string[0] }.ReplacesPlayerDeck, "explicit empty player deck replaces the ordinary deck");
+        int[] commands = { 236, 237, 238, 239, 443 };
+        var kinds = new[] { RunWriteKind.SelectHeroPower, RunWriteKind.SelectDeck, RunWriteKind.SelectMission, RunWriteKind.SelectClass, RunWriteKind.SelectTreasure };
+        for (int i = 0; i < commands.Length; i++)
+        {
+            var command = RunSaveData.Interpret(commands[i], new long[] { 32 });
+            Check(command.Kind == kinds[i] && command.Value == 32, "adventure command " + commands[i]);
+            Throws<ArgumentException>(() => RunSaveData.Interpret(commands[i], new long[] { 12, 32 }), "malformed selection");
+        }
         RunRewardTable table = RunRewardTable.Parse(Read("data", "runs", "rewards-v1.json"));
         RunRewardTable embedded = RunRewardTable.Rewards(1);
         Check(embedded.Version == 1, "rewards: the embedded table loads as version 1");
-        Check(table.MaxBosses == 8, "rewards: a row per boss 0..8");
+        Check(table.MaxBosses == 12, "rewards: a row per boss 0..12");
         table.Pay(0, out int zeroGold, out int zeroDust, out int zeroPacks);
         Check(zeroGold == 0 && zeroDust == 0 && zeroPacks == 0, "rewards: a run that defeated no boss pays nothing");
         // The shipped curve: gold/dust strictly rise per boss and packs never fall.
@@ -919,13 +963,22 @@ internal static class Program
             previousXp = win;
         }
         Check(gold == 280 && dust == 128 && packs == 3, "rewards: a full clear pays 280 gold, 128 dust, 3 packs");
+        table.CheckCoverage(12);
+        for (int round = 9; round <= 12; round++)
+        {
+            table.Pay(round, out int rowGold, out int rowDust, out int rowPacks);
+            var xp = table.FightXp(round, RunFightResult.Won);
+            Check(rowGold > gold && rowDust > dust && rowPacks >= packs && xp.Hero > previousXp.Hero && xp.Pet > previousXp.Pet
+                && table.FightXp(round, RunFightResult.Escaped) == (0, 0), "extended payout and boss XP at round " + round);
+            gold = rowGold; dust = rowDust; packs = rowPacks; previousXp = xp;
+        }
         table.Pay(7, out int sevenGold, out int sevenDust, out int sevenPacks);
         Check(GrindTiers.Relaxed6x.Gold(sevenGold) == 1248 && GrindTiers.Relaxed6x.Dust(sevenDust) == 576 && sevenPacks == 2,
             "rewards: seven bosses pay 1248 gold, 576 dust, 2 packs on Dad-gamer");
         Throws<InvalidOperationException>(() => RunRewardTable.Rewards(2), "rewards: an unknown table version");
-        Throws<InvalidOperationException>(() => table.Pay(9, out _, out _, out _), "rewards: no row past the last boss");
+        Throws<InvalidOperationException>(() => table.Pay(13, out _, out _, out _), "rewards: no row past the last boss");
         Throws<InvalidOperationException>(() => table.FightXp(0, RunFightResult.Won), "fight XP: no round zero");
-        Throws<InvalidOperationException>(() => table.FightXp(9, RunFightResult.Won), "fight XP: no round after eight");
+        Throws<InvalidOperationException>(() => table.FightXp(13, RunFightResult.Won), "fight XP: no round after twelve");
         string json = Read("data", "runs", "rewards-v1.json");
         void Rejects(string from, string to, string why)
         {
@@ -945,13 +998,13 @@ internal static class Program
         Rejects("\"petXp\": 15", "\"petXp\": -15", "negative Pet XP");
         Rejects("\"heroXp\": 200", "\"heroXp\": 10000001", "Hero XP over the table bound");
         Rejects(", \"petXp\": 15", "", "missing Pet XP");
-        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace(",\n    {\"round\": 8, \"heroXp\": 200, \"petXp\": 140}", ""))
-            .CheckCoverage(8), "fight XP: missing round eight fails coverage");
+        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace(",\n    {\"round\": 12, \"heroXp\": 300, \"petXp\": 220}", ""))
+            .CheckCoverage(12), "fight XP: missing round twelve fails coverage");
         Throws<InvalidDataException>(() => RunRewardTable.Parse("{\"version\": 1, \"rewards\": []}"), "rewards: a table with no paying row");
         table.CheckPayoutBounds(GrindTiers.All, RunRewardTable.MaximumRowAmount);
         foreach (RunDefinition definition in shipped) table.CheckCoverage(definition.Rounds.Count);
         Throws<InvalidDataException>(() => table.CheckCoverage(table.MaxBosses + 1), "rewards: a shipped round past the table's rows");
-        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace($"\"gold\": {gold}", "\"gold\": 10000000"))
+        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace("\"gold\": 280", "\"gold\": 10000000"))
             .CheckPayoutBounds(GrindTiers.All, RunRewardTable.MaximumRowAmount), "rewards: a row no receipt could hold at the fastest pace");
     }
 

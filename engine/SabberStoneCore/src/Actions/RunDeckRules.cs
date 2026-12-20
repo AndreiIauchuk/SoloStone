@@ -8,6 +8,26 @@ using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Actions
 {
+    public enum RunDeckMutationKind { Add, Remove, Enchant, StartingHealth, HeroPower, NextBossMana, NextBossDraws, BossDamage, Escape }
+
+    public sealed class RunDeckMutation
+    {
+        public readonly RunDeckMutationKind Kind;
+        public readonly int PlayerId, SlotId, Amount;
+        public readonly string CardId;
+        public readonly bool IsPassive;
+
+        internal RunDeckMutation(RunDeckMutationKind kind, int playerId, int slotId, string cardId, int amount, bool isPassive)
+        {
+            Kind = kind;
+            PlayerId = playerId;
+            SlotId = slotId;
+            CardId = cardId;
+            Amount = amount;
+            IsPassive = isPassive;
+        }
+    }
+
     // "Add it to your Dungeon Deck": cards a run fight adds to its player's run deck (Dungeon Run's Magic Mirror, Amulet of
     // Domination, Treasure Coffer). The run mode reads the journal at settlement. Legacy runs use side tables.
     // Slotted runs keep typed edits on private payloads so slots and edits rewind together.
@@ -139,6 +159,35 @@ namespace SabberStoneCore.Actions
                 .Concat(PayloadRules.Entries(owner, SlotEditKey).Where(row => row[PayloadRules.Generation] == (int)EditKind.AddEnchantment))
                 .Where(row => row[PayloadRules.Link] == slot).Select(row => Cards.FromAssetId(row[PayloadRules.Value])).ToArray();
         }
+
+        // Run-wide rewards and passive grants have no physical deck actor.
+        public static void Record(Controller owner, RunDeckMutationKind kind, int slotId = 0,
+            string cardId = null, int amount = 0, bool isPassive = false)
+        {
+            switch (kind)
+            {
+                case RunDeckMutationKind.Add when !isPassive:
+                    Add(owner, Cards.FromId(cardId));
+                    return;
+                case RunDeckMutationKind.Remove:
+                case RunDeckMutationKind.Enchant:
+                    var target = slotId > 0
+                        ? owner.Game.IdEntityDic.Select(pair => pair.Value).FirstOrDefault(card => Slot(owner, card) == slotId)
+                        : null;
+                    bool applied = kind == RunDeckMutationKind.Remove ? Remove(owner, target)
+                        : AddEnchantment(owner, target, Cards.FromId(cardId));
+                    if (!applied) throw new ArgumentException("Expected a valid run deck edit.");
+                    return;
+            }
+
+            var game = owner.Game;
+            if (game.RunDeckMutations == null) game.RunDeckMutations = new List<RunDeckMutation>();
+            game.RunDeckMutations.Add(new RunDeckMutation(kind, owner.PlayerId, slotId, cardId, amount, isPassive));
+        }
+
+        public static IReadOnlyList<RunDeckMutation> MutationsOf(Controller owner) =>
+            owner.Game.RunDeckMutations?.Where(edit => edit.PlayerId == owner.PlayerId).ToArray()
+            ?? Array.Empty<RunDeckMutation>();
 
         internal static void Add(Controller owner, Card card)
         {

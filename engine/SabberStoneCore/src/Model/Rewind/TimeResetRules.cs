@@ -90,13 +90,30 @@ namespace SabberStoneCore.Model.Rewind
             var config = original.Clone();
             var removedFirst = RunDeckRules.RemovedPassives(game.Player1);
             var removedSecond = RunDeckRules.RemovedPassives(game.Player2);
-            config.Player1Loadout = config.Player1Loadout?.Where(id => !removedFirst.Contains(id) &&
-                (!firstConsumed || id != RestartTreasure)).ToArray();
+            if (config.Player1Loadout != null)
+            {
+                var kept = Enumerable.Range(0, config.Player1Loadout.Count).Where(index =>
+                {
+                    string id = config.Player1Loadout[index];
+                    return !removedFirst.Contains(id) && (!firstConsumed || id != RestartTreasure);
+                }).ToArray();
+                config.Player1Loadout = kept.Select(index => config.Player1Loadout[index]).ToArray();
+                if (config.Player1RunPassiveSlotIds != null)
+                    config.Player1RunPassiveSlotIds = kept.Select(index => config.Player1RunPassiveSlotIds[index]).ToArray();
+            }
             config.Player2Loadout = config.Player2Loadout?.Where(id => !removedSecond.Contains(id) &&
                 (!secondConsumed || id != RestartTreasure)).ToArray();
             // Infinite Toki brings one Timeline to the encounter. Further casts must come from generated copies.
-            if (timelines > 0 && toki == game.Player1)
-                config.Player1Deck = config.Player1Deck?.Where(card => card.Id != AlternateTimeline).ToList();
+            if (timelines > 0 && toki == game.Player1 && config.Player1Deck != null)
+            {
+                var kept = Enumerable.Range(0, config.Player1Deck.Count)
+                    .Where(index => config.Player1Deck[index].Id != AlternateTimeline).ToArray();
+                config.Player1Deck = kept.Select(index => config.Player1Deck[index]).ToList();
+                if (config.Player1RunSlotIds != null)
+                    config.Player1RunSlotIds = kept.Select(index => config.Player1RunSlotIds[index]).ToArray();
+                if (config.Player1RunEnchantments != null)
+                    config.Player1RunEnchantments = kept.Select(index => config.Player1RunEnchantments[index]).ToArray();
+            }
             if (timelines > 0 && toki == game.Player2)
                 config.Player2Deck = config.Player2Deck?.Where(card => card.Id != AlternateTimeline).ToList();
             config.StartPlayer = game.FirstPlayer.PlayerId;

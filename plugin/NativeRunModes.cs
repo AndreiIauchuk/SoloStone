@@ -121,7 +121,97 @@ internal static class NativeRunModes
             typeof(AnimationUtil.DelOnShownWithPunch), typeof(object)
         }), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(ScaleRunReward)));
         harmony.Patch(AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), "OnRewardOptionSelected"), postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(RewardChosen)));
+        harmony.Patch(AccessTools.Method(typeof(AdventureConfig), "SetSelectedAdventureMode", new[] { typeof(AdventureDbId), typeof(AdventureModeDbId) }),
+            postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(DropStaleMission)));
+        harmony.Patch(AccessTools.Method(typeof(AdventureLocationSelectBook), "PlayButtonRelease", new[] { typeof(UIEvent) }),
+            prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(BookPlayMission)));
+        harmony.Patch(AccessTools.Method(typeof(AdventureUtils), "IsAnomalyModeAvailable", new[] { typeof(AdventureDbId), typeof(AdventureModeDbId), typeof(WingDbId) }),
+            postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(AnomalyAvailable)));
+        harmony.Patch(AccessTools.Method(typeof(EndGameScreen), "ShouldMakeUtilRequests", Type.EmptyTypes),
+            prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(NoUtilRequests)));
+        harmony.Patch(AccessTools.Method(typeof(AdventureUtils), "DisplayFirstChapterFreePopup",
+                new[] { typeof(ChapterPageData), typeof(AdventureUtils.FirstChapterFreePopupCompleteCallback) }),
+            prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(SuppressFreeChapterPopup)));
         NativeAdventureShell.Install(harmony, log);
+    }
+
+    private static readonly System.Reflection.FieldInfo SelectedMission = AccessTools.Field(typeof(AdventureConfig), "m_SelectedMission");
+    private static (int Adventure, int Mode) lastSelection;
+    private static RunSelection selection = new RunSelection();
+
+    private static void DropStaleMission(AdventureConfig __instance, AdventureDbId __0, AdventureModeDbId __1)
+    {
+        var next = ((int)__0, (int)__1);
+        var definition = RunCatalog.ForAdventure(next.Item1);
+        if (next != lastSelection)
+        {
+            bool localSwitch = definition != null || RunCatalog.ForAdventure(lastSelection.Adventure) != null;
+            bool sameBook = next.Item1 == lastSelection.Adventure
+                && __instance.CurrentSubScene == Assets.AdventureData.Adventuresubscene.LOCATION_SELECT;
+            lastSelection = next;
+            selection = new RunSelection();
+            if (localSwitch && SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.ADVENTURE
+                && __instance.CurrentSubScene != Assets.AdventureData.Adventuresubscene.CHOOSER && !sameBook)
+                __instance.ResetSubScene();
+        }
+        int mission = (int)(ScenarioDbId)SelectedMission.GetValue(__instance);
+        if (mission <= 0) return;
+        var owner = RunCatalog.ForScenario(mission) ?? RunCatalog.ForBonusScenario(mission);
+        if (definition == null && owner == null) return;
+        int mode = owner == null ? 0 : owner.BonusChallenge?.Scenario == mission
+            ? (int)AdventureModeDbId.BONUS_CHALLENGE : owner.ModeFor(RunCatalog.DifficultyForScenario(owner, mission));
+        int kept = AdventureMissionRules.Kept(mission, owner?.Client.Adventure ?? 0, mode, next.Item1, next.Item2);
+        if (kept != mission) SelectedMission.SetValue(__instance, (ScenarioDbId)kept);
+    }
+
+    private static bool BookPlayMission()
+    {
+        var config = AdventureConfig.Get();
+        var definition = Shown;
+        if (!InRunMode || definition.Chapters.Count == 0) return true;
+        var difficulty = ShownDifficulty;
+        int selected = (int)(ScenarioDbId)SelectedMission.GetValue(config);
+        if (definition.ChapterFor(selected)?.Mission(difficulty) != selected) selected = 0;
+        int fallback = (int)config.GetMission();
+        if (definition.ChapterFor(fallback)?.Mission(difficulty) != fallback) fallback = definition.FirstScenario(difficulty);
+        int play = AdventureMissionRules.ForPlay(selected, fallback);
+        if (LocalLadder.Profile?.CanPlayRunScenario(definition, play, difficulty) != true) return false;
+        SelectedMission.SetValue(config, (ScenarioDbId)play);
+        return true;
+    }
+
+    private static void AnomalyAvailable(AdventureDbId __0, AdventureModeDbId __1, WingDbId __2, ref bool __result)
+    {
+        var definition = RunCatalog.ForSelection((int)__0, (int)__1);
+        if (definition?.Enabled != true) return;
+        int mission = AdventureConfig.Get() is { } config ? (int)(ScenarioDbId)SelectedMission.GetValue(config) : 0;
+        var chapter = definition.ChapterFor(mission);
+        if (chapter != null && chapter.Wing == (int)__2)
+        {
+            if (chapter.FixedTwist) __result = false;
+        }
+        else
+        {
+            var wing = definition.Chapters.Where(c => c.Wing == (int)__2).ToList();
+            if (wing.Count > 0 && wing.All(c => c.FixedTwist)) __result = false;
+        }
+    }
+
+    private static bool SuppressFreeChapterPopup(ChapterPageData __0, AdventureUtils.FirstChapterFreePopupCompleteCallback __1)
+    {
+        var definition = Shown;
+        if (!InRunMode || definition.Chapters.Count == 0 || __0?.ScenarioRecords == null
+            || !__0.ScenarioRecords.Any(row => definition.ChapterFor(row.ID)?.Mission(ShownDifficulty) == row.ID))
+            return true;
+        __1?.Invoke();
+        return false;
+    }
+
+    private static bool NoUtilRequests(ref bool __result)
+    {
+        if (!OwnsMatch) return true;
+        __result = false;
+        return false;
     }
 
     private static bool ShouldDisplayAdventure(AdventureDbId adventureId, ref bool __result)
@@ -136,7 +226,7 @@ internal static class NativeRunModes
     {
         RunDefinition definition = RunCatalog.ForAdventure((int)adventureId);
         if (definition == null || (!Enabled && definition.Enabled)) return true;
-        if ((int)modeId == definition.Client.Mode) __result = IsVisible(definition);
+        if (RunCatalog.ForSelection((int)adventureId, (int)modeId) != null) __result = IsVisible(definition);
         else if (definition.BonusChallenge != null && modeId == AdventureModeDbId.BONUS_CHALLENGE) __result = IsBonusPlayable(definition);
         else return true;
         return false;
@@ -201,7 +291,7 @@ internal static class NativeRunModes
     {
         if (RunCatalog.ForScenario(scenarioID) is { } runDef)
         {
-            __result = IsVisible(runDef) && (LocalLadder.Profile?.CanPlayRunScenario(runDef, scenarioID) ?? runDef.Chapters.Count == 0);
+            __result = IsVisible(runDef) && (LocalLadder.Profile?.CanPlayRunScenario(runDef, scenarioID, RunCatalog.DifficultyForScenario(runDef, scenarioID)) ?? runDef.Chapters.Count == 0);
             return false;
         }
         if (!(RunCatalog.ForBonusScenario(scenarioID) is { } bonusDef)) return true;
@@ -216,7 +306,7 @@ internal static class NativeRunModes
         if (chapter != null)
         {
             hasUnackedProgress = false;
-            __result = LocalLadder.Profile?.ChapterCleared(definition, chapter.Id) == true;
+            __result = LocalLadder.Profile?.ChapterCleared(definition, chapter.Id, RunCatalog.DifficultyForScenario(definition, scenarioID)) == true;
             return false;
         }
         if (!(RunCatalog.ForBonusScenario(scenarioID) is { } bonusDef)) return true;
@@ -249,8 +339,8 @@ internal static class NativeRunModes
         if (definition == null || definition.Chapters.Count == 0) return false;
         var config = AdventureConfig.Get();
         if (config.CurrentSubScene != Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL
-            || (int)config.GetSelectedMode() != definition.Client.Mode
-            || definition.Entry(LocalLadder.Profile?.RunOf(definition)) != RunTarget.ChapterBook) return false;
+            || (int)config.GetSelectedMode() != definition.ModeFor(ShownDifficulty)
+            || definition.Entry(LocalLadder.Profile?.RunOf(definition, ShownDifficulty), difficulty: ShownDifficulty) != RunTarget.ChapterBook) return false;
         config.ResetSubScene();
         config.ChangeSubScene(Assets.AdventureData.Adventuresubscene.LOCATION_SELECT);
         return true;
@@ -290,7 +380,7 @@ internal static class NativeRunModes
         if (__result || !Enabled) return;
         RunDefinition definition = RunCatalog.ForAdventure(__instance.AdventureId);
         if (definition == null || !IsVisible(definition)) return;
-        __result = __instance.AdventureId == definition.Client.Adventure && __instance.ModeId == definition.Client.Mode;
+        __result = RunCatalog.ForSelection(__instance.AdventureId, __instance.ModeId) != null;
     }
 
     // The screen's Retire, confirmed. The client's own answer leaves the screen first (its Back) and saves after, so a save
@@ -322,21 +412,38 @@ internal static class NativeRunModes
             catch (Exception error) { log?.LogError("RUNMODE retire answer not handled: " + error.Message); }
         }
         // The client's own request. False from it: the save was not even taken (a request for the key is pending).
-        if (!GameSaveDataManager.Get().SaveSubkey(new GameSaveDataManager.SubkeySaveRequest((GameSaveKeyId)Shown.Client.ServerKey,
+        if (!GameSaveDataManager.Get().SaveSubkey(new GameSaveDataManager.SubkeySaveRequest((GameSaveKeyId)Shown.ServerKeyFor(ShownDifficulty),
                 GameSaveKeySubkeyId.DUNGEON_CRAWL_IS_RUN_RETIRED, 1L), Answered)) Answered(false);
         return false;
     }
 
-    // A won run's end sequence hands its last step (the run marked seen, Back enabled) to the client's reward popups for the
-    // adventure's unlocks, whose "all shown" never fires offline. A run mode has no such unlocks: with none to show, that
-    // step runs at once.
+    // Retail unlock lists can include entries the offline profile has never granted.
+    // Present progress from the committed clear before completing the native run-end sequence.
     private static bool AdventureUnlocks(List<AdventureHeroPowerDbfRecord> unlockedHeroPowers, List<AdventureDeckDbfRecord> unlockedDecks,
         List<AdventureLoadoutTreasuresDbfRecord> unlockedLoadoutTreasures, List<AdventureLoadoutTreasuresDbfRecord> upgradedLoadoutTreasures, Action callback)
     {
-        if (!InRunMode || unlockedHeroPowers?.Count > 0 || unlockedDecks?.Count > 0 || unlockedLoadoutTreasures?.Count > 0 || upgradedLoadoutTreasures?.Count > 0)
-            return true;
-        Trace("run end: no adventure unlocks to show");
-        callback?.Invoke();
+        if (!InRunMode) return true;
+        RunState run = LocalLadder.Profile?.RunOf(Shown, ShownDifficulty);
+        bool hasEntries = unlockedHeroPowers?.Count > 0 || unlockedDecks?.Count > 0
+            || unlockedLoadoutTreasures?.Count > 0 || upgradedLoadoutTreasures?.Count > 0;
+        if (hasEntries && run?.Status == RunStatus.Won && run.ChapterId != null && callback != null && DialogManager.Get() != null
+            && LocalLadder.Profile.ChapterCleared(Shown, run.ChapterId, ShownDifficulty))
+        {
+            bool completed = false;
+            void Complete()
+            {
+                if (completed) return;
+                completed = true;
+                callback();
+            }
+            try { Notice("Chapter cleared. Available loadouts are shown in the adventure book.", Complete); }
+            catch (Exception error)
+            {
+                log?.LogWarning("RUNMODE unlock popup: " + error.Message);
+                Complete();
+            }
+        }
+        else callback?.Invoke();
         return false;
     }
 
@@ -351,10 +458,10 @@ internal static class NativeRunModes
         if (!InRunMode || Shown == null) return;
         try
         {
-            RunState run = LocalLadder.Profile?.RunOf(Shown);
+            RunState run = LocalLadder.Profile?.RunOf(Shown, ShownDifficulty);
             var tray = __instance.m_dungeonCrawlDeckTray;
             if (run == null || run.Status != RunStatus.Active || tray == null) return;
-            int count = run.Deck.Count + run.Passives.Count;
+            int count = run.DeckSlots.Count;
             var deck = (CollectionDeck)TrayDeck.GetValue(tray);
             TrayCountUpdated.Invoke(tray, new object[] { count, deck?.GetMaxCardCount() ?? count });
             Trace("deck tray count " + count);
@@ -460,7 +567,7 @@ internal static class NativeRunModes
     {
         leaving = true;
         Trace("fight " + fightId + " end screen continued: back to the adventure screen");
-        OpenRun(fightEngine?.Definition ?? Current, fightIsBonus);
+        OpenRun(fightEngine?.Definition ?? Current, fightIsBonus, fightEngine?.Difficulty ?? RunDifficulty.Normal);
     }
 
     private static bool leaving, petMomentAttempted;
@@ -527,6 +634,9 @@ internal static class NativeRunModes
         }
     }
 
+    private static RunDifficulty ShownDifficulty =>
+        RunCatalog.DifficultyForMode(Shown, (int)(AdventureConfig.Get()?.GetSelectedMode() ?? default));
+
     // The adventure screen is showing a visible shipped run mode.
     private static bool InRunMode => Enabled && SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.ADVENTURE && IsVisible(Shown);
 
@@ -541,23 +651,50 @@ internal static class NativeRunModes
     private static bool fightIsBonus;
     private static RunFightXp? fightXp;
     // The marker of a fight that did not settle, still on the save because its rollback was refused. Null once it is saved.
-    private static (RunDefinition Definition, string Id, bool IsBonus)? failedStart;
+    private static (RunDefinition Definition, string Id, bool IsBonus, RunDifficulty Difficulty)? failedStart;
 
     // A run fight owns the current match from staging until the player has left its game scene.
     internal static bool OwnsMatch => phase != FightPhase.None;
     internal static bool OwnsMonsterHuntFight => phase == FightPhase.Staged && fightEngine?.Definition.Id == MonsterHuntAchievements.Mode;
+
+    internal static bool IsStarting(NativeMatch match) =>
+        phase == FightPhase.Staged && match != null && ReferenceEquals(match, fightMatch);
+
+    private static bool showStartFailure;
+
+    internal static void RecoverStartFailure(NativeMatch match, Exception error)
+    {
+        if (!IsStarting(match)) return;
+        var engine = fightEngine;
+        bool bonus = fightIsBonus;
+        failedStart = (engine.Definition, fightId, bonus, engine.Difficulty);
+        phase = FightPhase.None;
+        fightMatch = null;
+        fightId = null;
+        fightEngine = null;
+        fightIsBonus = false;
+        FlushFailedStart();
+        log?.LogError("RUNMODE staged fight could not start: " + error);
+        if (SceneMgr.Get()?.GetMode() == SceneMgr.Mode.ADVENTURE && SceneMgr.Get()?.IsTransitionNowOrPending() == false)
+            ReportStartFailure(error);
+        else
+        {
+            showStartFailure = true;
+            OpenRun(engine.Definition, bonus, engine.Difficulty);
+        }
+    }
 
     // Rolls back the marker of a fight that did not settle, as soon as the save takes it. On the save, that marker refuses
     // every ladder, Arena and run start, as a fight still under way would, until a relaunch clears it: so every match start
     // and every scene change asks here first. True when no marker waits.
     internal static bool FlushFailedStart()
     {
-        if (failedStart is { } failed && ClearMarker(failed.Definition, failed.Id, failed.IsBonus)) failedStart = null;
+        if (failedStart is { } failed && ClearMarker(failed.Definition, failed.Id, failed.IsBonus, failed.Difficulty)) failedStart = null;
         return failedStart == null;
     }
 
     // Content is admitted against the engine and the client together: a card plays only if both know it.
-    private static RunEngine EngineFor(RunDefinition definition)
+    private static RunEngine EngineFor(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal)
     {
         bool Labelled(string id) => ClientBridge.ClientKnowsCard(id);
         bool Playable(string id)
@@ -570,7 +707,7 @@ internal static class NativeRunModes
 #else
         const bool developer = true;
 #endif
-        return new RunEngine(RunAdmission.Evaluate(definition, Playable, Labelled, RunClassCards.ClassCards), allowIncomplete: developer, report: message => log?.LogWarning(message));
+        return new RunEngine(RunAdmission.Evaluate(definition, Playable, Labelled, RunClassCards.ClassCards), allowIncomplete: developer, report: message => log?.LogWarning(message), difficulty: difficulty);
     }
 
     // The client's Dungeon Run play button (and every later adventure's) asks the server for a game with the chosen hero on
@@ -583,7 +720,10 @@ internal static class NativeRunModes
         try
         {
             if (!IsVisible(definition)) throw new InvalidOperationException(definition.Id + " is unavailable.");
-            StartFight(definition, heroCardDbId, missionId);
+            var difficulty = RunCatalog.DifficultyForScenario(definition, missionId);
+            if (Shown != definition || ShownDifficulty != difficulty)
+                throw new InvalidOperationException("The selected adventure or difficulty has changed.");
+            StartFight(definition, heroCardDbId, missionId, difficulty);
         }
         catch (Exception error) { ReportStartFailure(error); }
         return false;
@@ -604,28 +744,28 @@ internal static class NativeRunModes
 
     // The seed reserved for the next new run of each mode, so the Round 1 boss previewed on the "Choose" screen is the exact
     // opponent faced once a class is picked and Play is pressed.
-    private static readonly Dictionary<string, long> pendingSeeds = new Dictionary<string, long>(StringComparer.Ordinal);
+    private static readonly Dictionary<(string, RunDifficulty), long> pendingSeeds = new Dictionary<(string, RunDifficulty), long>();
 
-    private static long PendingSeed(RunDefinition definition)
+    private static long PendingSeed(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal)
     {
-        if (!pendingSeeds.TryGetValue(definition.Id, out long seed))
+        if (!pendingSeeds.TryGetValue((definition.Id, difficulty), out long seed))
         {
             seed = BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0) & 0x7fffffff;
-            pendingSeeds[definition.Id] = seed;
+            pendingSeeds[(definition.Id, difficulty)] = seed;
         }
         return seed;
     }
 
-    private static void StartFight(RunDefinition definition, int heroCardDbId, int missionId)
+    private static void StartFight(RunDefinition definition, int heroCardDbId, int missionId, RunDifficulty difficulty)
     {
         LocalProfile profile = LocalLadder.Profile ?? throw new InvalidOperationException("No save is loaded.");
         if (OwnsMatch) throw new InvalidOperationException("A run fight is already staged.");
         // The marker of a fight that did not settle goes off the save before another is set on it.
         if (!FlushFailedStart()) throw new InvalidOperationException("The last fight is still marked on the save.");
-        if (!profile.CanPlayRunScenario(definition, missionId))
+        if (!profile.CanPlayRunScenario(definition, missionId, difficulty))
             throw new InvalidOperationException(definition.Id + ": this chapter is not available.");
-        RunEngine engine = EngineFor(definition);
-        RunState run = profile.RunOf(definition);
+        RunEngine engine = EngineFor(definition, difficulty);
+        RunState run = profile.RunOf(definition, difficulty);
         if (run == null || run.Status != RunStatus.Active)
         {
             // A new run with the class of the hero picked in the client (guest-hero runs use RunClassStart.Hero; class runs use
@@ -633,10 +773,14 @@ internal static class NativeRunModes
             var hero = SabberStoneCore.Model.Cards.FromAssetId(heroCardDbId) ?? SkinClassHero(heroCardDbId)
                 ?? throw new ArgumentException("Unknown hero " + heroCardDbId);
             string cls = hero.Class.ToString();
-            string baseHero = definition.ClassStart(cls)?.Hero ?? SabberStoneCore.Model.Cards.HeroCard(hero.Class).Id;
-            long seed = PendingSeed(definition);
-            run = profile.StartRun(engine, cls, baseHero, seed, missionId);
-            pendingSeeds.Remove(definition.Id);
+            var chapter = definition.ChapterFor(missionId);
+            string baseHero = chapter?.Loadouts.Count > 0 ? hero.Id
+                : definition.ClassStart(cls)?.Hero ?? SabberStoneCore.Model.Cards.HeroCard(hero.Class).Id;
+            long seed = PendingSeed(definition, difficulty);
+            var loadout = selection.Resolve(chapter, difficulty, baseHero, (int)hero.Class, Dbf, engine.Admission);
+            run = profile.StartRun(engine, cls, baseHero, seed, missionId, loadout);
+            selection = new RunSelection();
+            pendingSeeds.Remove((definition.Id, difficulty));
             Trace("run started " + definition.Id + " class=" + cls + " hero=" + baseHero + " seed=" + run.Seed);
         }
         LocalRunFight fight = profile.BeginRunFight(engine);
@@ -664,7 +808,7 @@ internal static class NativeRunModes
             fightEngine = null;
             fightMatch = null;
             fightIsBonus = false;
-            failedStart = (definition, fight.Id, false);
+            failedStart = (definition, fight.Id, false, difficulty);
             FlushFailedStart();
             throw;
         }
@@ -700,7 +844,7 @@ internal static class NativeRunModes
             fightEngine = null;
             fightMatch = null;
             fightIsBonus = false;
-            failedStart = (definition, fight.Id, true);
+            failedStart = (definition, fight.Id, true, RunDifficulty.Normal);
             FlushFailedStart();
             throw;
         }
@@ -708,12 +852,12 @@ internal static class NativeRunModes
 
     // Rolls back the marker of a fight that will not settle. False when the save refused even that: the marker then stays
     // noted (failedStart) until FlushFailedStart saves its rollback.
-    private static bool ClearMarker(RunDefinition definition, string id, bool isBonus)
+    private static bool ClearMarker(RunDefinition definition, string id, bool isBonus, RunDifficulty difficulty)
     {
         try
         {
             if (isBonus) LocalLadder.Profile.CancelBonusFight(definition, id);
-            else LocalLadder.Profile.CancelRunFight(definition, id);
+            else LocalLadder.Profile.CancelRunFight(definition, id, difficulty);
             return true;
         }
         catch (Exception error) { log?.LogError("RUNMODE fight marker not cleared: " + error.Message); return false; }
@@ -768,12 +912,29 @@ internal static class NativeRunModes
             // Cards the fight added to the run deck ("Add it to your Dungeon Deck"); engine builds only (ENGINE_SOURCE).
             IReadOnlyList<string> additions = null;
             IReadOnlyList<string> removals = null;
+            IReadOnlyList<RunDeckEdit> edits = null;
 #if ENGINE_SOURCE
-            additions = SabberStoneCore.Actions.RunDeckRules.Of(match.Game.Player1);
+            if (!SabberStoneCore.Actions.RunDeckRules.HasSlots(match.Game.Player1))
+                additions = SabberStoneCore.Actions.RunDeckRules.Of(match.Game.Player1);
             removals = SabberStoneCore.Actions.RunDeckRules.RemovedPassives(match.Game.Player1);
+            var mutations = SabberStoneCore.Actions.RunDeckRules.MutationsOf(match.Game.Player1);
+            if (mutations.Any(edit => edit.Kind == SabberStoneCore.Actions.RunDeckMutationKind.Escape)) result = RunFightResult.Escaped;
+            edits = SabberStoneCore.Actions.RunDeckRules.EditsOf(match.Game.Player1)
+                .Select(edit => new RunDeckEdit {
+                    Kind = edit.Kind switch {
+                        SabberStoneCore.Actions.RunDeckRules.EditKind.AddCard => RunDeckEditKind.Add,
+                        SabberStoneCore.Actions.RunDeckRules.EditKind.RemoveCard => RunDeckEditKind.Remove,
+                        SabberStoneCore.Actions.RunDeckRules.EditKind.AddEnchantment => RunDeckEditKind.Enchant,
+                        _ => throw new InvalidOperationException("Unknown run slot edit.")
+                    },
+                    SlotId = edit.Slot, CardId = edit.Card.Id
+                })
+                .Concat(mutations.Where(edit => edit.Kind != SabberStoneCore.Actions.RunDeckMutationKind.Escape)
+                .Select(edit => new RunDeckEdit { Kind = (RunDeckEditKind)Enum.Parse(typeof(RunDeckEditKind), edit.Kind.ToString()),
+                    SlotId = edit.SlotId, CardId = edit.CardId, Amount = edit.Amount, IsPassive = edit.IsPassive })).ToList();
 #endif
             run = profile.ResolveRunFight(fightEngine, fightId, result, out RunFightXp xp, additions, passiveRemovals: removals,
-                conceded: outcome.Conceded, debugFight: match.DebugScenario != null || match.NpcConcededForTest);
+                conceded: outcome.Conceded, debugFight: debugFight, remainingBossHealth: match.Game.Player2.Hero.Health, edits: edits);
             fightXp = xp;
         }
         catch (Exception error)
@@ -782,6 +943,15 @@ internal static class NativeRunModes
             return false;
         }
         phase = FightPhase.Ended;
+        try
+        {
+            var definition = fightEngine.Definition;
+            var key = (GameSaveKeyId)definition.ServerKeyFor(fightEngine.Difficulty);
+            RefreshSaveKey(key);
+            var display = AdventureDungeonCrawlDisplay.Get();
+            if (display != null) RewardChosen(display);
+        }
+        catch (Exception error) { log?.LogWarning("RUNMODE saved fight cache update: " + error.Message); }
         if (run != null && run.Status != RunStatus.Active && run.BossesDefeated > 0) NativeCrafting.RefreshProfileDust(profile);
         if (run != null && run.Status == RunStatus.Won && CollectionManager.Get() != null)
         {
@@ -804,7 +974,7 @@ internal static class NativeRunModes
     {
         Trace("fight " + fightId + " given up: its result was never saved");
         phase = FightPhase.Ended;
-        failedStart = (fightEngine.Definition, fightId, fightIsBonus);
+        failedStart = (fightEngine.Definition, fightId, fightIsBonus, fightEngine.Difficulty);
         FlushFailedStart();
         // As after a saved result: the ladder's screen state followed the staged fight.
         LocalLadder.RewardPresentationComplete();
@@ -828,6 +998,11 @@ internal static class NativeRunModes
     {
         PresentWaitingRunRewards();
         TraceSubscene();
+        if (pendingServes.Count > 0 && NativeUIProbe.SceneSettled && Time.realtimeSinceStartup >= nextServeRetry)
+        {
+            nextServeRetry = Time.realtimeSinceStartup + 1f;
+            foreach (var key in pendingServes.ToArray()) RefreshSaveKey(key);
+        }
         var scene = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
         if (scene == null || scene.GetMode() == SceneMgr.Mode.GAMEPLAY || scene.IsTransitioning()) return;
         if (phase == FightPhase.Settling && !TrySettleFight()) GiveUpFight();
@@ -878,21 +1053,23 @@ internal static class NativeRunModes
         OpenRun(Current, bonusChallenge: false);
     }
 
-    private static void OpenRun(RunDefinition definition, bool bonusChallenge)
+    private static void OpenRun(RunDefinition definition, bool bonusChallenge, RunDifficulty difficulty = RunDifficulty.Normal)
     {
-        var target = IsVisible(definition) ? definition.Entry(LocalLadder.Profile?.RunOf(definition), bonusChallenge) : RunTarget.None;
+        var target = IsVisible(definition) ? definition.Entry(LocalLadder.Profile?.RunOf(definition, difficulty), bonusChallenge, difficulty) : RunTarget.None;
         if (target == RunTarget.None) { NativeModesMenu.Open(); return; }
         NativeAdventureShell.EnsureRegistered();
-        AdventureModeDbId mode = bonusChallenge ? AdventureModeDbId.BONUS_CHALLENGE : (AdventureModeDbId)definition.Client.Mode;
+        AdventureModeDbId mode = bonusChallenge ? AdventureModeDbId.BONUS_CHALLENGE : (AdventureModeDbId)definition.ModeFor(difficulty);
         AdventureConfig.Get().SetSelectedAdventureMode((AdventureDbId)definition.Client.Adventure, mode);
         log?.LogInfo("RUNMODE open " + definition.Id + " adventure=" + definition.Client.Adventure + " mode=" + mode);
         openDefinition = definition;
+        openDifficulty = difficulty;
         openTarget = target;
         NativeUIProbe.Navigate(SceneMgr.Mode.ADVENTURE);
     }
 
     private static RunTarget openTarget;
     private static RunDefinition openDefinition;
+    private static RunDifficulty openDifficulty;
 
     // The adventure scene, waking up, restores the last adventure from the options and falls back to Practice for one the
     // account does not own; coming back from a run fight it then waits for Practice's save data forever. While a run mode is
@@ -918,7 +1095,7 @@ internal static class NativeRunModes
             Trace("adventure scene awake: selected " + target.Id + " bonus");
             return;
         }
-        __instance.SetSelectedAdventureMode((AdventureDbId)target.Client.Adventure, (AdventureModeDbId)target.Client.Mode);
+        __instance.SetSelectedAdventureMode((AdventureDbId)target.Client.Adventure, (AdventureModeDbId)target.ModeFor(openDifficulty));
         __instance.ResetSubScene();
         if (openTarget == RunTarget.ChapterBook) __instance.ChangeSubSceneToSelectedAdventure();
         else __instance.ChangeSubScene(Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL);
@@ -937,7 +1114,7 @@ internal static class NativeRunModes
         if (definition == null) return true;
         AdventureModeDbId mode = __instance.GetSelectedMode();
         RunTarget? target = IsVisible(definition)
-            ? definition.ClientEntryOverride((int)mode, mode == AdventureModeDbId.BONUS_CHALLENGE, LocalLadder.Profile?.RunOf(definition))
+            ? definition.ClientEntryOverride((int)mode, mode == AdventureModeDbId.BONUS_CHALLENGE, LocalLadder.Profile?.RunOf(definition, RunCatalog.DifficultyForMode(definition, (int)mode)))
             : RunTarget.None;
         if (target == null) return true;
         // Only the chooser's own Choose is turned back to Modes. Any other caller (a scene restoring a remembered pick while it
@@ -971,23 +1148,38 @@ internal static class NativeRunModes
         var target = openTarget;
         openTarget = RunTarget.None;
         openDefinition = null;
-        if (!UseChooser && Current is { } single && (target == RunTarget.DungeonCrawl
-            || (target == RunTarget.None && single.Chapters.Count == 0)))
+        if (!UseChooser && Current is { } single && target == RunTarget.None && single.Chapters.Count == 0)
         {
             if (config.GetSelectedAdventure() != (AdventureDbId)single.Client.Adventure || config.GetSelectedMode() != (AdventureModeDbId)single.Client.Mode)
                 config.SetSelectedAdventureMode((AdventureDbId)single.Client.Adventure, (AdventureModeDbId)single.Client.Mode);
             if (config.CurrentSubScene != Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL) config.ChangeSubSceneToSelectedAdventure();
         }
+        foreach (var key in pendingServes.ToArray()) RefreshSaveKey(key);
         QueueSceneRewards(config);
+        if (showStartFailure)
+        {
+            showStartFailure = false;
+            Notice("The fight could not start. Select Play to try again.");
+        }
     }
 
     private static void QueueSceneRewards(AdventureConfig config)
     {
-        var next = LocalLadder.Profile?.NextRunReward(VisibleDefinitions(), Shown,
-            chooser: config.CurrentSubScene == Assets.AdventureData.Adventuresubscene.CHOOSER,
-            bonusChallenge: config.CurrentSubScene == Assets.AdventureData.Adventuresubscene.BONUS_CHALLENGE,
-            canDisplayCardBack: id => GameDbf.CardBack?.GetRecord(id) != null);
-        QueueRunRewards(next);
+        var profile = LocalLadder.Profile;
+        if (profile == null) return;
+        bool chooser = config.CurrentSubScene == Assets.AdventureData.Adventuresubscene.CHOOSER;
+        bool bonus = config.CurrentSubScene == Assets.AdventureData.Adventuresubscene.BONUS_CHALLENGE;
+        foreach (var definition in chooser ? VisibleDefinitions() : new[] { Shown })
+        {
+            if (definition == null) continue;
+            foreach (var difficulty in chooser ? definition.Difficulties() : new[] { ShownDifficulty })
+            {
+                if (profile.NextRunReward(new[] { definition }, definition, chooser, bonus,
+                    id => GameDbf.CardBack?.GetRecord(id) != null, difficulty) == null) continue;
+                QueueRunRewards(definition, difficulty: difficulty);
+                return;
+            }
+        }
     }
 
     // ---- Rewards ----
@@ -997,7 +1189,7 @@ internal static class NativeRunModes
     // together in one batch: the currencies and packs first, the card backs behind them, so neither can overlap or drop
     // the other. Dismissed, they count as shown — and only then: closing the game with the popup up re-presents the same
     // receipts next launch, never re-granting them. Retire can also show on the Modes screen it returns to.
-    private static (RunDefinition Definition, bool AfterRetire)? rewardsWaiting;
+    private static (RunDefinition Definition, bool AfterRetire, RunDifficulty Difficulty)? rewardsWaiting;
     private static RunRewardPresentation presentingRewards;
 
     // Adventure and Modes use large scene defaults. Scale both native animation targets for our item
@@ -1010,9 +1202,9 @@ internal static class NativeRunModes
         __4 *= runRewardScale;
     }
 
-    private static void QueueRunRewards(RunDefinition definition, bool afterRetire = false)
+    private static void QueueRunRewards(RunDefinition definition, bool afterRetire = false, RunDifficulty difficulty = RunDifficulty.Normal)
     {
-        if (definition != null) rewardsWaiting = (definition, afterRetire);
+        if (definition != null) rewardsWaiting = (definition, afterRetire, difficulty);
     }
 
     private static void PresentWaitingRunRewards()
@@ -1032,8 +1224,8 @@ internal static class NativeRunModes
         rewardsWaiting = null;
         LocalProfile profile = LocalLadder.Profile;
         if (profile == null) return;
-        var receipts = profile.UnshownRunRewards(definition);
-        var backs = profile.UnshownRunCardBacks(definition).Where(id => GameDbf.CardBack?.GetRecord(id) != null).ToList();
+        var receipts = profile.UnshownRunRewards(definition, waiting.Difficulty);
+        var backs = profile.UnshownRunCardBacks(definition, waiting.Difficulty).Where(id => GameDbf.CardBack?.GetRecord(id) != null).ToList();
         var receiptIds = receipts.Select(receipt => receipt.Id).ToList();
         int gold = receipts.Sum(receipt => receipt.Gold), dust = receipts.Sum(receipt => receipt.Dust);
         var items = new List<RewardData>();
@@ -1046,7 +1238,7 @@ internal static class NativeRunModes
         {
             // Nothing this client can display (pack art and card back records all missing): keep the receipts' own
             // bookkeeping moving so they are not retried forever, but never clear backs that were not shown.
-            if (receipts.Count > 0) try { profile.MarkRunRewardsShown(definition, receiptIds); }
+            if (receipts.Count > 0) try { profile.MarkRunRewardsShown(definition, receiptIds, waiting.Difficulty); }
                 catch (Exception error) { log?.LogError("RUNMODE run rewards not marked shown: " + error.Message); }
             return;
         }
@@ -1060,7 +1252,7 @@ internal static class NativeRunModes
     private sealed class RunRewardPresentation
     {
         private const float LoadTimeoutSeconds = 60f;
-        private readonly (RunDefinition Definition, bool AfterRetire) request;
+        private readonly (RunDefinition Definition, bool AfterRetire, RunDifficulty Difficulty) request;
         private readonly List<RewardData> items;
         private readonly List<string> receiptIds;
         private readonly List<int> backs;
@@ -1070,7 +1262,7 @@ internal static class NativeRunModes
         private int next;
         private float loadStarted;
 
-        internal RunRewardPresentation((RunDefinition Definition, bool AfterRetire) request, List<RewardData> items,
+        internal RunRewardPresentation((RunDefinition Definition, bool AfterRetire, RunDifficulty Difficulty) request, List<RewardData> items,
             List<string> receiptIds, List<int> backs, string summary)
         {
             this.request = request;
@@ -1150,7 +1342,7 @@ internal static class NativeRunModes
             {
                 presentingRewards = null;
                 Trace("run rewards dismissed");
-                RunPresented(request.Definition, receiptIds, backs);
+                RunPresented(request.Definition, request.Difficulty, receiptIds, backs);
             }
         }
 
@@ -1169,21 +1361,21 @@ internal static class NativeRunModes
             presentingRewards = null;
             ReleaseReward();
             log?.LogWarning("RUNMODE run rewards not presented: " + reason + "; falling back to a notice");
-            FallbackNotice(request.Definition, receiptIds, backs, summary);
+            FallbackNotice(request.Definition, request.Difficulty, receiptIds, backs, summary);
         }
     }
 
     // A finished presentation — the display's own callback, or the dismissal of the notice a stalled or failed one fell
     // back to — acknowledges exactly the receipts and card backs of its batch: one added while a popup was up (another run
     // ended) stays unshown for its own presentation. Presentation bookkeeping only; nothing is granted again.
-    private static void RunPresented(RunDefinition definition, List<string> receiptIds, List<int> backs)
+    private static void RunPresented(RunDefinition definition, RunDifficulty difficulty, List<string> receiptIds, List<int> backs)
     {
         LocalProfile profile = LocalLadder.Profile;
         if (definition == null || profile == null) return;
         try
         {
-            if (receiptIds != null && receiptIds.Count > 0) profile.MarkRunRewardsShown(definition, receiptIds);
-            if (backs != null && backs.Count > 0) profile.MarkRunCardBacksShown(definition, backs);
+            if (receiptIds != null && receiptIds.Count > 0) profile.MarkRunRewardsShown(definition, receiptIds, difficulty);
+            if (backs != null && backs.Count > 0) profile.MarkRunCardBacksShown(definition, backs, difficulty);
             if (rewardsWaiting == null && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.ADVENTURE)
             {
                 var config = AdventureConfig.Get();
@@ -1197,9 +1389,9 @@ internal static class NativeRunModes
     // says what the run already credited, and the batch counts as shown only when the player closes it — until then it is
     // still owed, exactly like a popup still on screen. If even the notice cannot show, the receipts stay unshown and are
     // re-presented the next time the scene settles.
-    private static void FallbackNotice(RunDefinition definition, List<string> receiptIds, List<int> backs, string summary) =>
+    private static void FallbackNotice(RunDefinition definition, RunDifficulty difficulty, List<string> receiptIds, List<int> backs, string summary) =>
         Notice("The run's rewards were already added to your profile: " + summary + ".",
-            () => RunPresented(definition, receiptIds, backs));
+            () => RunPresented(definition, difficulty, receiptIds, backs));
 
     // What the fallback notice says the batch credited.
     private static string Summary(int gold, int dust, int packs, List<int> backs)
@@ -1228,6 +1420,24 @@ internal static class NativeRunModes
     // adventure's save key, which is none (0). Answered empty; nothing to serve.
     internal static bool IgnoresKey(GameSaveKeyId key) => Enabled && (int)key == 0;
 
+    private static readonly HashSet<GameSaveKeyId> pendingServes = new HashSet<GameSaveKeyId>();
+    private static float nextServeRetry;
+
+    internal static void RefreshSaveKey(GameSaveKeyId key)
+    {
+        try
+        {
+            var manager = GameSaveDataManager.Get();
+            if (manager == null) { pendingServes.Add(key); return; }
+            Serve(key, manager.ApplyGameSaveDataUpdate);
+            pendingServes.Remove(key);
+        }
+        catch (Exception error)
+        {
+            if (pendingServes.Add(key)) log?.LogWarning("RUNMODE saved state will be served again: " + error.Message);
+        }
+    }
+
     private static RunDefinition DefinitionFor(GameSaveKeyId key) => RunCatalog.ForSaveKey((int)key);
 
     private static int Dbf(string id) => SabberStoneCore.Model.Cards.FromId(id).AssetId;
@@ -1241,21 +1451,33 @@ internal static class NativeRunModes
         RunDefinition definition = DefinitionFor(key);
         LocalProfile profile = LocalLadder.Profile;
         if (definition == null || profile == null) return;
+        var difficulty = RunCatalog.DifficultyForKey(definition, (int)key);
         IEnumerable<KeyValuePair<int, long[]>> values;
         if (!definition.Enabled) values = Array.Empty<KeyValuePair<int, long[]>>();
-        else if ((int)key == definition.Client.ServerKey)
+        else if ((int)key == definition.ServerKeyFor(difficulty))
         {
-            RunEngine engine = EngineFor(definition);
-            RunState run = profile.RunOf(definition);
+            RunEngine engine = EngineFor(definition, difficulty);
+            RunState run = profile.RunOf(definition, difficulty);
             bool idle = run?.OnDisplay != true;
-            string preview = idle && IsVisible(definition) ? engine.PreviewFirstBoss(PendingSeed(definition)) : null;
+            string preview = idle && IsVisible(definition) ? engine.PreviewFirstBoss(PendingSeed(definition, difficulty)) : null;
             int health = run == null ? 0 : engine.FightStartHealth(run);
-            var wins = profile.RunWins(definition).Select(w => new RunClassWinCount { Class = w.Class, Bosses = w.Bosses, Runs = w.Runs });
-            values = RunSaveData.Project(definition, run, wins, health, Dbf, ClassId, Health, preview);
+            var wins = profile.RunWins(definition, difficulty).Select(w => new RunClassWinCount { Class = w.Class, Bosses = w.Bosses, Runs = w.Runs });
+            values = RunSaveData.Project(definition, run, wins, health, Dbf, ClassId, Health, preview, profile.RunChapterProgress(definition, difficulty), difficulty);
+            if (idle && Shown == definition && ShownDifficulty == difficulty && definition.Chapters.Any(c => c.Loadouts.Count > 0))
+            {
+                var picks = new[] {
+                    new KeyValuePair<int, long[]>(RunSaveData.SelectMission, new long[] { selection.Mission }),
+                    new KeyValuePair<int, long[]>(RunSaveData.SelectClass, new long[] { selection.Class }),
+                    new KeyValuePair<int, long[]>(RunSaveData.SelectHeroPower, new long[] { selection.HeroPower }),
+                    new KeyValuePair<int, long[]>(RunSaveData.SelectDeck, new long[] { selection.StarterDeck }),
+                    new KeyValuePair<int, long[]>(RunSaveData.SelectTreasure, new long[] { selection.SignatureTreasure }),
+                };
+                values = values.Concat(picks);
+            }
             Trace("serve " + key + ": run=" + (run == null ? "none" : run.Status + " round " + run.Round + " next " + (run.NextBoss ?? "-")
                 + " offer " + (run.Offer?.Kind.ToString() ?? "-")) + (preview == null ? "" : " preview=" + preview));
         }
-        else values = profile.RunClientFlags(definition).Select(f => new KeyValuePair<int, long[]>(f.Subkey, f.Values.ToArray()));
+        else values = profile.RunClientFlags(definition, difficulty).Select(f => new KeyValuePair<int, long[]>(f.Subkey, f.Values.ToArray()));
         apply(new PegasusShared.GameSaveDataUpdate { Tuple = new List<PegasusShared.GameSaveKey> { new PegasusShared.GameSaveKey { Id = (long)key } } });
         foreach (var value in values)
             apply(new PegasusShared.GameSaveDataUpdate {
@@ -1271,21 +1493,29 @@ internal static class NativeRunModes
         RunDefinition definition = DefinitionFor(request.Key);
         LocalProfile profile = LocalLadder.Profile;
         if (definition == null || profile == null) return;
+        var difficulty = RunCatalog.DifficultyForKey(definition, (int)request.Key);
         definition.RequireEnabled();
         long[] values = request.Long_Values ?? new long[0];
-        if ((int)request.Key == definition.Client.ClientKey)
+        if ((int)request.Key == definition.ClientKeyFor(difficulty))
         {
-            profile.SetRunClientFlag(definition, (int)request.Subkey, values);
+            profile.SetRunClientFlag(definition, (int)request.Subkey, values, difficulty);
             return;
         }
         RunWrite write = RunSaveData.Interpret((int)request.Subkey, values);
         Trace("write " + request.Subkey + "=" + string.Join(",", values) + " -> " + write.Kind + (write.Kind == RunWriteKind.ChooseLoot || write.Kind == RunWriteKind.ChooseTreasure ? " " + write.Index : ""));
         // The marker of a fight that did not settle refuses every change of the run: it goes off first, once the save takes it.
         FlushFailedStart();
-        RunEngine engine = EngineFor(definition);
-        RunState run = profile.RunOf(definition);
+        RunEngine engine = EngineFor(definition, difficulty);
+        RunState run = profile.RunOf(definition, difficulty);
         switch (write.Kind)
         {
+            case RunWriteKind.SelectHeroPower:
+            case RunWriteKind.SelectDeck:
+            case RunWriteKind.SelectMission:
+            case RunWriteKind.SelectClass:
+            case RunWriteKind.SelectTreasure:
+                UpdateSelection(definition, difficulty, run, engine.Admission, write);
+                break;
             case RunWriteKind.ChooseLoot:
             case RunWriteKind.ChooseTreasure:
                 bool loot = write.Kind == RunWriteKind.ChooseLoot;
@@ -1297,7 +1527,7 @@ internal static class NativeRunModes
             case RunWriteKind.RunEndSeen:
                 if (run != null && run.Status != RunStatus.Active && !run.RunEndSeen) profile.MarkRunEndSeen(engine);
                 // The client writes this at the end of its run-end sequence (the banner may still be up; the rewards wait).
-                QueueRunRewards(definition);
+                QueueRunRewards(definition, difficulty: difficulty);
                 break;
             case RunWriteKind.Retire:
                 // The client skips its run-end screen for a retired run and never writes RunEndSeen, so the reward cannot
@@ -1306,9 +1536,46 @@ internal static class NativeRunModes
                 {
                     RunState retired = profile.RetireRun(engine);
                     if (retired.BossesDefeated > 0) NativeCrafting.RefreshProfileDust(profile);
-                    QueueRunRewards(definition, afterRetire: true);
+                    QueueRunRewards(definition, afterRetire: true, difficulty: difficulty);
                 }
                 break;
+        }
+    }
+
+    private static void UpdateSelection(RunDefinition definition, RunDifficulty difficulty, RunState run, RunAdmission admission, RunWrite write)
+    {
+        if (definition.Chapters.All(chapter => chapter.Loadouts.Count == 0)) return;
+        if (run?.OnDisplay == true && write.Value == 0) return;
+        if (Shown != definition || ShownDifficulty != difficulty || run?.OnDisplay == true)
+            throw new InvalidOperationException("Run selection belongs to a different adventure or active run.");
+        if (write.Kind == RunWriteKind.SelectMission)
+        {
+            if (write.Value != 0 && (definition.ChapterFor(write.Value)?.Mission(difficulty) != write.Value
+                || !LocalLadder.Profile.CanPlayRunScenario(definition, write.Value, difficulty)))
+                throw new InvalidOperationException("The selected chapter is unavailable.");
+            selection.Mission = write.Value;
+            return;
+        }
+        var allowed = definition.Chapters.Where(c => selection.Mission == 0 || c.Mission(difficulty) == selection.Mission)
+            .SelectMany(c => c.Loadouts).Where(loadout => (loadout.Difficulty == null || loadout.Difficulty == difficulty)
+                && admission.CanUse(loadout)).ToList();
+        bool Allowed(Func<RunLoadout, long> value) => write.Value == 0 || allowed.Any(loadout => value(loadout) == write.Value);
+        switch (write.Kind)
+        {
+            case RunWriteKind.SelectHeroPower when Allowed(loadout => RunSaveData.CardValue(loadout.HeroPowerId, Dbf)):
+                selection.HeroPower = write.Value;
+                break;
+            case RunWriteKind.SelectDeck when Allowed(loadout => RunSaveData.DeckValue(loadout.StarterDeckId)):
+                selection.StarterDeck = write.Value;
+                break;
+            case RunWriteKind.SelectClass when Allowed(loadout => (long)SabberStoneCore.Model.Cards.FromId(loadout.HeroId).Class):
+                selection.Class = write.Value;
+                break;
+            case RunWriteKind.SelectTreasure when Allowed(loadout => RunSaveData.CardValue(loadout.SignatureTreasureId, Dbf)):
+                selection.SignatureTreasure = write.Value;
+                break;
+            default:
+                throw new InvalidOperationException("The selected run loadout is unavailable.");
         }
     }
 

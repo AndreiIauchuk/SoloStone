@@ -577,6 +577,7 @@ internal static partial class ClientBridge
         if (staged && !requested && Time.realtimeSinceStartup - stageTime > 90)
         {
             log.LogError("LOCAL_STAGE_TIMEOUT: native gameplay never requested match state");
+            if (RecoverRunStart(new TimeoutException("Gameplay did not request the run match state."))) return;
             LocalLadder.CancelUnstartedStage(message => log.LogError(message));
             Application.Quit(44);
             return;
@@ -836,7 +837,7 @@ internal static partial class ClientBridge
         // An encounter may name a mission (e.g. 2663, Dungeon Run): the client then builds that mission's game entity.
         Set(manager, "m_nextMissionId", match.ActiveEncounter?.MissionId ?? 0);
         if (nativeMatchmaking) NativeMatchmaking.Begin(match.IsClassic);
-        var transition = new JobDefinition("Offline.StageGame", StageGame(), Array.Empty<IJobDependency>());
+        var transition = new JobDefinition("Offline.StageGame", StageGame(match), Array.Empty<IJobDependency>());
         if (SplashScreen.Get() != null)
             Processor.QueueJob("Offline.HideSplash", SplashScreen.Get().Hide(transition), Array.Empty<IJobDependency>());
         else Processor.QueueJob(transition);
@@ -859,6 +860,19 @@ internal static partial class ClientBridge
         throw new InvalidOperationException("Native match could not be staged: " + error.Message, error);
     }
 
+    private static bool RecoverRunStart(Exception error)
+    {
+        if (!NativeRunModes.IsStarting(match)) return false;
+        NativeMatch failed = match;
+        failed.StopNpc();
+        match = null;
+        matchId = null;
+        staged = requested = localConnected = false;
+        StartMatch = null; Option = null; Choices = null; Concede = null;
+        NativeRunModes.RecoverStartFailure(failed, error);
+        return true;
+    }
+
     // A run mode's boss fight (NativeRunModes): the encounter replaces both decks and heroes; the match keeps the player's cosmetics,
     // uses the mission's boss presentation, and never settles on the ladder. Checked like a ladder match before anything
     // is staged, so a refusal stages nothing.
@@ -871,7 +885,9 @@ internal static partial class ClientBridge
             .Concat(encounter.PlayerBoard ?? new string[0]).Concat(encounter.NpcBoard ?? new string[0])
             .Concat(encounter.PlayerHand ?? new string[0])
             .Concat(encounter.NpcStartingWeapon == null ? new string[0] : new[] { encounter.NpcStartingWeapon })
-            .Concat(new[] { encounter.PlayerHero, encounter.NpcHero });
+            .Concat(new[] { encounter.PlayerHero, encounter.NpcHero, encounter.PlayerHeroPower, encounter.NpcHeroPower }
+                .Where(id => id != null))
+            .Concat(encounter.PlayerDeckEnchantments?.SelectMany(ids => ids) ?? Enumerable.Empty<string>());
         string missing = cards.FirstOrDefault(id => !ClientKnowsCard(id));
         if (missing != null) throw new InvalidOperationException("Current card definition missing: " + missing);
         // The ladder deck ids only fill the constructor: the encounter replaces both sides before the game is built.
@@ -895,7 +911,7 @@ internal static partial class ClientBridge
         try
         {
             match.MatchId = id;
-            match.PlayerTurnTimerEnabled = NativeTurnTimerOption.Enabled;
+            match.PlayerTurnTimerEnabled = prepared.Encounter.PlayerTimer ?? NativeTurnTimerOption.Enabled;
 #if ENGINE_SOURCE
             if (scenario != null)
             {
@@ -1317,8 +1333,9 @@ internal static partial class ClientBridge
         Concede?.Invoke();
     }
 
-    private static IEnumerator<IAsyncJobResult> StageGame()
+    private static IEnumerator<IAsyncJobResult> StageGame(NativeMatch expected)
     {
+        if (!staged || !ReferenceEquals(match, expected)) yield break;
         int board = 1;
         int forced = 0, selected = 0;
         try
@@ -1523,6 +1540,7 @@ internal static partial class ClientBridge
             catch (Exception error)
             {
                 log.LogError("LOCAL_MATCH_START_FAILED " + error);
+                if (RecoverRunStart(error)) return false;
                 LocalLadder.CancelUnstartedStage(message => log.LogError(message));
                 Application.Quit(45);
                 return false;

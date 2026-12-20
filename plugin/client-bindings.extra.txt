@@ -741,3 +741,11 @@ skip NativeCreationPortrait.Install # cosmetic: patches Actor.UpdatePortraitText
 skip NativeCreationPortrait.PortraitOf # cosmetic: CardDef.GetPortraitTexture and AssetHandle.Asset (AssetHandle is outside references/game) are found by name, any failure is caught and leaves the stock art
 skip NativeCreationPortrait.MaterialOf # cosmetic: CardDef.GetPortraitMaterial and AssetHandle.Asset are found by name, any failure is caught and leaves the template's golden art
 skip NativeCreationPortrait.InstallTile # cosmetic: patches HistoryCard.LoadTile only if it exists, with fields found by name (self-adapting, ClientChecks.NoteSelfAdapting); a miss leaves the stock history tile
+
+
+# Shared adventure navigation and offline end screen
+row F AdventureConfig m_SelectedMission ScenarioDbId # read and cleared on adventure and difficulty changes
+row M AdventureLocationSelectBook PlayButtonRelease System.Void(UIEvent) # book Play resolves the selected mission
+row M AdventureUtils IsAnomalyModeAvailable System.Boolean(AdventureDbId,AdventureModeDbId,WingDbId) # applies to authored fixed twists
+row M AdventureUtils DisplayFirstChapterFreePopup System.Void(ChapterPageData,AdventureUtils+FirstChapterFreePopupCompleteCallback) # complete the local chapter popup once
+row M EndGameScreen ShouldMakeUtilRequests System.Boolean() # the offline run end screen completes locally

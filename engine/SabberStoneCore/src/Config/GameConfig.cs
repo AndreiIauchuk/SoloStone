@@ -257,6 +257,21 @@ namespace SabberStoneCore.Config
 			Player1StartingHand?.Count > 0 || Player2StartingHand?.Count > 0 ||
 			Player1StartingWeapon != null || Player2StartingWeapon != null;
 
+        [field: NonSerialized]
+        public Action<Game> PreOpeningSetup { get; set; }
+        [field: NonSerialized]
+        public Action<Game> OpeningChoice { get; set; }
+        public int Player1RunLastSlot { get; set; }
+        public int[] Player1RunSlotIds { get; set; }
+        public int[] Player1RunPassiveSlotIds { get; set; }
+        public string[][] Player1RunEnchantments { get; set; }
+        public Card Player1HeroPower { get; set; }
+        public Card Player2HeroPower { get; set; }
+        public bool ForceFirstPlayer { get; set; }
+        public bool Player1SkipOpeningDraws { get; set; }
+        public bool Player2SkipOpeningDraws { get; set; }
+        public int Player1ExtraOpeningDraws { get; set; }
+
 		/// <summary>Player 1 hero's starting Health; 0 keeps the hero card's own.</summary>
 		[field: NonSerialized]
 		public int Player1StartingHealth { get; set; }

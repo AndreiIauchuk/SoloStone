@@ -31,6 +31,11 @@ public sealed class RunAdmission
 
     public bool CanPlay(string id) => !string.IsNullOrEmpty(id) && playableCard(id);
 
+    internal bool CanUse(RunLoadout loadout) => CanPlay(loadout.HeroId)
+        && (loadout.HeroPowerId == null || CanPlay(loadout.HeroPowerId))
+        && (loadout.SignatureTreasureId == null || CanPlay(loadout.SignatureTreasureId))
+        && (loadout.Deck == null || loadout.Deck.All(CanPlay));
+
     // The cards a bundle of this bucket draws from: its list, and for a class-pool bucket also every playable Wild collectible
     // card of its class (the classCards source given to Evaluate; none when it was not given).
     public IReadOnlyList<string> Pool(RunBucket bucket) =>
@@ -81,7 +86,8 @@ public sealed class RunAdmission
         if (definition.BonusChallenge != null && bonusCards.Count > 0)
             blocked.Add(new RunBlocked { Kind = "bonus", Id = "bonus", Missing = bonusCards });
         var extraMissing = (definition.ExtraCards ?? Array.Empty<string>())
-            .Concat(definition.Rounds.SelectMany(r => r.DeckGrants ?? Array.Empty<string>()))
+            .Concat(definition.Rounds.Concat(definition.Chapters.SelectMany(c => c.Rounds ?? Array.Empty<RunRound>()))
+                .SelectMany(r => r.DeckGrants ?? Array.Empty<string>()))
             .Where(id => !Playable(id))
             .Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
         if (extraMissing.Count > 0)
@@ -110,16 +116,21 @@ public sealed class RunAdmission
         var problems = new List<string>();
         foreach (RunClassStart start in Definition.Classes)
             if (!Classes.Contains(start.Class)) problems.Add("class " + start.Class + ": start deck is not playable");
-        foreach (RunRound round in Definition.Rounds)
+        foreach (var chapter in Definition.Chapters.DefaultIfEmpty())
         {
-            if (!Definition.Bosses.Any(b => Bosses.Contains(b.Id) && b.Rounds.Contains(round.Number)))
-                problems.Add("round " + round.Number + ": no admitted boss");
-            else if (Definition.Bosses.Any(b => b.Classes.Count > 0))
-                foreach (RunClassStart start in Definition.Classes)
-                    if (!Definition.Bosses.Any(b => Bosses.Contains(b.Id) && b.Rounds.Contains(round.Number) && b.MatchesClass(start.Class)))
+            var roster = Definition.Bosses.Where(b => !b.TavernHost && (chapter?.BossIds == null || chapter.BossIds.Contains(b.Id)));
+            foreach (var round in chapter?.Rounds ?? Definition.Rounds)
+                foreach (var start in Definition.Classes)
+                    if (!roster.Any(b => Bosses.Contains(b.Id) && b.Rounds.Contains(round.Number) && b.MatchesClass(start.Class)))
                         problems.Add("round " + round.Number + " (" + start.Class + "): no admitted boss");
+            if (chapter == null) continue;
+            foreach (var tavern in chapter.Taverns)
+                if (!Bosses.Contains(tavern.HostBossId)) problems.Add("tavern " + tavern.Id + ": no admitted host");
+            foreach (var loadout in chapter.Loadouts)
+                if (!CanUse(loadout)) problems.Add(chapter.Id + ": unavailable loadout for " + loadout.HeroId);
         }
-        var kinds = Definition.Rounds.SelectMany(r => r.Rewards).Distinct().ToList();
+        var schedules = Definition.Chapters.Select(c => c.Rounds ?? Definition.Rounds).DefaultIfEmpty(Definition.Rounds);
+        var kinds = schedules.SelectMany(rounds => rounds).SelectMany(r => r.Rewards).Distinct().ToList();
         if (kinds.Contains(RunRewardKind.Loot))
             foreach (RunClassStart start in Definition.Classes)
             {
@@ -127,8 +138,8 @@ public sealed class RunAdmission
                 if (count < OfferSize) problems.Add("class " + start.Class + ": " + count + " admitted loot buckets, needs " + OfferSize);
             }
         // Only a picked, nonrepeatable treasure shrinks its pool. Reserve enough options for the last offer.
-        int passiveOffers = Definition.Rounds.Sum(r => r.Rewards.Count(k => k == RunRewardKind.PassiveTreasure));
-        int activeOffers = Definition.Rounds.Sum(r => r.Rewards.Count(k => k == RunRewardKind.ActiveTreasure));
+        int passiveOffers = schedules.Max(rounds => rounds.Sum(r => r.Rewards.Count(k => k == RunRewardKind.PassiveTreasure)));
+        int activeOffers = schedules.Max(rounds => rounds.Sum(r => r.Rewards.Count(k => k == RunRewardKind.ActiveTreasure)));
         int nonrepeatable = PassiveTreasures.Count(id => !Definition.RepeatablePassives.Contains(id));
         int passiveNeeded = passiveOffers == 0 ? 0 : OfferSize + Math.Min(nonrepeatable, passiveOffers - 1);
         int activeNeeded = activeOffers == 0 ? 0 : OfferSize + activeOffers - 1;

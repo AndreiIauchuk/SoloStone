@@ -218,6 +218,8 @@ F	Assembly-CSharp	Actor	m_manaObject	UnityEngine.GameObject
 F	Assembly-CSharp	AdjustBuyingAmount	m_decrementClickable	*
 F	Assembly-CSharp	AdjustBuyingAmount	m_incrementClickable	*
 F	Assembly-CSharp	AdventureBonusChallengeDisplay	m_playButton	PlayButton
+F	Assembly-CSharp	AdventureConfig	m_SelectedMission	*
+F	Assembly-CSharp	AdventureConfig	m_SelectedMission	ScenarioDbId
 F	Assembly-CSharp	AdventureDef	m_AdventureCompleteQuotePrefab	System.String
 F	Assembly-CSharp	AdventureDef	m_AdventureCompleteQuoteVOLine	System.String
 F	Assembly-CSharp	AdventureDef	m_AdventureDeckSelectionTutorialBannerPrefab	System.String
@@ -368,6 +370,7 @@ F	Assembly-CSharp	CardListPopup+Info	m_useMultiLineDescription	System.Boolean
 F	Assembly-CSharp	CardStandIn	linkedCard	Card
 F	Assembly-CSharp	CatalogNetworkPages	m_pages	*
 F	Assembly-CSharp	CatalogNetworkPages	m_placements	*
+F	Assembly-CSharp	ChapterPageData	ScenarioRecords	System.Collections.Generic.List`1<ScenarioDbfRecord>
 F	Assembly-CSharp	CheckBox	m_check	UnityEngine.GameObject
 F	Assembly-CSharp	CheckBox	m_uberText	*
 F	Assembly-CSharp	ChoiceCardMgr	m_friendlyChoicesShown	*
@@ -962,10 +965,12 @@ M	Assembly-CSharp	AdventureConfig	ChangeSubSceneToSelectedAdventure	System.Void(
 M	Assembly-CSharp	AdventureConfig	Get	AdventureConfig()
 M	Assembly-CSharp	AdventureConfig	GetAdventureDataRecord	AdventureDataDbfRecord(AdventureDbId,AdventureModeDbId)
 M	Assembly-CSharp	AdventureConfig	GetAdventurePlayerShouldSee	()
+M	Assembly-CSharp	AdventureConfig	GetMission	ScenarioDbId()
 M	Assembly-CSharp	AdventureConfig	GetSelectedAdventure	AdventureDbId()
 M	Assembly-CSharp	AdventureConfig	GetSelectedMode	AdventureModeDbId()
 M	Assembly-CSharp	AdventureConfig	OnAdventureSceneAwake	*
 M	Assembly-CSharp	AdventureConfig	ResetSubScene	System.Void()
+M	Assembly-CSharp	AdventureConfig	SetSelectedAdventureMode	(AdventureDbId,AdventureModeDbId)
 M	Assembly-CSharp	AdventureConfig	SetSelectedAdventureMode	System.Void(AdventureDbId,AdventureModeDbId)
 M	Assembly-CSharp	AdventureConfig	ShouldDisplayAdventure	*
 M	Assembly-CSharp	AdventureConfig	SubSceneGoBack	System.Void(System.Boolean)
@@ -996,6 +1001,8 @@ M	Assembly-CSharp	AdventureDungeonCrawlDisplay	SetUpHeroPortrait	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	ShouldShowRunCompletedScreen	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay+PlayerHeroData	UpdateHeroDataFromHeroCardDbId	System.Void(System.Int32)
 M	Assembly-CSharp	AdventureDungeonCrawlPlayMat	GetPlayMatState	AdventureDungeonCrawlPlayMat+PlayMatState()
+M	Assembly-CSharp	AdventureLocationSelectBook	PlayButtonRelease	(UIEvent)
+M	Assembly-CSharp	AdventureLocationSelectBook	PlayButtonRelease	System.Void(UIEvent)
 M	Assembly-CSharp	AdventureProgressMgr	CanPlayScenario	*
 M	Assembly-CSharp	AdventureProgressMgr	GetRewardsForDefeatingScenario	*
 M	Assembly-CSharp	AdventureProgressMgr	HasDefeatedScenario	*
@@ -1004,6 +1011,11 @@ M	Assembly-CSharp	AdventureProgressMgr	OwnsOneOrMoreAdventureWings	*
 M	Assembly-CSharp	AdventureProgressMgr	OwnsWing	*
 M	Assembly-CSharp	AdventureScene	Awake	*
 M	Assembly-CSharp	AdventureSubDef	Init	*
+M	Assembly-CSharp	AdventureUtils	DisplayFirstChapterFreePopup	(ChapterPageData,AdventureUtils+FirstChapterFreePopupCompleteCallback)
+M	Assembly-CSharp	AdventureUtils	DisplayFirstChapterFreePopup	System.Void(ChapterPageData,AdventureUtils+FirstChapterFreePopupCompleteCallback)
+M	Assembly-CSharp	AdventureUtils	IsAnomalyModeAvailable	(AdventureDbId,AdventureModeDbId,WingDbId)
+M	Assembly-CSharp	AdventureUtils	IsAnomalyModeAvailable	System.Boolean(AdventureDbId,AdventureModeDbId,WingDbId)
+M	Assembly-CSharp	AdventureUtils+FirstChapterFreePopupCompleteCallback	Invoke	System.Void()
 M	Assembly-CSharp	AlertPopup	ButtonPress	*
 M	Assembly-CSharp	AlertPopup	GetInfo	AlertPopup+PopupInfo()
 M	Assembly-CSharp	AlertPopup	Hide	*
@@ -1678,7 +1690,9 @@ M	Assembly-CSharp	EndGameScreen	HideTwoScoop	()
 M	Assembly-CSharp	EndGameScreen	IsPlayingBlockingAnim	System.Boolean()
 M	Assembly-CSharp	EndGameScreen	OnDestroy	*
 M	Assembly-CSharp	EndGameScreen	SendTelemetryIfTimeout	*
+M	Assembly-CSharp	EndGameScreen	ShouldMakeUtilRequests	()
 M	Assembly-CSharp	EndGameScreen	ShouldMakeUtilRequests	*
+M	Assembly-CSharp	EndGameScreen	ShouldMakeUtilRequests	System.Boolean()
 M	Assembly-CSharp	EndGameScreen	Show	()
 M	Assembly-CSharp	EndGameScreen	Show	*
 M	Assembly-CSharp	EndGameScreen	Show	System.Void()
@@ -3874,10 +3888,13 @@ T	Assembly-CSharp	AdventureDungeonCrawlPlayMat
 T	Assembly-CSharp	AdventureDungeonCrawlPlayMat+PlayMatState		
 T	Assembly-CSharp	AdventureHeroPowerDbfRecord		
 T	Assembly-CSharp	AdventureLoadoutTreasuresDbfRecord		
+T	Assembly-CSharp	AdventureLocationSelectBook		
 T	Assembly-CSharp	AdventureModeDbId		
 T	Assembly-CSharp	AdventureProgressMgr		
 T	Assembly-CSharp	AdventureScene		
 T	Assembly-CSharp	AdventureSubDef		
+T	Assembly-CSharp	AdventureUtils		
+T	Assembly-CSharp	AdventureUtils+FirstChapterFreePopupCompleteCallback		
 T	Assembly-CSharp	AlertPopup		
 T	Assembly-CSharp	AlertPopup+Header		
 T	Assembly-CSharp	AlertPopup+PopupInfo		
@@ -3970,6 +3987,7 @@ T	Assembly-CSharp	CardValueDbfRecord
 T	Assembly-CSharp	CardWithPremiumStatus		
 T	Assembly-CSharp	CatalogNetworkPage		
 T	Assembly-CSharp	CatalogNetworkPages		
+T	Assembly-CSharp	ChapterPageData		
 T	Assembly-CSharp	CheckBox		
 T	Assembly-CSharp	ChestRewardDisplay		
 T	Assembly-CSharp	ChoiceCardMgr		
@@ -4381,6 +4399,7 @@ T	Assembly-CSharp	RewardUtils
 T	Assembly-CSharp	RewindGameSpellController		
 T	Assembly-CSharp	RewindUIManager		
 T	Assembly-CSharp	RuleInvalidReason		
+T	Assembly-CSharp	ScenarioDbId		
 T	Assembly-CSharp	ScenarioDbfRecord		
 T	Assembly-CSharp	SceneMgr		
 T	Assembly-CSharp	SceneMgr+Mode		
@@ -4495,6 +4514,7 @@ T	Assembly-CSharp	UserAttentionBlocker
 T	Assembly-CSharp	VictoryScreen		
 T	Assembly-CSharp	VictoryTwoScoop		
 T	Assembly-CSharp	VisualsFormatType		
+T	Assembly-CSharp	WingDbId		
 T	Assembly-CSharp	Zone		
 T	Assembly-CSharp	ZoneChange		
 T	Assembly-CSharp	ZoneChangeList		

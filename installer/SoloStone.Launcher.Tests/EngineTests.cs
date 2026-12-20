@@ -919,6 +919,26 @@ static partial class Program
         Check(File.ReadAllText(elisePath)==ProfileXml(25) && elise.Engine().Rollback().Outcome==RollbackOutcome.Done,
             "the original V25 backup allows rollback");
 
+        var difficulty=NewFixture(temp,profile:eliseSave,saveSchema:26);
+        Check(Update(difficulty,"2.0.0",27).Outcome==UpdateOutcome.Swapped,"swap from V26 to difficulty slots V27");
+        string difficultyCode=difficulty.Code, difficultyPath=Path.Combine(difficulty.Saves,"profile.xml");
+        string difficultySave=eliseSave.Replace("<Version>26</Version>","<Version>27</Version>").Replace("</LocalProfileData>",
+            "<Runs><LocalRunSlot><Difficulty>Heroic</Difficulty><Run><NextDeckSlotId>2</NextDeckSlotId>"
+            +"</Run></LocalRunSlot></Runs></LocalProfileData>");
+        File.WriteAllText(difficultyPath,difficultySave);
+        var difficultyTimeout=difficulty.Engine().ReportHealth(HealthOutcome.RetryLater,"First start timed out.");
+        Check(!difficultyTimeout.Restored && difficulty.Engine().JournalActive
+            && difficulty.Code==difficultyCode && File.ReadAllText(difficultyPath)==difficultySave,
+            "a V27 difficulty save blocks automatic rollback to V26");
+        var difficultyRollback=difficulty.Engine().Rollback();
+        Check(difficultyRollback.Outcome==RollbackOutcome.SaveSchemaTooNew && difficultyRollback.OffersBackup
+            && new Backups(difficulty.Root).Verified(difficultyRollback.BackupId).SaveSchema==26
+            && difficulty.Code==difficultyCode && File.ReadAllText(difficultyPath)==difficultySave,
+            "manual rollback offers the V26 backup and leaves the V27 difficulty save intact");
+        difficulty.Engine().RestoreBackup(difficultyRollback.BackupId);
+        Check(File.ReadAllText(difficultyPath)==eliseSave && difficulty.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "the original V26 backup allows rollback");
+
         // The same number on both sides is what lets a rollback through: two releases sharing V21 roll back over each other's save.
         var sameNumber=NewFixture(temp,profile:ProfileXml(21),saveSchema:21);
         Check(Update(sameNumber,"2.0.0",21).Outcome==UpdateOutcome.Swapped,"swap between two V21 releases");

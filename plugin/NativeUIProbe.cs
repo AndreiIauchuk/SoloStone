@@ -2309,8 +2309,7 @@ internal static partial class NativeUIProbe
                     // A run write the save refuses (a busy file, a fight still marked) is answered as a failed save: the screen
                     // stays and the client can write it again. It is no gap in what is served here, so it does not block the UI.
                     if (!NativeRunModes.TryWrite(request)) { valid = false; continue; }
-                    SaveLocal(request);
-                    NativeRunModes.Serve(request.Key, GameSaveDataManager.Get().ApplyGameSaveDataUpdate);
+                    NativeRunModes.RefreshSaveKey(request.Key);
                     continue;
                 }
                 EnsurePreference(request.Key);

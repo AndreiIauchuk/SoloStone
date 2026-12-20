@@ -19,7 +19,10 @@ internal static class RunCatalog
 
     // The run mode whose client scenario this is (Dungeon Run: 2663), or null.
     internal static RunDefinition ForScenario(int scenario) =>
-        scenario == 0 ? null : All.FirstOrDefault(d => d.Client.Scenario == scenario || d.ChapterFor(scenario) != null);
+        scenario == 0 ? null : All.FirstOrDefault(d => d.Scenarios().Contains(scenario));
+
+    internal static RunDifficulty DifficultyForScenario(RunDefinition definition, int scenario) =>
+        definition.Difficulties().First(d => definition.Scenarios(d).Contains(scenario));
 
     internal static RunDefinition ForBonusScenario(int scenario) =>
         scenario == 0 ? null : All.FirstOrDefault(definition => definition.BonusChallenge != null && definition.BonusChallenge.Scenario == scenario);
@@ -27,9 +30,20 @@ internal static class RunCatalog
     internal static RunDefinition ForAdventure(int adventure) =>
         adventure == 0 ? null : All.FirstOrDefault(definition => definition.Client.Adventure == adventure);
 
+    internal static RunDefinition ForSelection(int adventure, int mode) =>
+        ForAdventure(adventure) is { } definition && definition.Difficulties().Any(d => definition.ModeFor(d) == mode)
+            ? definition : null;
+
+    internal static RunDifficulty DifficultyForMode(RunDefinition definition, int mode) =>
+        definition?.Client.HeroicMode > 0 && definition.Client.HeroicMode == mode ? RunDifficulty.Heroic : RunDifficulty.Normal;
+
     // The run mode that owns this client save key (its server or its client key), or null. Key 0 is no key.
     internal static RunDefinition ForSaveKey(int key) =>
-        key == 0 ? null : All.FirstOrDefault(definition => definition.Client.ServerKey == key || definition.Client.ClientKey == key);
+        key == 0 ? null : All.FirstOrDefault(definition => definition.Difficulties()
+            .Any(d => definition.ServerKeyFor(d) == key || definition.ClientKeyFor(d) == key));
+
+    internal static RunDifficulty DifficultyForKey(RunDefinition definition, int key) =>
+        definition.Difficulties().First(d => definition.ServerKeyFor(d) == key || definition.ClientKeyFor(d) == key);
 
     // A client save batch that writes any key of a paused run mode is refused whole, before anything in it is written: the
     // client is told the batch failed, so writing its other requests first would commit part of a refused batch.
@@ -42,7 +56,7 @@ internal static class RunCatalog
     // chooser, or pausing every other adventure would leave its bonus challenge with no way in. visible: the run modes
     // the player can see.
     internal static bool UsesChooser(IEnumerable<RunDefinition> visible) =>
-        visible.Where(definition => definition?.Enabled == true).Sum(definition => definition.BonusChallenge == null ? 1 : 2) > 1;
+        visible.Where(definition => definition?.Enabled == true).Sum(definition => definition.Difficulties().Count() + (definition.BonusChallenge == null ? 0 : 1)) > 1;
 
     private static IReadOnlyList<RunDefinition> Load()
     {
@@ -62,7 +76,7 @@ internal static class RunCatalog
         RunRewardTable rewards = RunRewardTable.Rewards();
         rewards.CheckPayoutBounds(GrindTiers.All, LocalProfile.MaximumRunRewardAmount);
         foreach (RunDefinition definition in definitions)
-            rewards.CheckCoverage(definition.Rounds.Count);
+            rewards.CheckCoverage(definition.Chapters.Select(c => definition.RoundsFor(c.Id).Count).Append(definition.Rounds.Count).Max());
         return definitions;
     }
 
@@ -88,7 +102,7 @@ internal static class RunCatalog
                     throw new InvalidDataException(name + ": scenario " + scenario + " belongs to two run modes");
             if (definition.BonusChallenge != null && !scenarios.Add(definition.BonusChallenge.Scenario))
                 throw new InvalidDataException(name + ": bonus scenario " + definition.BonusChallenge.Scenario + " belongs to two run modes");
-            foreach (int key in new[] { definition.Client.ServerKey, definition.Client.ClientKey })
+            foreach (int key in definition.Difficulties().SelectMany(d => new[] { definition.ServerKeyFor(d), definition.ClientKeyFor(d) }))
                 if (!saveKeys.Add(key)) throw new InvalidDataException(name + ": duplicate run save key " + key);
             foreach (int wing in definition.AllWings())
                 if (!wings.Add(wing)) throw new InvalidDataException(name + ": wing " + wing + " belongs to two run modes");

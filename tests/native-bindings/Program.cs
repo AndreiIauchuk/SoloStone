@@ -577,6 +577,11 @@ var hooks = new[] {
     ("RewardPopups", "ShowRewardsForAdventureUnlocks", "NativeRunModes", "AdventureUnlocks"),
     ("RewardUtils", "ShowReward", "NativeRunModes", "ScaleRunReward"),
     ("AdventureDungeonCrawlDisplay", "OnRewardOptionSelected", "NativeRunModes", "RewardChosen"),
+    ("AdventureConfig", "SetSelectedAdventureMode", "NativeRunModes", "DropStaleMission"),
+    ("AdventureLocationSelectBook", "PlayButtonRelease", "NativeRunModes", "BookPlayMission"),
+    ("AdventureUtils", "IsAnomalyModeAvailable", "NativeRunModes", "AnomalyAvailable"),
+    ("EndGameScreen", "ShouldMakeUtilRequests", "NativeRunModes", "NoUtilRequests"),
+    ("AdventureUtils", "DisplayFirstChapterFreePopup", "NativeRunModes", "SuppressFreeChapterPopup"),
     // Solo Brawls native Adventure shell (plugin/NativeAdventureShell.cs).
     ("AdventureScene", "Awake", "NativeAdventureShell", "BeforeAdventureSceneAwake"),
     ("AdventureDef", "Init", "NativeAdventureShell", "AfterAdventureDefInit"),
@@ -1898,6 +1903,12 @@ foreach (var contract in new[] {
     ("AdventureConfig", "RemoveSubSceneIfOnTopOfStack", new[] { "Adventuresubscene" }, "Void"),
     ("AdventureConfig", "ChangeSubSceneToSelectedAdventure", Array.Empty<string>(), "Void"),
     ("AdventureConfig", "SetSelectedAdventureMode", new[] { "AdventureDbId", "AdventureModeDbId" }, "Void"),
+    ("AdventureConfig", "GetMission", Array.Empty<string>(), "ScenarioDbId"),
+    ("AdventureLocationSelectBook", "PlayButtonRelease", new[] { "UIEvent" }, "Void"),
+    ("AdventureUtils", "IsAnomalyModeAvailable", new[] { "AdventureDbId", "AdventureModeDbId", "WingDbId" }, "Boolean"),
+    ("AdventureUtils", "DisplayFirstChapterFreePopup", new[] { "ChapterPageData", "FirstChapterFreePopupCompleteCallback" }, "Void"),
+    ("FirstChapterFreePopupCompleteCallback", "Invoke", Array.Empty<string>(), "Void"),
+    ("EndGameScreen", "ShouldMakeUtilRequests", Array.Empty<string>(), "Boolean"),
     ("AdventureConfig", "GetAdventureDataRecord", new[] { "AdventureDbId", "AdventureModeDbId" }, "AdventureDataDbfRecord"),
     ("AdventureDataDbfRecord", "get_DungeonCrawlSelectChapter", Array.Empty<string>(), "Boolean"),
     ("AdventureConfig", "GetSelectedAdventure", Array.Empty<string>(), "AdventureDbId"),
@@ -2024,6 +2035,12 @@ try
     // A scene reset straight onto the run screen (ResetSubScene with a subscene) empties the client's subscene back stack, and the
     // client reads that stack's top without a count when the game starts: the fight of a resumed run would never start. The
     // scene takes the client's own step from its chooser instead: the parameterless ResetSubScene, then ChangeSubScene.
+    if (Field(gameMetadata, "AdventureConfig", "m_SelectedMission").DecodeSignature(signatures, (object)null) != "ScenarioDbId")
+        failures.Add("AdventureConfig.m_SelectedMission must be a ScenarioDbId");
+    string runModeSource = File.ReadAllText(Path.Combine(root, "plugin/NativeRunModes.cs"));
+    foreach (string handler in new[] { "EndScreenShowing", "BookPlayMission", "NoUtilRequests", "SuppressFreeChapterPopup" })
+        if (!runModeSource.Contains("prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(" + handler + "))"))
+            failures.Add("Offline adventure hook must be installed as a prefix: " + handler);
     MemberReferenceSignature(pluginMetadata, "AdventureConfig", "ResetSubScene", Array.Empty<string>(), "Void", signatures);
     MemberReferenceSignature(pluginMetadata, "AdventureConfig", "ChangeSubScene", new[] { "Adventuresubscene", "Boolean" }, "Void", signatures);
     var awake = Body(Method(pluginMetadata, "NativeRunModes", "AdventureSceneAwake"));

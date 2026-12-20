@@ -1,4 +1,5 @@
 using System.Xml.Serialization;
+using System.Xml.Linq;
 using EngineCards = SabberStoneCore.Model.Cards;
 
 // Run modes on the save (plugin/LocalProfileRuns.cs): a run starts, its boss fights are marked while under way, results move
@@ -26,6 +27,30 @@ internal static class RunProfileChecks
         s.Offer == null ? "-" : s.Offer.Kind + ":" + string.Join(";", s.Offer.Options.Select(o => o.BucketId + "/" + o.Title + "=" + string.Join(",", o.Cards))), s.RunEndSeen);
 
     internal static RunDefinition Paused(RunDefinition definition) => ShippedRuns.Paused(definition);
+
+    internal static void UseLegacyRunLayout(System.Xml.Linq.XDocument xml, int version)
+    {
+        xml.Root.Element("Version").Value = version.ToString();
+        foreach (var slot in xml.Root.Element("Runs").Elements())
+        {
+            var progress = slot.Element("ChapterProgress");
+            if (progress != null)
+                progress.ReplaceWith(new System.Xml.Linq.XElement("ClearedChapters", progress.Elements()
+                    .Where(row => (bool)row.Element("Cleared")).Select(row => new System.Xml.Linq.XElement("string", (string)row.Element("ChapterId")))));
+            slot.Element("Difficulty")?.Remove();
+            var run = slot.Element("Run");
+            if (run == null) continue;
+            var cards = run.Element("DeckSlots");
+            cards.ReplaceWith(new System.Xml.Linq.XElement("Deck", cards.Elements().Where(card => !(bool)card.Element("IsPassive"))
+                .Select(card => new System.Xml.Linq.XElement("string", (string)card.Element("CardId")))),
+                new System.Xml.Linq.XElement("Passives", cards.Elements().Where(card => (bool)card.Element("IsPassive"))
+                .Select(card => new System.Xml.Linq.XElement("string", (string)card.Element("CardId")))));
+            foreach (string field in new[] { "NextDeckSlotId", "StarterDeckId", "SelectedHeroPowerId", "CurrentHeroPowerId",
+                "SignatureTreasureId", "StartingHealthBonus", "NextBossBonusMana", "NextBossExtraDraws", "PendingBossDamage",
+                "PendingTavernId", "TavernFromEscape", "CompletedTavernIds" })
+                run.Element(field)?.Remove();
+        }
+    }
 
     // Exercise the plugin catalog and real save transactions. Only this test assembly embeds the book.
     private static void ChapterProgress(string dir)
@@ -108,14 +133,14 @@ internal static class RunProfileChecks
         // The refusal must name the rule: zero won runs would also orphan the earned card back, which is checked later.
         RefusedClears(ChapterVariant(path, "cleared-without-wins", slot => slot.Wins.ForEach(w => { w.Runs = 0; w.DebugRuns = 0; })),
             "cleared chapters without won runs");
-        RefusedClears(ChapterVariant(path, "two-cleared-one-win", slot => slot.ClearedChapters.Add("second")), "cleared chapters without won runs");
+        RefusedClears(ChapterVariant(path, "two-cleared-one-win", slot => slot.ChapterProgress.Add(new LocalRunChapterProgress { ChapterId = "second", Cleared = true })), "cleared chapters without won runs");
         // A V24 reader drops chapter fields. Upgrade a pre-chapter save before writing any book progress.
         Check(LocalProfile.SaveVersion >= 25 && LocalProfile.IsSupportedVersion(24), "chapter saves require a schema above V24");
         string legacy = Path.Combine(dir, "ordinary-v24.xml");
         using (var profile = new LocalProfile(legacy))
             profile.StartRun(Engine(dungeon), "MAGE", "HERO_08", 99);
         var older = System.Xml.Linq.XDocument.Load(legacy);
-        older.Root.Element("Version").Value = "24";
+        UseLegacyRunLayout(older, 24);
         older.Save(legacy);
         byte[] v24 = File.ReadAllBytes(legacy);
         using (var profile = new LocalProfile(legacy))
@@ -180,8 +205,180 @@ internal static class RunProfileChecks
         using (var profile = new LocalProfile(path))
             Check(profile.ChapterCleared(book, "first") && profile.ChapterCleared(book, "second") && profile.RunOf(book).Status == RunStatus.Won,
                 "both clears and the won chapter run load back");
-        RefusedClears(ChapterVariant(path, "won-chapter-not-cleared", slot => slot.ClearedChapters.Remove("second")),
+        RefusedClears(ChapterVariant(path, "won-chapter-not-cleared", slot => slot.ChapterProgress.RemoveAll(row => row.ChapterId == "second")),
             "won chapter missing from cleared chapters");
+    }
+
+    private static void DifficultyTavernAndMigration(string dir)
+    {
+        using var resource = typeof(RunProfileChecks).Assembly.GetManifestResourceStream("SoloStone.Runs.chapter-test-v1.json");
+        using var reader = new StreamReader(resource);
+        string authored = reader.ReadToEnd()
+            .Replace("\"board\": 61", "\"board\": 61, \"heroicMode\": 6, \"heroicScenario\": 9803, \"heroicServerKey\": 9823, \"heroicClientKey\": 9824")
+            .Replace("{ \"id\": \"first\", \"scenario\": 9801 }", """
+            { "id": "first", "scenario": 9801, "heroicScenario": 9803, "wing": 9811,
+              "persistentBoss": "two", "heroicRequiresNormalClear": true,
+              "taverns": [
+                { "id": "scheduled", "host": "host", "scenario": 9805, "heroicScenario": 9806, "afterRound": 1 },
+                { "id": "escaped", "host": "host", "scenario": 9805, "heroicScenario": 9806, "onEscape": true, "replaceBossOnEscape": true }
+              ] }
+            """)
+            .Replace("{ \"id\": \"second\", \"scenario\": 9802 }", """
+            { "id": "second", "scenario": 9802, "heroicScenario": 9804, "wing": 9812,
+              "loadouts": [
+                { "hero": "HERO_08", "heroPower": "CS2_034", "starterDeck": 17, "signatureTreasure": "CS2_025",
+                  "deck": [{"id": "CS2_024", "count": 2}] }
+              ] }
+            """).Replace("\"id\": \"two\"", "\"id\": \"two\", \"health\": 100, \"phaseThresholds\": [70, 40]")
+            .Replace("\"bosses\": [", """
+            "bosses": [
+              { "id": "host", "hero": "HERO_02", "heroPower": "CS2_049", "tavernHost": true,
+                "rounds": [], "source": "fixture", "deck": [] },
+            """);
+        var book = RunDefinition.Parse(authored);
+        var off = RunDefinition.Parse(authored.Replace("\"enabled\": true", "\"enabled\": false"));
+        var heroic = RunDifficulty.Heroic;
+        RunEngine Engine(RunDefinition definition, RunDifficulty difficulty = RunDifficulty.Normal) =>
+            new RunEngine(RunAdmission.Evaluate(definition, Playable, Labelled), difficulty: difficulty);
+        var normalEngine = Engine(book);
+        var heroicEngine = Engine(book, heroic);
+        string path = Path.Combine(dir, "difficulty.xml");
+        string receipt;
+        int Dbf(string id) => EngineCards.FromId(id).AssetId;
+
+        using (var profile = new LocalProfile(path))
+        {
+            Reject(() => profile.StartRun(heroicEngine, "MAGE", "HERO_08", 12), "Heroic requires the corresponding Normal clear");
+            profile.StartRun(normalEngine, "MAGE", "HERO_08", 12);
+            var offer = profile.ResolveRunFight(normalEngine, profile.BeginRunFight(normalEngine).Id, RunFightResult.Won);
+            Check(offer.Offer != null && offer.PendingTavernId == null, "tavern waits for the scheduled round's rewards");
+            var ready = profile.ChooseRunReward(normalEngine, 0);
+            string nextBoss = ready.NextBoss;
+            var tavern = profile.BeginRunFight(normalEngine);
+            Check(tavern.Encounter.Kind == RunEncounterKind.Tavern && tavern.Encounter.ToSpec(book).MissionId == 9805
+                && tavern.Encounter.ToSpec(book).NpcHasNoDeck, "scheduled tavern stages an empty host deck on the tavern mission");
+            Reject(() => profile.BeginRunFight(heroicEngine), "only one fight marker across difficulties");
+
+            RunDeckEdit[] edits = {
+                new RunDeckEdit { Kind = RunDeckEditKind.Remove, SlotId = ready.DeckSlots[0].SlotId },
+                new RunDeckEdit { Kind = RunDeckEditKind.Add, CardId = "CS2_182" },
+                new RunDeckEdit { Kind = RunDeckEditKind.Enchant, SlotId = ready.DeckSlots[2].SlotId, CardId = "CS2_045e" },
+                new RunDeckEdit { Kind = RunDeckEditKind.StartingHealth, Amount = 2 },
+                new RunDeckEdit { Kind = RunDeckEditKind.NextBossMana, Amount = 1 },
+                new RunDeckEdit { Kind = RunDeckEditKind.NextBossDraws, Amount = 1 },
+                new RunDeckEdit { Kind = RunDeckEditKind.BossDamage, Amount = 4 },
+            };
+            profile.CommitFailure = step => { if (step == "replace") throw new IOException("injected tavern save failure"); };
+            try { Reject(() => profile.ResolveRunFight(normalEngine, tavern.Id, RunFightResult.Won, out _, edits: edits),
+                "tavern edits and visit fail together"); }
+            finally { profile.CommitFailure = null; }
+            Check(profile.RunOf(book).PendingTavernId == "scheduled" && profile.RunOf(book).DeckSlots.Count == ready.DeckSlots.Count,
+                "tavern refusal keeps pending visit and original deck");
+            var visited = profile.ResolveRunFight(normalEngine, tavern.Id, RunFightResult.Won, out var xp, edits: edits);
+            Check(visited.BossesDefeated == 1 && visited.NextBoss == nextBoss && visited.Offer == null
+                && visited.CompletedTavernIds.SequenceEqual(new[] { "scheduled" }) && xp.ClassXpAfter == xp.ClassXpBefore
+                && profile.RunWins(book).Single().Bosses == 1, "scheduled visit keeps next boss and grants no win, offer or XP");
+            var visible = RunSaveData.Project(book, visited, null, normalEngine.PlayerHealth(visited), Dbf, _ => 4, _ => 30);
+            Check(visited.DeckSlots.Last().SlotId == ready.NextDeckSlotId && visited.DeckSlots[0].SlotId != ready.DeckSlots[0].SlotId
+                && visible[RunSaveData.EnchantSlots].SequenceEqual(new long[] { 2 })
+                && visible[RunSaveData.Enchantments].SequenceEqual(new long[] { Dbf("CS2_045e") })
+                && visible[RunSaveData.Food].SequenceEqual(new long[] { 1 })
+                && RunSaveData.SlotAt(visited, 2) == ready.DeckSlots[2].SlotId, "slot ids stay stable across duplicate cards and compact client indices");
+            var boss = profile.BeginRunFight(normalEngine);
+            var spec = boss.Encounter.ToSpec(book);
+            Check(spec.NpcStartingHealth == 96 && spec.PlayerStartingMana == 1 && spec.PlayerExtraDraws == 1, "tavern edits reach next boss setup");
+            var escaped = profile.ResolveRunFight(normalEngine, boss.Id, RunFightResult.Escaped, out xp, remainingBossHealth: 64);
+            Check(escaped.TavernFromEscape && escaped.PendingTavernId == "escaped" && escaped.NextBossBonusMana == 0
+                && escaped.BossesDefeated == 1 && xp.ClassXpAfter == xp.ClassXpBefore && escaped.Offer == null, "escape checkpoints and consumes bonuses with no win, loot or XP");
+            profile.ResolveRunFight(normalEngine, profile.BeginRunFight(normalEngine).Id, RunFightResult.Tied);
+            boss = profile.BeginRunFight(normalEngine);
+            Check(boss.Encounter.ToSpec(book).BossPhase == 1 && boss.Encounter.ToSpec(book).NpcStartingHealth == 64, "boss retry derives phase from checkpoint HP");
+            profile.ResolveRunFight(normalEngine, boss.Id, RunFightResult.Won);
+            var progress = profile.RunChapterProgress(book, RunDifficulty.Normal).Single();
+            Check(progress.Cleared && progress.CheckpointBossId == null && progress.RemainingBossHealth == null
+                && progress.ClearLoadouts.Single().HeroId == "HERO_08", "defeat commits the clear and resets its checkpoint");
+            receipt = profile.UnshownRunRewards(book).Single().Id;
+            profile.MarkRunEndSeen(normalEngine);
+            var selected = new RunSelection();
+            var chapter = book.Chapter("second");
+            selected.Mission = 9802;
+            selected.StarterDeck = 17;
+            selected.HeroPower = Dbf("CS2_034");
+            selected.SignatureTreasure = Dbf("CS2_025");
+            var loadout = selected.Resolve(chapter, RunDifficulty.Normal, "HERO_08", 4, Dbf, normalEngine.Admission);
+            profile.StartRun(normalEngine, "MAGE", "HERO_08", 13, 9802, loadout);
+            profile.ResolveRunFight(normalEngine, profile.BeginRunFight(normalEngine).Id, RunFightResult.Won);
+        }
+
+        // The released #638 reader accepts schemas 13 through 26 before checking the layout.
+        static bool V26ReaderAccepts(XDocument profile) => (int)profile.Root.Element("Version") is >= 13 and <= 26;
+        foreach (int version in new[] { 25, 26 })
+        {
+            string legacy = Path.Combine(dir, "legacy-layout-v" + version + ".xml");
+            var xml = XDocument.Load(path);
+            UseLegacyRunLayout(xml, version);
+            if (version == 26)
+            {
+                xml.Root.Element("OwnedHeroSkins").Add(new XElement("string", "TB_LEAGUE_REVIVAL_Elise"));
+                xml.Root.Element("FavoriteHeroSkins").Add(new XElement("LocalHeroFavorite",
+                    new XElement("Class", "HERO_06"), new XElement("HeroCardId", "TB_LEAGUE_REVIVAL_Elise")));
+                xml.Root.Add(new XElement("SoloBrawlFeatUnlocks", new XElement("LocalSoloBrawlFeatUnlock",
+                    new XElement("Id", SoloBrawlAchievements.LeagueRevived),
+                    new XElement("UnlockedUtc", "2026-12-20T00:00:00.0000000Z"), new XElement("Shown", true))));
+            }
+            xml.Save(legacy);
+            byte[] original = File.ReadAllBytes(legacy);
+            using var profile = new LocalProfile(legacy);
+            var run = profile.RunOf(book);
+            var upgraded = XDocument.Load(legacy);
+            Check((int)upgraded.Root.Element("Version") == 27 && run.Difficulty == RunDifficulty.Normal && run.Offer != null
+                && run.DeckSlots.Select(slot => slot.SlotId).SequenceEqual(Enumerable.Range(1, run.DeckSlots.Count))
+                && run.NextDeckSlotId == run.DeckSlots.Count + 1
+                && profile.RunChapterProgress(book, RunDifficulty.Normal).Single() is { Cleared: true, ClearLoadouts.Count: 0 }
+                && profile.UnshownRunRewards(book).Single().Id == receipt
+                && File.ReadAllBytes(legacy + ".v" + version + ".bak").SequenceEqual(original)
+                && !upgraded.Descendants("ClearedChapters").Any() && !upgraded.Descendants("Deck").Any(),
+                "V" + version + " legacy layout migrates independently with the original backup and pending offer");
+            if (version == 26)
+            {
+                Check(V26ReaderAccepts(xml) && !V26ReaderAccepts(upgraded), "the V26 reader rejects the persisted V27 schema");
+                Check(new[] { "SoloBrawlFeatUnlocks", "OwnedHeroSkins", "FavoriteHeroSkins" }.All(field =>
+                    XNode.DeepEquals(xml.Root.Element(field), upgraded.Root.Element(field))),
+                    "the V26 upgrade preserves the League Revived feat and Elise ownership and favourites");
+            }
+        }
+        using (var profile = new LocalProfile(path))
+        {
+            profile.StartRun(heroicEngine, "MAGE", "HERO_08", 14);
+            profile.ResolveRunFight(heroicEngine, profile.BeginRunFight(heroicEngine).Id, RunFightResult.Won);
+            profile.ChooseRunReward(heroicEngine, 0);
+            profile.ResolveRunFight(heroicEngine, profile.BeginRunFight(heroicEngine).Id, RunFightResult.Won);
+            profile.ResolveRunFight(heroicEngine, profile.BeginRunFight(heroicEngine).Id, RunFightResult.Tied, out _, remainingBossHealth: 35,
+                counterDeltas: new Dictionary<string, long> { ["damage"] = 65 });
+            profile.BeginRunFight(heroicEngine);
+        }
+        var originalCatalog = RunCatalog.TestOverride;
+        try
+        {
+            RunCatalog.TestOverride = new[] { off };
+            using var profile = new LocalProfile(path);
+            Check(new[] { 9821, 9822, 9823, 9824 }.All(key => RunCatalog.ForSaveKey(key) == off && RunCatalog.WritesPausedRun(new[] { 1, key }))
+                && profile.RunOf(off) == null && profile.RunOf(off, heroic) == null, "paused catalog recognizes both key pairs and hides both slots");
+            Reject(() => profile.SetRunClientFlag(off, 9, new long[] { 1 }, heroic), "paused Heroic rejects stale writes");
+            Reject(() => profile.MarkRunRewardsShown(off, new[] { receipt }), "paused Normal leaves receipt unshown");
+            profile.RecoverInterrupted();
+        }
+        finally { RunCatalog.TestOverride = originalCatalog; }
+        using (var profile = new LocalProfile(path))
+        {
+            Check(profile.RunOf(book).Offer != null && profile.RunOf(book).ChapterId == "second"
+                && profile.UnshownRunRewards(book).Single().Id == receipt && profile.UnshownRunRewards(book, heroic).Count == 0
+                && profile.RunOf(book, heroic).RemainingBossHealth == 35 && !profile.RunFightUnderway(book, heroic)
+                && !profile.ChapterCleared(book, "first", heroic) && profile.RunCounter(book, heroic, "HERO_08", "damage") == 65
+                && profile.RunCounter(book, RunDifficulty.Normal, "HERO_08", "damage") == 0,
+                "resume keeps split chapter progress, pending offer, checkpoint and unshown receipt");
+            Check(profile.BeginRunFight(heroicEngine).Encounter.ToSpec(book).BossPhase == 2, "Heroic resumes at the saved phase");
+        }
     }
 
     // A client save batch with a paused adventure's key is refused whole before anything is written (#534 review): the
@@ -430,6 +627,7 @@ internal static class RunProfileChecks
         ChooserEntries();
         ChooserRewards(dir);
         ChapterProgress(dir);
+        DifficultyTavernAndMigration(dir);
         PausedSaveBatch();
         DungeonRunFeatChecks.Run(dir);
         MonsterHuntFeatChecks.Run(dir);
@@ -941,7 +1139,7 @@ internal static class RunProfileChecks
             {
                 var saved = next.Runs.Single().Run;
                 saved.ChosenBuckets = null;
-                saved.Deck.Add(cthun);
+                saved.DeckSlots.Add(new RunDeckSlot { SlotId = saved.NextDeckSlotId++, CardId = cthun });
                 return 0;
             });
             Check(profile.RunOf(definition).ChosenBuckets.SequenceEqual(new[] { cult.Id }), "a legacy deck with C'Thun resumes with the inferred Cult weight");
@@ -1062,7 +1260,9 @@ internal static class RunProfileChecks
         string currentVersion = $"<Version>{LocalProfile.SaveVersion}</Version>";
         string currentXml = File.ReadAllText(path);
         Check(LocalProfile.SaveVersion >= 18 && currentXml.Contains(currentVersion), "Dungeon Run XP writes a schema newer than V17");
-        File.WriteAllText(path, currentXml.Replace(currentVersion, "<Version>17</Version>"));
+        var legacy = System.Xml.Linq.XDocument.Parse(currentXml);
+        UseLegacyRunLayout(legacy, 17);
+        legacy.Save(path);
         byte[] v17 = File.ReadAllBytes(path);
         using (var profile = new LocalProfile(path))
         {
