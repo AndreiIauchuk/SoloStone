@@ -64,11 +64,18 @@ if (args.SequenceEqual(new[] { "--grind-tiers-only" }))
     return;
 }
 
-if (args.Length == 0)
+if (args.SequenceEqual(new[] { "--arena-groups" }))
+{
+    ArenaChecks.ReportedGroups();
+    return;
+}
+
+if (args.Length == 0 || args.SequenceEqual(new[] { "--arena" }))
 {
     var arenaRoot = Path.Combine(Path.GetTempPath(), "hs-arena-" + Guid.NewGuid());
     Directory.CreateDirectory(arenaRoot);
     try { UndergroundArenaChecks.Run(arenaRoot); ArenaChecks.Run(arenaRoot); ClassicArenaChecks.RunAll(arenaRoot); NativeArenaBoundary.NativeArena.RunRealServiceTests(arenaRoot); } finally { Directory.Delete(arenaRoot, true); }
+    if (args.Length != 0) return;
     var premiumRoot = Path.Combine(Path.GetTempPath(), "hs-deck-premiums-" + Guid.NewGuid());
     Directory.CreateDirectory(premiumRoot);
     try { DeckPremiumChecks.Run(premiumRoot); } finally { Directory.Delete(premiumRoot, true); }

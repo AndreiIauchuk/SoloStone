@@ -111,7 +111,7 @@ public static class FastFinish
                     var after = next.Facts;
                     if (!HeroSurvives(after.Own)) continue;
                     if (after.Opponent.PlayState == PlayState.LOST) return hit;
-                    if (progress == null && !next.HasPendingChoice && (long)after.Opponent.Hero.Health + after.Opponent.Hero.Armor < enemyLife)
+                    if (progress == null && !next.HasPendingChoice && after.Opponent.EffectiveLife < facts.Opponent.EffectiveLife)
                         progress = hit;
                 }
                 catch (Exception error) when (!(error is OutOfMemoryException)) { }
@@ -120,7 +120,7 @@ public static class FastFinish
         }
 
         // 2. Favourable trades, highest-value victim first; survivors before even trades, cheapest attacker first.
-        var trade = attacks.Where(a => a.Target != face && Favourable(Attacker(a), enemy[a.Target])
+        var trade = attacks.Where(a => a.Target != face && !enemy[a.Target].PassiveCantAttack && Favourable(Attacker(a), enemy[a.Target])
                 && !(state.FallbackUsesEvaluator && DeckPlanEvaluator.ChipFree(enemy[a.Target])))
             .OrderByDescending(a => Value(enemy[a.Target])).ThenBy(a => Dies(Attacker(a), enemy[a.Target]) ? 1 : 0)
             .ThenBy(a => Value(Attacker(a))).ThenBy(a => a.Source).ThenBy(a => a.Target).FirstOrDefault(KeepsHeroAlive);
@@ -192,7 +192,7 @@ public static class FastFinish
 
     internal static bool KeepsBoardOnFaceHit(FairFacts before, FairFacts after) =>
         HeroSurvives(after.Own)
-        && (long)after.Opponent.Hero.Health + after.Opponent.Hero.Armor < (long)before.Opponent.Hero.Health + before.Opponent.Hero.Armor
+        && after.Opponent.EffectiveLife < before.Opponent.EffectiveLife
         && after.Opponent.Board.Count == before.Opponent.Board.Count && after.Opponent.Hand.Count == before.Opponent.Hand.Count
         && KeepsBoard(before, after);
 
