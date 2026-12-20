@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using BepInEx.Logging;
 using HarmonyLib;
+using Hearthstone.Core;
 using UnityEngine;
 
 // SoloStone Help (owner 2026-10-25): a native button above the bottom bar's menu (gear) on the HUB, where retail puts
@@ -22,12 +23,15 @@ internal static class NativeHelpUI
     private static ManualLogSource log;
     // Launch lane (OfflineProbe sets it); -1 until known, which keeps the browser closed.
     internal static int Lane = -1;
-    private static UIBButton homeButton, statsButton;
+    private static UIBButton homeButton, statsButton, creditsButton;
     private static Camera camera;
     private static bool disabled;
+    private static string homeAppliedLabel, creditsAppliedLabel;
+    private static readonly CreditsPaginationState creditsFlow = new CreditsPaginationState();
 
     internal static UIBButton HomeButton => homeButton != null && homeButton.gameObject.activeInHierarchy ? homeButton : null;
     internal static UIBButton StatsButton => statsButton != null && statsButton.gameObject.activeInHierarchy ? statsButton : null;
+    internal static UIBButton CreditsButton => creditsButton != null && creditsButton.gameObject.activeInHierarchy ? creditsButton : null;
 
     internal static void Initialize(Harmony harmony, ManualLogSource logger)
     {
@@ -49,9 +53,12 @@ internal static class NativeHelpUI
     private static float helpBaseWidth;
     private static bool fitting;
 
-    // The #57 welcome popup is the same kind of text popup and gets the same fit.
-    private static bool IsHelp(AlertPopup popup) => popup != null
-        && (popup.GetInfo()?.m_id == NativeHelpText.PopupId || popup.GetInfo()?.m_id == NativeWelcomeText.PopupId);
+    // The #57 welcome popup and Credits pages are the same kind of text popup and get the same fit.
+    private static bool IsHelp(AlertPopup popup)
+    {
+        string id = popup != null ? popup.GetInfo()?.m_id : null;
+        return id == NativeHelpText.PopupId || id == NativeWelcomeText.PopupId || NativeCreditsText.IsPopupId(id);
+    }
 
     // Prefix: remember the native text width before the first layout.
     private static void WidenHelpText(AlertPopup __instance)
@@ -152,19 +159,88 @@ internal static class NativeHelpUI
         catch (Exception error) { log?.LogWarning("NATIVE_HELP browser unavailable: " + error.Message); }
     }
 
+    private static bool CreditsHubSettled()
+    {
+        SceneMgr scenes = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
+        return NativeUIProbe.SceneSettled && scenes != null && scenes.GetMode() == SceneMgr.Mode.HUB;
+    }
+
+    internal static bool ShowCredits() => ShowCreditsPage(0, creditsFlow.BeginSession());
+
+    private static bool ShowCreditsPage(int page, int token)
+    {
+        if (page < 0 || page >= NativeCreditsText.PageCount) { creditsFlow.Cancel(); return false; }
+        try
+        {
+            DialogManager dialogs = DialogManager.Get();
+            if (dialogs == null) { creditsFlow.Cancel(); return false; }
+            bool next = NativeCreditsText.HasNext(page);
+            var entry = NativeCreditsText.Pages[page];
+            string header = NativeCreditsText.PageHeader(page, LocalUiText.Get(entry.TitleKey, entry.Role));
+            string body = LocalUiText.Get(entry.BodyKey, entry.Body);
+            bool shown = dialogs.ShowUniquePopup(new AlertPopup.PopupInfo {
+                m_id = NativeCreditsText.PopupId(page),
+                m_headerText = header,
+                m_text = body,
+                m_showAlertIcon = false, m_iconSet = AlertPopup.PopupInfo.IconSet.None,
+                m_responseDisplay = next ? AlertPopup.ResponseDisplay.CONFIRM_CANCEL : AlertPopup.ResponseDisplay.CANCEL,
+                m_confirmText = NativeStrings.Get("GLOBAL_BUTTON_NEXT", NativeCreditsText.NextLabel).ToUpperInvariant(),
+                m_cancelText = NativeStrings.Get("GLOBAL_BUTTON_CLOSE", NativeCreditsText.CloseLabel).ToUpperInvariant(),
+                m_keyboardEscIsCancel = true,
+                m_responseCallback = (response, data) => {
+                    if (next && response == AlertPopup.Response.CONFIRM) AdvanceCredits(token, page);
+                    else creditsFlow.Cancel();
+                }
+            }, (dialog, userData) => creditsFlow.CanDisplay(token, CreditsHubSettled()));
+            if (!shown) creditsFlow.Cancel();
+            return shown;
+        }
+        catch (Exception error)
+        {
+            creditsFlow.Cancel();
+            log?.LogWarning("NATIVE_CREDITS popup unavailable: " + error.Message);
+            return false;
+        }
+    }
+
+    private static void AdvanceCredits(int currentToken, int currentPage)
+    {
+        if (!creditsFlow.TryBeginAdvance(currentToken, currentPage, Time.realtimeSinceStartup, out int nextPage, out int nextToken))
+            return;
+        try
+        {
+            bool scheduled = Processor.ScheduleCallback(0.05f, true, _ => {
+                if (creditsFlow.CanOpenScheduled(nextToken, CreditsHubSettled(), Time.realtimeSinceStartup))
+                    ShowCreditsPage(nextPage, nextToken);
+            });
+            if (!scheduled) creditsFlow.OnScheduleRejected(nextToken);
+        }
+        catch (Exception error)
+        {
+            creditsFlow.OnScheduleRejected(nextToken);
+            log?.LogWarning("NATIVE_CREDITS advance unavailable: " + error.Message);
+        }
+    }
+
     // Called every frame by the probe's Update: never throws; the first failure retires the HUB button for the session.
     internal static void Update(bool atHome)
     {
+        creditsFlow.Tick(atHome, Time.realtimeSinceStartup);
         if (!disabled)
         {
             try { TickHelp(atHome); }
             catch (Exception error)
             {
                 disabled = true;
+                creditsFlow.Cancel();
                 try { if (homeButton != null) UnityEngine.Object.Destroy(homeButton.gameObject); } catch { }
                 try { if (statsButton != null) UnityEngine.Object.Destroy(statsButton.gameObject); } catch { }
+                try { if (creditsButton != null) UnityEngine.Object.Destroy(creditsButton.gameObject); } catch { }
                 homeButton = null;
                 statsButton = null;
+                creditsButton = null;
+                homeAppliedLabel = null;
+                creditsAppliedLabel = null;
                 log?.LogError("NATIVE_HELP home button disabled after failure: " + error);
             }
         }
@@ -178,8 +254,9 @@ internal static class NativeHelpUI
         Shop shop = Shop.Get();
         return gear != null && gear.gameObject.activeInHierarchy && box != null && box.IsInStateWithButtons()
             && !SceneMgr.Get().IsTransitioning() && UniversalInputManager.Get()?.IsDialogActive() != true
+            && DialogManager.Get()?.ShowingDialog() != true
             && !(shop != null && shop.IsOpen()) && !NativeRewardUI.BlocksHome && !NativeAchievements.Active
-            && !NativeProfileSelector.BlocksHome && !NativeStatsScreen.IsOpen;
+            && !NativeProfileSelector.BlocksHome && !NativeStatsScreen.IsOpen && !creditsFlow.Pending;
     }
 
     private static void TickHelp(bool atHome)
@@ -189,14 +266,22 @@ internal static class NativeHelpUI
         {
             if (homeButton != null && homeButton.gameObject.activeSelf) homeButton.gameObject.SetActive(false);
             if (statsButton != null && statsButton.gameObject.activeSelf) statsButton.gameObject.SetActive(false);
+            if (creditsButton != null && creditsButton.gameObject.activeSelf) creditsButton.gameObject.SetActive(false);
             return;
         }
-        if (homeButton == null) homeButton = Create(bar, gear, "SoloStoneHelpButton", LocalUiText.Get("help.button", NativeHelpText.ButtonLabel), Show);
+        string homeLabel = LocalUiText.Get("help.button", NativeHelpText.ButtonLabel);
+        if (homeButton == null) { homeButton = Create(bar, gear, "SoloStoneHelpButton", LocalUiText.Get("help.button", NativeHelpText.ButtonLabel), Show); homeAppliedLabel = homeLabel; }
+        else if (homeAppliedLabel != homeLabel) { homeButton.SetText(homeLabel); homeAppliedLabel = homeLabel; }
         if (!homeButton.gameObject.activeSelf) homeButton.gameObject.SetActive(true);
-        Place(bar, gear, homeButton, NativeHelpText.ButtonLabel, 0);
+        Place(bar, gear, homeButton, homeLabel, 0);
         if (statsButton == null) statsButton = Create(bar, gear, NativeStatsScreen.ButtonObject, NativeStatsScreen.ButtonLabel, OpenStats);
         if (!statsButton.gameObject.activeSelf) statsButton.gameObject.SetActive(true);
         Place(bar, gear, statsButton, NativeStatsScreen.ButtonLabel, 1);
+        string creditsLabel = LocalUiText.Get("credits.button", NativeCreditsText.ButtonLabel);
+        if (creditsButton == null) { creditsButton = Create(bar, gear, NativeCreditsText.ButtonObject, creditsLabel, ShowCredits); creditsAppliedLabel = creditsLabel; }
+        else if (creditsAppliedLabel != creditsLabel) { creditsButton.SetText(creditsLabel); creditsAppliedLabel = creditsLabel; }
+        if (!creditsButton.gameObject.activeSelf) creditsButton.gameObject.SetActive(true);
+        Place(bar, gear, creditsButton, creditsLabel, 2);
     }
 
     private static bool OpenStats() { NativeStatsScreen.Open(); return NativeStatsScreen.IsOpen; }

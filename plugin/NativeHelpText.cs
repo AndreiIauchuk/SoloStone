@@ -8,7 +8,7 @@ internal static class NativeHelpText
 
     internal const string PopupId = "LOCAL_SOLOSTONE_HELP";
     internal const string HomeId = "home.help", DiscordId = "help.discord", CloseId = "help.close";
-    internal const string ButtonLabel = "Help", Header = "ABOUT SOLOSTONE", DiscordLabel = "JOIN DISCORD", CloseLabel = "OK";
+    internal const string ButtonLabel = "About", Header = "ABOUT SOLOSTONE", DiscordLabel = "JOIN DISCORD", CloseLabel = "OK";
 
     // AlertPopup grows with its text: keep it short enough to fit at 1280x720 without scrolling (test-control checks a budget).
     internal const string FreeNotice =
@@ -23,7 +23,7 @@ internal static class NativeHelpText
         "<b>Couch Co-op</b> Nefarian Rises! Tavern Brawl for two on one PC.\n" +
         "<b>Collection</b> Feats, gold Shop packs and decks, and dust crafting.\n" +
         "<b>Options</b> Deck Tracker, Phone UI. Try unlocks in Sandbox.\n\n" +
-        "Offline mod, not affiliated with Blizzard. Requires your Hearthstone client.\n" +
+        "Requires Hearthstone. Blizzard IP & contributors: see Credits.\n" +
         "Discord: {0}\n\n" +
         "Have fun. Live life.";
 
