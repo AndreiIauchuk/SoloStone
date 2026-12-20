@@ -113,6 +113,7 @@ internal static class BackupChecks
             LocalProfileBackups.FaultHook = null;
             LocalProfile.CommitFaultHook = null;
             LocalProfileBackups.Log = null;
+            LocalProfileBackups.BackgroundMatchBackups = false;
             LocalProfileBackups.UtcNow = () => DateTime.UtcNow;
         }
     }
@@ -120,15 +121,15 @@ internal static class BackupChecks
     static void Background(string root)
     {
         string path = ProfilePath(root, "background"); Seed(path);
-        LocalProfileBackups.BackgroundMatchBackups = true;
+        var profile = new LocalProfile(path);
         // The hook blocks the worker inside the backup write, so what the main thread does meanwhile is deterministic.
         var entered = new ManualResetEventSlim();
         var release = new ManualResetEventSlim();
-        LocalProfileBackups.FaultHook = stage => { if (stage == "data-written") { entered.Set(); release.Wait(10000); } };
-        var profile = new LocalProfile(path);
         bool disposed = false;
         try
         {
+            LocalProfileBackups.BackgroundMatchBackups = true;
+            LocalProfileBackups.FaultHook = stage => { if (stage == "data-written") { entered.Set(); release.Wait(10000); } };
             int count = LocalProfileBackups.List(path).Count;
             var match = profile.Begin("mage", "warrior", 1);
             profile.Settle(match.Id, "Won", 12, false);
@@ -178,6 +179,7 @@ internal static class BackupChecks
             release.Set();
             if (!disposed) profile.Dispose();
             LocalProfileBackups.FaultHook = null;
+            LocalProfileBackups.BackgroundMatchBackups = false;
         }
 
         // A failed background backup is reported and leaves no partial backup; the next success clears the error.
