@@ -94,7 +94,7 @@ namespace SabberStoneCore.Actions
 				{
 					historyAttack.SetTarget((ICharacter)g.CurrentEventData.EventTarget);
                     historyAttack.Finish(false);
-                    if (deathPasses >= 2 && !historyAttack.IsForced)
+                    if (!historyAttack.IsForced && (g.CurrentEventData.LethalPreAttackHit || deathPasses >= 2))
                     {
                         source.NumAttacksThisTurn++;
                         if (!skipDeathPhase && source.NumAttacksThisTurn >= CombatRules.AttackLimit(source)) source.IsExhausted = true;

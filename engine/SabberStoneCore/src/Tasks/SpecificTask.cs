@@ -151,20 +151,20 @@ namespace SabberStoneCore.Tasks
 				if (source is not Minion minion || minion.Zone != owner.BoardZone || owner.BoardZone.IsFull) return;
 				var (left, right) = minion.Card.Id switch
 				{
-					"CFM_668" => ("CFM_668t", "CFM_668t2"),
-					"CFM_668t" => ("CFM_668t2", "CFM_668"),
-					"CFM_668t2" => ("CFM_668t", "CFM_668"),
-					_ => throw new InvalidOperationException("Unknown Doppelgangster printing: " + minion.Card.Id)
+					"CFM_668" => (Cards.FromId("CFM_668t"), Cards.FromId("CFM_668t2")),
+					"CFM_668t" => (Cards.FromId("CFM_668t2"), Cards.FromId("CFM_668")),
+					"CFM_668t2" => (Cards.FromId("CFM_668t"), Cards.FromId("CFM_668")),
+					_ => (null, null) // Replayed Battlecries copy the current minion's definition.
 				};
 				int slots = owner.BoardZone.FreeSpace;
 				Generic.Copy(owner, source, minion, Zone.PLAY, zonePosition: minion.ZonePosition,
-					preserveBoardMinionState: true, copyDefinition: Cards.FromId(left));
+					preserveBoardMinionState: true, copyDefinition: left);
 				if (slots > 1 && !owner.BoardZone.IsFull)
 				{
 					bool sourceInPlay = minion.Zone == owner.BoardZone;
 					Generic.Copy(owner, source, minion, Zone.PLAY,
 						zonePosition: sourceInPlay ? minion.ZonePosition + 1 : Math.Min(minion.LastBoardPosition, owner.BoardZone.SlotCount),
-						preserveBoardMinionState: sourceInPlay, copyDefinition: Cards.FromId(right));
+						preserveBoardMinionState: sourceInPlay, copyDefinition: right);
 				}
 			});
 
@@ -747,8 +747,8 @@ namespace SabberStoneCore.Tasks
 				int count = 0;
 				foreach (Card card in playedCards)
 				{
-					var entity = (Playable)Entity.FromCard(c, card); // TODO
-					ICharacter randTarget = entity.GetRandomValidTarget();
+					var entity = (Playable)Entity.FromCard(c, card);
+					ICharacter randTarget = entity.GetRandomValidTarget(p as ICharacter);
 
 					if (card.MustHaveTargetToPlay && randTarget == null)
 						continue;

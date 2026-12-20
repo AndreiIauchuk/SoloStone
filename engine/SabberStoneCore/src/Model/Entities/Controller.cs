@@ -20,6 +20,7 @@ using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
 using SabberStoneCore.Loader;
 using SabberStoneCore.Tasks.PlayerTasks;
+using SabberStoneCore.Tasks.SimpleTasks;
 using SabberStoneCore.Model.Zones;
 
 namespace SabberStoneCore.Model.Entities
@@ -585,7 +586,7 @@ namespace SabberStoneCore.Model.Entities
 				{
 					//	REQ_MINION_CAP
 					case CardType.LOCATION when BoardZone.IsFull:
-					case CardType.MINION when BoardZone.IsFull:
+					case CardType.MINION when BoardZone.IsFull && !MagneticTask.CanAttach((Minion)playable):
 						return;
 					case CardType.SPELL when (chooseOnePlayable ?? playable) is Spell spell && !SecretZone.CanPlay(spell):
 						return;
@@ -616,6 +617,15 @@ namespace SabberStoneCore.Model.Entities
                     {
                         var source = playable;
                         targets = targets.Where(t => card.SourceTargetingPredicate(source, t)).ToArray();
+                    }
+
+                    if (BoardZone.IsFull && playable is Minion magnetic)
+                    {
+                        if (targets != null && (targets.Length != 0 || card.MustHaveTargetToPlay)) return;
+                        for (int i = 0; i < BoardZone.SlotCount; i++)
+                            if (MagneticTask.HostAt(magnetic, i) != null)
+                                allOptions.Add(PlayCardTask.Any(this, magnetic, null, i, subOption, skipPrePhase));
+                        return;
                     }
 
 					// Card doesn't require any targets

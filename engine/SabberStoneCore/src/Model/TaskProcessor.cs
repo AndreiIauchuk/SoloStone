@@ -454,6 +454,7 @@ namespace SabberStoneCore.Model
 		// A single attack uses this flag to recheck Secrets before combat. It never spans a decision boundary.
 		[field: NonSerialized]
 		internal bool ForgetfulRedirected { get; set; }
+		internal bool LethalPreAttackHit { get; set; }
 
 		public EventMetaData(IPlayable source, IPlayable target, int number = 0)
 		{

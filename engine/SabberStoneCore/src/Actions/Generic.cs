@@ -503,6 +503,7 @@ namespace SabberStoneCore.Actions
                 if (p.Card.Shatter != null || p.Card.HandProgress != null) CardStateBoundary.ChangingDefinition(p, newCard);
 
                 if (p is Minion modern && DormantRules.HasState(modern) && p.Zone is BoardZone) DormantRules.LeavePlay(modern);
+                bool clearDeathrattle = removeEnchantments && p.HasDeathrattle;
                 bool rebasePrepare = removeEnchantments && (p[GameTag.PREPARE] != 0 || p[GameTag.PREPARED] != 0 || newCard[GameTag.PREPARE] != 0);
 				if (removeEnchantments)
 				{
@@ -515,8 +516,16 @@ namespace SabberStoneCore.Actions
                             else
                             {
                                 // A transform consumes a control lease; the new body stays with its current controller (#520).
-                                TemporaryRules.Dissolve(p.AppliedEnchantments[i]);
-                                p.AppliedEnchantments[i].Remove();
+                                var attachment = p.AppliedEnchantments[i];
+                                TemporaryRules.Dissolve(attachment);
+                                if (attachment.Power.DeathrattleTask != null)
+                                {
+                                    // Ordinary enchantments publish ATTACHED in SHOW_ENTITY without storing the tag.
+                                    if (c.Game.History && attachment[GameTag.ATTACHED] == 0)
+                                        c.Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(attachment.Id, GameTag.ATTACHED, 0));
+                                    attachment[GameTag.ATTACHED] = 0;
+                                }
+                                attachment.Remove();
                             }
 
 					if (p is Minion m)
@@ -579,6 +588,8 @@ namespace SabberStoneCore.Actions
 							if (!differTags.ContainsKey(item.Key))
 								differTags.Add(item);
 
+                        if (clearDeathrattle) differTags[GameTag.DEATHRATTLE] = newCard[GameTag.DEATHRATTLE];
+
                         // Explicit grants survive retained-enchantment transforms; snapshot them before later mutations.
                         if (p is Minion retained && retained._modifiedTaunt.HasValue)
                             differTags[GameTag.TAUNT] = retained._modifiedTaunt.Value ? 1 : 0;
@@ -607,6 +618,7 @@ namespace SabberStoneCore.Actions
 				{
 					Playable entity;
 					p.NativeTags.Remove(HealingRules.DamageWound); // a changed-type entity is a fresh one, never mortally wounded
+                    if (clearDeathrattle) p.NativeTags.Remove(GameTag.DEATHRATTLE);
 					switch (newCard.Type)
 					{
                         case CardType.LOCATION:
@@ -640,6 +652,8 @@ namespace SabberStoneCore.Actions
 						foreach (KeyValuePair<GameTag, int> item in newTags)
 							if (!differTags.ContainsKey(item.Key))
 								differTags.Add(item);
+
+                        if (clearDeathrattle) differTags[GameTag.DEATHRATTLE] = newCard[GameTag.DEATHRATTLE];
 
 						c.Game.PowerHistory.Add(new PowerHistoryChangeEntity()
 						{
