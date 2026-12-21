@@ -40,6 +40,7 @@ internal static class NpcTurnRunnerTests
         FreshTurnChecksIdle();
         ActionLimitEndsTheTurn();
         OpposingChoicePacingRules();
+        BackgroundDecisionJobParityAndAccounting();
         foreach (var profile in NpcCatalog.All)
         {
             var sync = new Rig(profile); sync.Run(true);
@@ -1144,6 +1145,105 @@ internal static class NpcTurnRunnerTests
             Check(runner.ArtificialDelayMilliseconds == 4000, "the choice wait spends no budget");
         }
         Console.WriteLine("PASS opposing choice pacing: unbroken idle deal wait, decision-battlecry spell gate, beat outside the budget, all bounded");
+    }
+
+    // Off-thread live search: deterministic parity with synchronous GoldenPilot, owner-node accounting
+    // (UnscheduledNodes once, BackgroundNodes left to inner lethal workers), fault draining, and packet-free clone reveals.
+    private static void BackgroundDecisionJobParityAndAccounting()
+    {
+        var profile = NpcCatalog.All[0];
+        var deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 15)
+            .Concat(Enumerable.Repeat(Cards.FromId("CS2_120"), 15)).ToList();
+        var game = new SabberStoneCore.Model.Game(new GameConfig
+        {
+            Player1HeroClass = CardClass.MAGE,
+            Player2HeroClass = CardClass.WARRIOR,
+            Player1Deck = deck.ToList(),
+            Player2Deck = deck.ToList(),
+            StartPlayer = 1,
+            RandomSeed = 424242,
+            SkipMulligan = true,
+            History = true,
+            Logging = false,
+            EnableCorpses = false
+        });
+        game.StartGame();
+        if (game.Step == Step.BEGIN_MULLIGAN) game.MainBegin();
+        game.Player1.BaseMana = 4; game.Player1.UsedMana = 0;
+
+        var ctx = new GoldenContext(game.Turn, 1, 424242, profile);
+        var syncPilot = new GoldenPilot(profile);
+        var syncView = FairBotState.Create(game, 1, 424242, DeckStyle.Tempo);
+        var syncJob = syncPilot.Begin(syncView, ctx);
+        while (!syncJob.IsDone) syncJob.StepNode();
+        var syncAction = syncJob.Result.Action;
+
+        var bgPilot = new GoldenPilot(profile);
+        var bgView = FairBotState.Create(game, 1, 424242, DeckStyle.Tempo);
+        var faults = new List<string>();
+        BackgroundDecisionJob bgJob = null;
+        GoldenDecision runnerDecision = null;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var runner = new NpcTurnRunner(profile, "bg-parity", () => sw.Elapsed.TotalMilliseconds,
+            () => runnerDecision == null, () => ctx,
+            c =>
+            {
+                var inner = bgPilot.Begin(bgView, c);
+                bgJob = new BackgroundDecisionJob(inner, profile.Budget.TurnNodes, r => bgView.FaultReporter = r, faults.Add);
+                bgView.FaultReporter?.Invoke("buffered-fault-test");
+                return bgJob;
+            },
+            reason => throw new Exception("unexpected fallback: " + reason),
+            d => runnerDecision = d, () => true);
+        runner.Start();
+        while (runner.Active && sw.ElapsedMilliseconds < 15000)
+        {
+            runner.Tick();
+            if (runner.Active) System.Threading.Thread.Sleep(2);
+        }
+        Check(runnerDecision != null && bgJob != null, "BackgroundDecisionJob did not finish through NpcTurnRunner");
+        Check(runnerDecision.Action.Equals(syncAction),
+            "BackgroundDecisionJob parity mismatch: sync=" + syncAction + " bg=" + runnerDecision.Action);
+        Check(bgJob.WorkerNodes > 0 && bgJob.BackgroundNodes == 0,
+            "worker planning steps must not report as lethal BackgroundNodes: worker=" + bgJob.WorkerNodes + " bg=" + bgJob.BackgroundNodes);
+        Check(runnerDecision.SearchInfo.UnscheduledNodes == bgJob.WorkerNodes && runner.OwnerNodes == bgJob.WorkerNodes,
+            "worker steps booked once to UnscheduledNodes/OwnerNodes: unscheduled=" + runnerDecision.SearchInfo.UnscheduledNodes
+            + " owner=" + runner.OwnerNodes + " worker=" + bgJob.WorkerNodes);
+        Check(faults.Count == 1 && faults[0] == "buffered-fault-test", "worker fault buffer did not drain on main thread");
+
+        // Packet-free simulation clones preserve public hand reveals and forget them once the card leaves hand.
+        var handCard = game.Player1.HandZone[0];
+        handCard[GameTag.REVEALED] = 1;
+        var fork = game.CloneExact(history: false);
+        Check(fork.PowerHistory != null && fork.PowerHistory.Full.Count == 0, "packet-free clone should keep an empty PowerHistory");
+        Check(fork.PowerHistory.TryGetPublicHandReveal(handCard.Id, game.Player1.PlayerId, out string revealedId, out _)
+            && revealedId == handCard.Card.Id, "packet-free clone lost public hand reveal");
+        var forkedCard = fork.IdEntityDic[handCard.Id];
+        forkedCard[GameTag.ZONE] = (int)SabberStoneCore.Enums.Zone.GRAVEYARD;
+        Check(fork.PowerHistory.Full.Count == 0, "packet-free clone should not emit PowerHistory entries");
+        Check(!fork.PowerHistory.TryGetPublicHandReveal(handCard.Id, game.Player1.PlayerId, out _, out _),
+            "packet-free clone did not forget public hand reveal after leaving hand");
+
+        // A game created without history clones with PowerHistory == null; FairBotState.Apply must not throw.
+        var noHistory = new SabberStoneCore.Model.Game(new GameConfig
+        {
+            Player1HeroClass = CardClass.MAGE,
+            Player2HeroClass = CardClass.WARRIOR,
+            Player1Deck = deck.ToList(),
+            Player2Deck = deck.ToList(),
+            StartPlayer = 1,
+            RandomSeed = 424242,
+            SkipMulligan = true,
+            History = false,
+            Logging = false,
+            EnableCorpses = false
+        });
+        noHistory.StartGame();
+        if (noHistory.Step == Step.BEGIN_MULLIGAN) noHistory.MainBegin();
+        var noHistView = FairBotState.Create(noHistory, 1, 424242, DeckStyle.Tempo);
+        var nextState = noHistView.Apply(noHistView.Actions[0]);
+        Check(nextState != null, "FairBotState.Apply failed on history=false game");
+        Console.WriteLine("PASS BackgroundDecisionJob parity, owner-node accounting, fault draining and packet-free clone reveals");
     }
 
     private sealed class Job : IGoldenDecisionJob
