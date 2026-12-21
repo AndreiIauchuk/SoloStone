@@ -113,6 +113,7 @@ internal static class BackupChecks
             LocalProfileBackups.FaultHook = null;
             LocalProfile.CommitFaultHook = null;
             LocalProfileBackups.Log = null;
+            LocalProfileBackups.BackgroundMatchBackups = false;
             LocalProfileBackups.UtcNow = () => DateTime.UtcNow;
         }
     }
@@ -120,6 +121,7 @@ internal static class BackupChecks
     static void Background(string root)
     {
         string path = ProfilePath(root, "background"); Seed(path);
+<<<<<<< HEAD
         byte[] saved = File.ReadAllBytes(path);
         LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
         LocalProfileBackups.WaitForBackground();
@@ -139,6 +141,108 @@ internal static class BackupChecks
         finally { LocalProfileBackups.FaultHook = null; LocalProfileBackups.Log = null; }
         Check(messages.Any(message => message.Contains("Automatic backup failed")) && LocalProfileBackups.LastError != null
             && LocalProfileBackups.List(path).Count == count, "Background backup failure was not reported without a partial backup");
+=======
+        var profile = new LocalProfile(path);
+        // The hook blocks the worker inside the backup write, so what the main thread does meanwhile is deterministic.
+        var entered = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim();
+        bool disposed = false;
+        try
+        {
+            LocalProfileBackups.BackgroundMatchBackups = true;
+            LocalProfileBackups.FaultHook = stage => { if (stage == "data-written") { entered.Set(); release.Wait(10000); } };
+            int count = LocalProfileBackups.List(path).Count;
+            var match = profile.Begin("mage", "warrior", 1);
+            profile.Settle(match.Id, "Won", 12, false);
+            Check(entered.Wait(10000), "Settle did not route the match backup to the worker");
+            Check(LocalProfileBackups.List(path).Count == count, "Settle waited for the match backup");
+            byte[] settled = File.ReadAllBytes(path);
+            profile.AcknowledgeRewardPresentation(match.Id);
+            byte[] acknowledged = File.ReadAllBytes(path);
+            Check(!acknowledged.SequenceEqual(settled), "Acknowledgement did not change the profile");
+            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
+            release.Set();
+            Check(LocalProfileBackups.WaitForBackground(), "Queued backups did not drain");
+            var entries = LocalProfileBackups.List(path);
+            Check(entries.Count == count + 2 && entries[0].Sha256 == LocalProfileBackups.Hash(acknowledged)
+                && entries[1].Sha256 == LocalProfileBackups.Hash(settled), "Backups lost their enqueue-time bytes or their order");
+            Exact(path, entries[1], settled);
+
+            // The synchronous caller times out while the worker still holds the write gate.
+            entered.Reset(); release.Reset();
+            profile.CreateDraft("Third", "HERO_08");
+            byte[] third = File.ReadAllBytes(path);
+            int beforeStall = LocalProfileBackups.List(path).Count;
+            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
+            Check(entered.Wait(10000), "Worker did not start");
+            profile.CreateDraft("Fourth", "HERO_08");
+            byte[] fourth = File.ReadAllBytes(path);
+            var synchronous = Task.Run(() => LocalProfileBackups.Automatic(path, "pack", LocalProfile.SaveVersion, waitMilliseconds: 50));
+            Check(synchronous.Wait(2000), "Synchronous backup stayed blocked after its wait expired");
+            Check(LocalProfileBackups.List(path).Count == beforeStall, "Synchronous backup overtook the stalled match backup");
+            profile.CreateDraft("Fifth", "HERO_08");
+            byte[] fifth = File.ReadAllBytes(path);
+            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
+            release.Set();
+            Check(LocalProfileBackups.WaitForBackground(), "Backups did not drain after storage recovered");
+            entries = LocalProfileBackups.List(path);
+            Check(entries[0].Reason == "match" && entries[0].Sha256 == LocalProfileBackups.Hash(fifth)
+                && entries[1].Reason == "pack" && entries[1].Sha256 == LocalProfileBackups.Hash(fourth)
+                && entries[2].Reason == "match" && entries[2].Sha256 == LocalProfileBackups.Hash(third),
+                "A timed-out synchronous snapshot kept its bytes and FIFO position between match backups");
+
+            // Dispose keeps the profile lock until the queued backup is done.
+            entered.Reset(); release.Reset();
+            profile.CreateDraft("Sixth", "HERO_08");
+            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
+            Check(entered.Wait(10000), "Worker did not start");
+            var closing = Task.Run(profile.Dispose);
+            Check(!closing.Wait(300), "Dispose did not wait for the backup");
+            release.Set();
+            Check(closing.Wait(10000), "Dispose never finished");
+            disposed = true;
+        }
+        finally
+        {
+            release.Set();
+            if (!disposed) profile.Dispose();
+            LocalProfileBackups.FaultHook = null;
+            LocalProfileBackups.BackgroundMatchBackups = false;
+        }
+
+        // A failed background backup is reported and leaves no partial backup; the next success clears the error.
+        using (var again = new LocalProfile(path)) again.CreateDraft("Sixth", "HERO_08");
+        int before = LocalProfileBackups.List(path).Count;
+        var messages = new List<string>();
+        LocalProfileBackups.Log = messages.Add;
+        try
+        {
+            LocalProfileBackups.FaultHook = stage => { if (stage == "data-written") throw new IOException("injected"); };
+            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
+            LocalProfileBackups.WaitForBackground();
+            Check(messages.Any(message => message.Contains("Automatic backup failed")) && LocalProfileBackups.LastError != null
+                && LocalProfileBackups.List(path).Count == before, "Background backup failure was not reported without a partial backup");
+            LocalProfileBackups.FaultHook = null;
+            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
+            LocalProfileBackups.WaitForBackground();
+            Check(LocalProfileBackups.LastError == null && LocalProfileBackups.List(path).Count == before + 1,
+                "A later successful background backup left the stale error");
+
+            SaveHold.Engage();
+            try
+            {
+                try { LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion); throw new Exception("not held"); }
+                catch (InvalidOperationException error) when (error.Message.Contains("on hold")) { }
+            }
+            finally { SaveHold.Release(); }
+        }
+        finally
+        {
+            LocalProfileBackups.FaultHook = null;
+            LocalProfileBackups.Log = null;
+            LocalProfileBackups.BackgroundMatchBackups = false;
+        }
+>>>>>>> main
     }
 
     static void CommitReplaceFault(string root)

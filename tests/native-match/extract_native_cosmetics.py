@@ -5,7 +5,8 @@ import sys
 
 source = (Path(__file__).parents[2] / "plugin/NativeCosmetics.cs").read_text()
 end = source.index("    private static void CosmeticSelectionFailed(Exception error, bool saved)")
-Path(sys.argv[1]).write_text(source[:end] + "}\n")
+# The plugin's BepInEx logger lives in a partial outside this headless extract.
+Path(sys.argv[1]).write_text(source[:end].replace("log?.LogWarning(", "Console.Error.WriteLine(") + "}\n")
 
 # Run the audit's actual identity helper against real NativeMatch, not the scheduler's fake.
 source = (Path(__file__).parents[2] / "plugin/NativeUIProbe.cs").read_text()

@@ -136,6 +136,12 @@ row M SoundManager LoadAndPlayClip # sound observer: GetMethods().Single(name ==
 site NativeAchievementToast.Initialize | Enumerate | SoundManager.(members chosen at run time) # rows above: foreach array of audio hooks and the SoundManager Single(...) lookup; the later sound ones are try-wrapped diagnostics
 site NativeAchievementToast.Initialize | Patch | (target not known from the IL) # rows above: foreach array of audio hooks and the SoundManager Single(...) lookup; the later sound ones are try-wrapped diagnostics
 
+# NativeAdventureShell.FallbackTexture
+site NativeAdventureShell.FallbackTexture | Property | (unknown type) # AssetHandle<Texture>.Asset returned by NativeClientApi.PortraitTexture (Blizzard.T5.AssetManager is outside references/game); cosmetic boss portrait fallback only
+
+# NativeAdventureShell.RefreshFixedHeroKillCounter
+site NativeAdventureShell.RefreshFixedHeroKillCounter | Property | (unknown type) # UberText.Text on DungeonCrawlBossKillCounter.m_runNotCompleteBossWinsHeader (UberText is outside references/game); fixed-hero kill counter label only
+
 # NativeArena.InstallLoadPatches
 site NativeArena.InstallLoadPatches | Patch | (target not known from the IL) # the generated E/M rows cover the four iterator and five startup methods selected from runtime tuples
 
@@ -606,14 +612,18 @@ row M SoundManager Play # GetDeclaredMethods().Single(name == Play && 4 paramete
 site NativeTurnTimerOption.Initialize | Enumerate | SoundManager.(members chosen at run time) # row above: the Single(...) lookup
 site NativeTurnTimerOption.Initialize | Patch | (target not known from the IL) # row above: the Single(...) lookup
 
-# NativeUIProbe+<>c__DisplayClass227_0.<CurrentRecipeGuide>b__0
+# NativeUIProbe+<>c__DisplayClass240_0.<CurrentRecipeGuide>b__0
 row F DeckTemplatePicker m_currentSelectedDeck # recipe guide: which template is selected
-site NativeUIProbe+<>c__DisplayClass227_0.<CurrentRecipeGuide>b__0 | Field | (unknown type) # FindCurrentRecipeGuide reads the picker's selected template; recipe guide only
+site NativeUIProbe+<>c__DisplayClass240_0.<CurrentRecipeGuide>b__0 | Field | (unknown type) # FindCurrentRecipeGuide reads the picker's selected template; recipe guide only
 
-# NativeUIProbe+<MassBoosterOpened>d__443.MoveNext
+# NativeUIProbe+<MassBoosterOpened>d__456.MoveNext
 row F PackOpeningDirector m_massPackOpeningHighlights # mass pack opening: the widgets must have loaded before the receipt is fed
 row F PackOpeningDirector m_massPackOpeningSummary # mass pack opening: the widgets must have loaded before the receipt is fed
-site NativeUIProbe+<MassBoosterOpened>d__443.MoveNext | Field | (unknown type) # director is a local typed PackOpeningDirector; rows above. A miss fails the pack opening closed
+site NativeUIProbe+<MassBoosterOpened>d__456.MoveNext | Field | (unknown type) # director is a local typed PackOpeningDirector; rows above. A miss fails the pack opening closed
+
+# NativeUIProbe.InitializeCosmetics
+row M GameDbfIndex PostProcessDbfLoad_CardHero System.Void(Dbf`1<CardHeroDbfRecord>) # synthetic hero skins (Monster Hunt hunters, Hagatha, Elise) inject CARD_HERO rows on DBF load
+site NativeUIProbe.InitializeCosmetics | Method | GameDbfIndex.PostProcessDbfLoad_CardHero (not on this type) # generic Dbf<CardHeroDbfRecord> parameter not resolved by static IL scan; row above
 
 # NativeUIProbe.Batch
 row F NetCache+NetCacheBatchRequest m_requests # cache batch requests are made non-reloading while the probe is active
@@ -720,9 +730,22 @@ site NativeBigCardWatchdog.ResolveBindings | Method | HistoryManager.m_finishedC
 site NativeBigCardWatchdog.ResolveBindings | Method | HistoryManager.m_pendingBigCardEntry (not on this type) # the row table splits on row[0], and the scan reads both arms; the real field and method rows are listed under NativeBigCardWatchdog above
 site NativeBigCardWatchdog.ResolveBindings | Method | HistoryManager.m_showingBigCard (not on this type) # the row table splits on row[0], and the scan reads both arms; the real field and method rows are listed under NativeBigCardWatchdog above
 
+# NativeWeaponDurabilityGate.FindActorSpellMethod
+row M Actor GetSpell # reflected single-arg SpellType lookup for weapon damage spell preload
+row M Actor ActivateSpellBirthState # reflected single-arg SpellType lookup for weapon damage visual birth
+site NativeWeaponDurabilityGate.FindActorSpellMethod | Enumerate | Actor.(members chosen at run time) # resolves Actor.GetSpell and Actor.ActivateSpellBirthState without referencing Blizzard.T5.Game
+
 # Code that tolerates a missing target. It must not block players; each line goes stale if the code stops reading the client.
 skip NativeShopTilePrices.Mirror # cosmetic: copies price text style, and skips any field a client lacks (field != null)
 skip NativeCreationPortrait.Install # cosmetic: patches Actor.UpdatePortraitTexture only if it exists (self-adapting, ClientChecks.NoteSelfAdapting); a miss leaves the stock Creation art
 skip NativeCreationPortrait.PortraitOf # cosmetic: CardDef.GetPortraitTexture and AssetHandle.Asset (AssetHandle is outside references/game) are found by name, any failure is caught and leaves the stock art
 skip NativeCreationPortrait.MaterialOf # cosmetic: CardDef.GetPortraitMaterial and AssetHandle.Asset are found by name, any failure is caught and leaves the template's golden art
 skip NativeCreationPortrait.InstallTile # cosmetic: patches HistoryCard.LoadTile only if it exists, with fields found by name (self-adapting, ClientChecks.NoteSelfAdapting); a miss leaves the stock history tile
+
+
+# Shared adventure navigation and offline end screen
+row F AdventureConfig m_SelectedMission ScenarioDbId # read and cleared on adventure and difficulty changes
+row M AdventureLocationSelectBook PlayButtonRelease System.Void(UIEvent) # book Play resolves the selected mission
+row M AdventureUtils IsAnomalyModeAvailable System.Boolean(AdventureDbId,AdventureModeDbId,WingDbId) # applies to authored fixed twists
+row M AdventureUtils DisplayFirstChapterFreePopup System.Void(ChapterPageData,AdventureUtils+FirstChapterFreePopupCompleteCallback) # complete the local chapter popup once
+row M EndGameScreen ShouldMakeUtilRequests System.Boolean() # the offline run end screen completes locally

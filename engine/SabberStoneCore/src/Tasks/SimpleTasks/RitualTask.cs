@@ -112,8 +112,10 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 				case RitualType.Taunt:
 					// A redundant Taunt grant skips the enchantment, but the card was still played and the
 					// empowerment display still plays, so only the enchantment is guarded here.
-					if (proxyCthun[GameTag.TAUNT] != 1)
-						foreach (IPlayable p in entities)
+					// Per-entity: the on-board C'Thun may lack Taunt (Silenced) even when the proxy
+					// still carries it, so a later Geomancer must be able to re-grant.
+					foreach (IPlayable p in entities)
+						if (p[GameTag.TAUNT] != 1)
 							Generic.AddEnchantmentBlock(game, TauntEnchantmentCard, (IPlayable) source, p, 0,
 								0, 0);
 

@@ -237,7 +237,7 @@ public static class NpcConcession
             if (CanAttackNextTurn(minion, attack, maxHealth - damage) && CanHitHero(minion))
                 humanPublicAttack += (long)attack * AttackCount(minion);
         }
-        if (botHp <= nextBotFatigue) return true;
+        if (botHp <= nextBotFatigue && game.Turn + 2 <= EngineGame.MaxTurns) return true;
 
         bool boardPressure = humanPublicAttack >= 6 && (botHp <= 15 || humanHp >= botHp);
         bool cardLead = (long)humanDeckRemaining + human.HandZone.Count >= 4
@@ -256,18 +256,22 @@ public static class NpcConcession
             : heroClass == CardClass.WARRIOR ? 2 : heroClass == CardClass.DRUID ? 1 : 0;
         int powerDamage = recoveryOnly ? 0
             : heroClass == CardClass.PRIEST ? Math.Max(2, HealingRules.Amount(hero.HeroPower, 2)) : 2;
-        for (int botTurns = 0; nodes < maxNodes; nodes++, botTurns++)
+        for (int humanTurn = game.Turn + 1; humanTurn <= EngineGame.MaxTurns && nodes < maxNodes; humanTurn += 2, nodes++)
         {
             humanHp -= curseDamage;
             if (humanDeckRemaining > 0) humanDeckRemaining--;
             else humanHp -= nextHumanFatigue++;
             if (humanHp <= 0) return false;
             botHp -= humanPublicAttack;
-            if (botHp <= 0 || (botHp -= nextBotFatigue++) <= 0) return true;
+            if (botHp <= 0) return true;
+            // The final human turn can end in combat, but there is no bot draw after it.
+            if (humanTurn == EngineGame.MaxTurns) return false;
+            if ((botHp -= nextBotFatigue++) <= 0) return true;
             if (unarmedAttack > 0 || humanDeckWasEmpty && !recoveryOnly) return false;
             botHp += recovery;
             // Reinforce can accumulate one attacker per prior bot turn, up to a full board.
-            humanHp -= heroClass == CardClass.PALADIN ? Math.Max(powerDamage, Math.Min(botTurns, 7)) : powerDamage;
+            int priorBotTurns = (humanTurn - game.Turn - 1) / 2;
+            humanHp -= heroClass == CardClass.PALADIN ? Math.Max(powerDamage, Math.Min(priorBotTurns, 7)) : powerDamage;
             humanPublicAttack = 0;
         }
         return false;
@@ -285,13 +289,14 @@ public static class NpcConcession
 
     private static Controller CurrentBot(EngineGame game, int botPlayerId, int maxNodes)
     {
-        if (game == null || game.State == State.COMPLETE || game.Step != Step.MAIN_ACTION || maxNodes <= 0
+        if (game == null || game.State == State.COMPLETE || game.Step != Step.MAIN_ACTION || game.Turn >= EngineGame.MaxTurns || maxNodes <= 0
             || ModifiedStealth == null || EnchantmentTargetId == null) return null;
         var bot = game.Player1.PlayerId == botPlayerId ? game.Player1 : game.Player2.PlayerId == botPlayerId ? game.Player2 : null;
         if (bot == null || game.CurrentPlayer != bot) return null;
         var human = bot == game.Player1 ? game.Player2 : game.Player1;
         if (bot.Choice != null || human.Choice != null
             || ReadHealth(bot.Hero) <= 0 || ReadHealth(human.Hero) <= 0
+            || DoublesHeroDamage(bot.Hero.Weapon) || DoublesHeroDamage(human.Hero.Weapon)
             || bot.NumTurnsLeft > 1 || bot.TemporusFlag || human.TemporusFlag) return null;
         if (TurnQueueRules.Active(game) || BossRules.CanSwapPartner(bot) || BossRules.CanSwapPartner(human)) return null;
         return bot;
@@ -390,7 +395,8 @@ public static class NpcConcession
 
     private static bool HasUnmodelledCombat(Minion minion) =>
         minion[GameTag.FORGETFUL] != 0 || minion[ShieldAura] != 0
-        || !minion.IsSilenced && (minion.Card.Id == "TID_712" || minion.Card.Id == "JAIL_443");
+        || !minion.IsSilenced && (minion.Card.Id == "TID_712" || minion.Card.Id == "JAIL_443"
+            || !minion.Untouchable && minion.Card.IsSameCardAs(Cards.FromId("TRL_535")));
 
     private static bool HasUnsafeSideEffects(Controller player) =>
         // Persistent controller enchantments carry rest-of-game rules (resurrection, scheduled returns, entry setters)
@@ -418,6 +424,9 @@ public static class NpcConcession
 
     private static bool IsTurnTrigger(TriggerType? trigger) =>
         trigger == TriggerType.TURN_START || trigger == TriggerType.TURN_END || trigger == TriggerType.MULTITRIGGER;
+
+    private static bool DoublesHeroDamage(Weapon weapon) =>
+        weapon != null && weapon[CombatRules.DoubleHeroDamage] > 0 && weapon[GameTag.SILENCED] == 0;
 
     private static bool HasUnsafeWeaponEffects(Weapon weapon) =>
         weapon.Card.Id == "BE_000" || weapon[CombatRules.HalveHeroDamage] != 0 || weapon[CombatRules.ReplaceHeroDamage] != 0

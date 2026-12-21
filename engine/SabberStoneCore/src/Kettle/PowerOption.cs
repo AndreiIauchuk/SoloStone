@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -77,9 +78,31 @@ namespace SabberStoneCore.Kettle
 			}
 
 			var playCards = list.Where(p => p.PlayerTaskType == PlayerTaskType.PLAY_CARD).ToList();
-			foreach (int sourceId in playCards.Select(p => p.Source.Id).Distinct())
+			foreach (var group in playCards.GroupBy(p => p.Source.Id))
 			{
-				IEnumerable<PlayerTask> targets = playCards.Where(p => p.Source.Id == sourceId && p.ActionTarget != null && p.ChooseOne <= 0);
+				int sourceId = group.Key;
+				var source = game.IdEntityDic[sourceId];
+				if (Actions.EitherSideRules.Supports(source.Card))
+				{
+					foreach (var branch in group.Where(p => p.ChooseOne == 1 || p.ChooseOne == 2)
+						.GroupBy(p => p.ChooseOne).OrderBy(branch => branch.Key))
+					{
+						var branchTargets = branch.Where(p => p.ActionTarget != null).Select(p => p.ActionTarget.Id).Distinct().ToList();
+						result.PowerOptionList.Add(new PowerOption
+						{
+							OptionType = OptionType.POWER,
+							MainOption = new PowerSubOption
+							{
+								EntityId = sourceId,
+								PowerKeyword = branch.Key == 2 ? Actions.EitherSideRules.OpposingPowerKeyword : 0,
+								Targets = branchTargets.Count > 0 ? branchTargets : null
+							}
+						});
+					}
+					continue;
+				}
+
+				IEnumerable<PlayerTask> targets = group.Where(p => p.ActionTarget != null && p.ChooseOne <= 0);
 				var mainOption = new PowerOption
 				{
 					OptionType = OptionType.POWER,
@@ -91,7 +114,7 @@ namespace SabberStoneCore.Kettle
 				};
 				result.PowerOptionList.Add(mainOption);
 
-				AddBranches(mainOption, game.IdEntityDic[sourceId], playCards.Where(p => p.Source.Id == sourceId));
+				AddBranches(mainOption, source, group);
 			}
 
 			foreach (PlayerTask trade in list.Where(p => p.PlayerTaskType == PlayerTaskType.TRADE_CARD))
@@ -176,16 +199,59 @@ namespace SabberStoneCore.Kettle
 
 		private static void AddBranches(PowerOption mainOption, IPlayable source, IEnumerable<PlayerTask> tasks)
 		{
-			foreach (var branch in tasks.Where(p => p.ChooseOne > 0)
-				.GroupBy(p => p.ChooseOne).OrderBy(group => group.Key))
+			var branchTasks = tasks.Where(p => p.ChooseOne > 0)
+				.GroupBy(p => p.ChooseOne).ToDictionary(group => group.Key, group => group);
+			// Retail shows every Choose One branch while at least one is playable; an unplayable branch
+			// stays on the wire carrying its PlayError instead of disappearing (build-37.2 Morbid Swarm).
+			if (branchTasks.Count > 0 && !source.Game.LegacyChoiceResolution && !source.Game.LegacyTwoBranchReplay
+				&& !Actions.EitherSideRules.Supports(source.Card)
+				&& source.ChooseOnePlayables != null && !Actions.Generic.UsesChooseBoth(source))
 			{
-				var branchTargets = branch.Where(p => p.ActionTarget != null).Select(p => p.ActionTarget.Id).ToList();
+				for (int i = 0; i < source.ChooseOnePlayables.Length; i++)
+				{
+					branchTasks.TryGetValue(i + 1, out var group);
+					var branchTargets = group?.Where(p => p.ActionTarget != null).Select(p => p.ActionTarget.Id).ToList();
+					var subOption = new PowerSubOption
+					{
+						EntityId = source.ChooseOnePlayables[i].Id,
+						Targets = branchTargets != null && branchTargets.Count > 0 ? branchTargets : null
+					};
+					if (group == null)
+						(subOption.PlayError, subOption.PlayErrorParam) = BranchPlayError(source.Controller, source.ChooseOnePlayables[i]);
+					mainOption.SubOptions.Add(subOption);
+				}
+				return;
+			}
+
+			foreach (var branch in branchTasks.OrderBy(group => group.Key))
+			{
+				var branchTargets = branch.Value.Where(p => p.ActionTarget != null).Select(p => p.ActionTarget.Id).ToList();
 				mainOption.SubOptions.Add(new PowerSubOption
 				{
 					EntityId = source.ChooseOnePlayables[branch.Key - 1].Id,
 					Targets = branchTargets.Count > 0 ? branchTargets : null
 				});
 			}
+		}
+
+		/// <summary>First failing static requirement of an unplayable Choose One branch, as a wire error pair.</summary>
+		private static (int Error, int Param) BranchPlayError(Controller controller, IPlayable branch)
+		{
+			Card card = branch.Card;
+			if (card.PlayRequirements.TryGetValue(PlayReq.REQ_MINIMUM_CORPSES, out int param)
+				&& (!controller.Game.EnableCorpses || CorpseRules.Available(controller) < param))
+				return ((int)PlayReq.REQ_MINIMUM_CORPSES, param);
+			if (card.PlayRequirements.TryGetValue(PlayReq.REQ_NUM_MINION_SLOTS, out param)
+				&& controller.BoardZone.FreeSpace < System.Math.Max(1, param))
+				return ((int)PlayReq.REQ_NUM_MINION_SLOTS, param);
+			if (card.PlayRequirements.ContainsKey(PlayReq.REQ_HAND_NOT_FULL) && controller.HandZone.IsFull)
+				return ((int)PlayReq.REQ_HAND_NOT_FULL, 0);
+			if (card.PlayRequirements.ContainsKey(PlayReq.REQ_WEAPON_EQUIPPED) && controller.Hero.Weapon == null)
+				return ((int)PlayReq.REQ_WEAPON_EQUIPPED, 0);
+			if (card.MustHaveTargetToPlay && (branch.Controller == controller ? !branch.HasAnyValidPlayTargets : card.GetValidPlayTargets(controller).Count == 0))
+				return ((int)PlayReq.REQ_TARGET_TO_PLAY, 0);
+			// Never advertise an unplayable branch with PlayError=0; fall back to REQ_LITERALLY_UNPLAYABLE.
+			return ((int)PlayReq.REQ_LITERALLY_UNPLAYABLE, 0);
 		}
 	}
 
@@ -220,7 +286,7 @@ namespace SabberStoneCore.Kettle
 			for (int i = 0; i < SubOptions.Count; i++)
 			{
 				PowerSubOption subOption = SubOptions[i];
-				str.AppendLine($" subOption {i} entity=[{subOption.EntityId}] ");
+				str.AppendLine($" subOption {i} entity=[{subOption.EntityId}] error={subOption.PlayError} ");
 				for (int j = 0; j < subOption.Targets?.Count; j++)
 				{
 					str.AppendLine($"  target {j} entity=[{subOption.Targets[j]}] ");
@@ -240,6 +306,8 @@ namespace SabberStoneCore.Kettle
 		public int EntityId { get; set; }
 		public List<int> Targets { get; set; }
 		public int PowerKeyword { get; set; }
+		public int PlayError { get; set; }
+		public int PlayErrorParam { get; set; }
 	}
 }
 #pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

@@ -104,6 +104,7 @@ namespace SabberStoneCore.Model.Zones
 		{
             if (entity[GameTag.PREPARED] != 0) ((Playable)entity).ResetCost();
 			base.Add(entity, zonePosition);
+            Actions.TransformRules.Reapply(entity);
             Actions.LifecycleRules.AdmitRecruit(entity);
 
 			entity.Power?.Trigger?.Activate(entity, TriggerActivation.DECK);
@@ -127,7 +128,7 @@ namespace SabberStoneCore.Model.Zones
 			newEntity.Zone = this;
 		}
 
-		public IPlayable TopCard => _entities[_count - 1];
+		public IPlayable TopCard => IsEmpty ? null : _entities[_count - 1];
 
 		public void Fill(IReadOnlyCollection<string> excludeIds = null)
 		{

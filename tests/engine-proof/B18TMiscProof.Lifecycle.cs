@@ -35,9 +35,9 @@ internal static partial class B18TMiscProof
             Assert(target.Cost==int.MaxValue,"two marks coexist");
             DiscoverRealProof.Saved(g,next=>{
                 var a=(Minion)next.IdEntityDic[first.Id]; if(silence) a.Silence();
-                Kill(next,a);Assert(next.IdEntityDic[target.Id].Cost==int.MaxValue,"other mark or silenced source persists");
+                Kill(next,a);Assert(next.IdEntityDic[target.Id].Cost==(silence?int.MaxValue:6),"silenced source persists; unsilenced death clears all Infinity locks");
                 Kill(next,(Minion)next.IdEntityDic[second.Id]);
-                Assert(next.IdEntityDic[target.Id].Cost==(silence?int.MaxValue:6),"remove only owned application");
+                Assert(next.IdEntityDic[target.Id].Cost==6,"remaining unsilenced death clears all Infinity locks or is a no-op");
             });
         }
         {

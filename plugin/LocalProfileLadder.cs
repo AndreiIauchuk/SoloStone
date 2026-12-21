@@ -9,14 +9,20 @@ public sealed partial class LocalProfile
     // the rest is seeded from settled history; the first settlement persists the seeded state.
     public LadderPosition Ladder => EffectiveLadder(data);
     // Direction of the last ladder move that changed stars, for the native medal's 0/3-vs-3/3 form (LadderRules.Medal).
-    public int? ClassicLegendNumber => ClassicLadder.LegendReached
-        ? LegendNumberAt(ClassicLadder.Rating, RankedMatches(data, ClassicFormat).Count) : null;
+    public int? ClassicLegendNumber => CurrentLegendNumber(ClassicFormat);
     public LadderPosition ClassicLadder => FormatLadder(data, ClassicFormat);
     public IReadOnlyList<LocalMatchRecord> ClassicRankedHistory => RankedMatches(data, ClassicFormat).Select(Copy).ToArray();
     public IReadOnlyList<LocalMatchRecord> ClassicCasualHistory => data.Matches.Where(m => m.Mode == CasualRules.ClassicMode).Select(Copy).ToArray();
     public double ClassicCasualRating => data.ClassicCasualRating ?? LadderRules.StartRating;
-    public int? WildLegendNumber => WildLadder.LegendReached
-        ? LegendNumberAt(WildLadder.Rating, RankedMatches(data, WildFormat).Count) : null;
+    public int? WildLegendNumber => CurrentLegendNumber(WildFormat);
+
+    internal int? CurrentLegendNumber(string format)
+    {
+        var ladder = format == StandardFormat ? Ladder : FormatLadder(data, format);
+        if (!ladder.LegendReached) return null;
+        var history = RankedMatches(data, format);
+        return history.LastOrDefault()?.Ladder?.LegendNumberAfter ?? LegendNumberAt(ladder.Rating, history.Count);
+    }
     public LadderPosition WildLadder => FormatLadder(data, WildFormat);
     public IReadOnlyList<LocalMatchRecord> WildRankedHistory => RankedMatches(data, WildFormat).Select(Copy).ToArray();
     public IReadOnlyList<LocalMatchRecord> WildCasualHistory => data.Matches.Where(m => m.Mode == CasualRules.WildMode).Select(Copy).ToArray();
@@ -260,6 +266,21 @@ public sealed partial class LocalProfile
         var step = LadderRules.Apply(before, LadderRules.Outcome(result), opponentRating ?? before.Rating, GrindTiers.Find(match.GrindTier).Ladder,
             placementRating, match.PlacementOpponent?.Rating);
         var after = step.After;
+        int? legendBefore = null, legendAfter = null;
+        if (after.LegendReached)
+        {
+            var history = RankedMatches(next, format);
+            if (before.LegendReached)
+            {
+                legendBefore = history.LastOrDefault()?.Ladder?.LegendNumberAfter;
+                if (result != "Abandoned") legendBefore = legendBefore ?? LegendNumberAt(before.Rating, history.Count);
+            }
+            legendAfter = result == "Abandoned" ? legendBefore
+                : LegendNumberAt(after.Rating, history.Count + 1) ?? legendBefore;
+            // Keep the result monotonic on wins even when the NPC field advances to a new epoch.
+            if (step.Outcome == LadderOutcome.Win && legendBefore.HasValue && legendAfter > legendBefore)
+                legendAfter = legendBefore;
+        }
         var state = (format == ClassicFormat ? next.ClassicLadderState : format == WildFormat ? next.WildLadderState : next.LadderState) ?? new LocalLadderState();
         state.StarIndex = after.StarIndex; state.BestStarIndex = after.BestStarIndex; state.Multiplier = after.Multiplier;
         state.StreakWins = after.StreakWins; state.PlacementGames = after.PlacementGames; state.HiddenRating = after.Rating;
@@ -274,6 +295,7 @@ public sealed partial class LocalProfile
             StreakBefore = before.StreakWins, StreakAfter = after.StreakWins,
             PlacementBefore = before.PlacementGames, PlacementAfter = after.PlacementGames,
             RatingBefore = before.Rating, RatingAfter = after.Rating, OpponentRating = step.OpponentRating,
+            LegendNumberBefore = legendBefore, LegendNumberAfter = legendAfter,
             PlacementRatingAfter = step.PlacementRatingAfter,
             StreakBonus = step.StreakBonus, StoppedAtDiamondFive = step.StoppedAtDiamondFive, LegendReached = step.LegendReachedNow,
             FloorsReached = FloorIds(step.FloorsReached)
@@ -390,6 +412,8 @@ public sealed partial class LocalProfile
             if (r == null || r.LadderRuleVersion != LadderRules.RuleVersion || r.Outcome != LadderRules.Outcome(match.Result).ToString()
                 || r.FloorsReached == null || r.StarsGained != r.StarsAfter - r.StarsBefore
                 || r.RatingBefore == null || r.RatingAfter == null || r.OpponentRating == null
+                || r.LegendNumberBefore.HasValue && (r.LegendNumberBefore <= 0 || r.StarsBefore != LadderRules.LegendIndex)
+                || r.LegendNumberAfter.HasValue && (r.LegendNumberAfter <= 0 || r.StarsAfter != LadderRules.LegendIndex)
                 || double.IsNaN(r.OpponentRating.Value) || double.IsInfinity(r.OpponentRating.Value)
                 || !Same(expected, ReceiptPosition(r, before: true), i == legacy && marker?.MatchCount != i ? RatingTolerance : 0))
                 throw new InvalidOperationException("Invalid ladder receipt.");
@@ -487,6 +511,7 @@ public sealed partial class LocalProfile
         StarsBefore = r.StarsBefore, StarsAfter = r.StarsAfter, MultiplierBefore = r.MultiplierBefore, MultiplierAfter = r.MultiplierAfter,
         StreakBefore = r.StreakBefore, StreakAfter = r.StreakAfter, RatingBefore = r.RatingBefore, RatingAfter = r.RatingAfter,
         StarsGained = r.StarsGained, FloorsReached = r.FloorsReached?.ToList(), LegendReached = r.LegendReached, LadderRuleVersion = r.LadderRuleVersion,
+        LegendNumberBefore = r.LegendNumberBefore, LegendNumberAfter = r.LegendNumberAfter,
         Outcome = r.Outcome, BestBefore = r.BestBefore, BestAfter = r.BestAfter, PlacementBefore = r.PlacementBefore, PlacementAfter = r.PlacementAfter,
         OpponentRating = r.OpponentRating, PlacementRatingAfter = r.PlacementRatingAfter, StreakBonus = r.StreakBonus, StoppedAtDiamondFive = r.StoppedAtDiamondFive
     };

@@ -293,8 +293,8 @@ internal static class EitherSidePlayProof
         Summon(p,"CORE_DAL_575");
         var reborn=Summon(p,"ULD_723"); Kill(g,reborn);
         var bodies=p.BoardZone.Where(m=>m.Card.Id=="ULD_723").ToArray();
-        Core2026Proof.Check(bodies.Length==2 && bodies.All(m=>m.Health==1) && bodies.Count(m=>m[GameTag.REBORN]==1)==1,
-            "Unpinned_Khadgar_Reborn254477: extra restores definition Reborn at one Health");
+        Core2026Proof.Check(bodies.Length==2 && bodies.All(m=>m.Health==1 && m[GameTag.REBORN]==0 && m[GameTag.HAS_BEEN_REBORN]==1),
+            "Unpinned_Khadgar_Reborn254477: both bodies 1 Health, REBORN=0, HAS_BEEN_REBORN=1");
         g=PlayLockRulesProof.Fixture(); p=g.Player1; Summon(p,"CORE_DAL_575");
         var original=(Minion)Entity.FromCard(p,Cards.FromId("CS2_182"));
         Generic.AddEnchantmentBlock(g,Cards.FromId("CS2_046e"),p.Hero,original);

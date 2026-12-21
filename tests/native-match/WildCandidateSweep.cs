@@ -49,9 +49,12 @@ internal static partial class Program
                 string deckKey = LocalDecks.All.Concat(LocalDecks.PlayerStarterDecks).FirstOrDefault(d => !d.IsClassic && d.Hero == hero)?.Id ?? "mage";
                 var capture = new Capture();
                 // Put one friendly minion of several tribes (GVG_078 Mech, CS2_120 Beast, FP1_012 Undead) + 2 enemy minions
+                string enemyBoard = "CS2_182,CS2_120";
+                if (card.PlayRequirements.TryGetValue(PlayReq.REQ_TARGET_WITH_RACE, out int race) && race == (int)Race.DEMON)
+                    enemyBoard += ",CS2_065";
                 var match = new NativeMatch(capture.Send, deckKey, "warrior", 777) {
                     IsWild = true,
-                    DebugScenario = DebugScenario.Parse("humanMana=10\nhumanSeat=first\nhumanBoard=GVG_078,CS2_120,FP1_012\nnpcBoard=CS2_182,CS2_120"),
+                    DebugScenario = DebugScenario.Parse($"humanMana=10\nhumanSeat=first\nhumanBoard=GVG_078,CS2_120,FP1_012\nnpcBoard={enemyBoard}"),
                     BotTrace = _ => { },
                 };
                 match.Start();

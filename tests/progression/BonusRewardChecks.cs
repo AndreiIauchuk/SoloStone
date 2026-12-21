@@ -235,7 +235,7 @@ internal static class BonusRewardChecks
             Check(!plain.Contains("BonusCardId") && !plain.Contains("BonusCardBackId") && !plain.Contains("BonusHeroSkinId"),
                 "no-drop receipts write no bonus XML");
 
-            foreach (int previous in new[] { 22, 23 })
+            foreach (int previous in new[] { 22, 23, 24 })
             {
                 string migrationPath = path + ".v" + previous;
                 var legacy = Read(path);
@@ -245,8 +245,8 @@ internal static class BonusRewardChecks
                 byte[] original = File.ReadAllBytes(migrationPath);
                 using (var migrated = new LocalProfile(migrationPath))
                 {
-                    Check(Read(migrationPath).Version == 24 && File.ReadAllBytes(migrationPath + $".v{previous}.bak").SequenceEqual(original),
-                        $"V{previous} upgrades to V24 with a byte-exact backup");
+                    Check(Read(migrationPath).Version == LocalProfile.SaveVersion && File.ReadAllBytes(migrationPath + $".v{previous}.bak").SequenceEqual(original),
+                        $"V{previous} upgrades to the current schema with a byte-exact backup");
                     Check(migrated.PendingRewardPresentation.Id == nonDrop.Id
                         && migrated.History.Single(row => row.Id == cardReceipt.Id).BonusCardId == expectedCard
                         && migrated.StoredOwnedCount(expectedCard, 0) == 0 && migrated.Acquired[expectedCard] > 0

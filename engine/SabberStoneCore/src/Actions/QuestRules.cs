@@ -203,11 +203,11 @@ namespace SabberStoneCore.Actions
         {
             var zone = controller.SecretZone;
             if (zone.IsFull) return false;
-            if (card[(GameTag)1192] != 0) return !zone.HasSameCard(card);
+            if (card[GameTag.SIDEQUEST] != 0) return !zone.HasSameCard(card);
             if (zone.Quest != null) return false;
-            if (zone.ModernQuests.Any(q => q.Card[(GameTag)1192] == 0))
+            if (zone.ModernQuests.Any(q => q.Card[GameTag.SIDEQUEST] == 0))
                 return ComponentGroups.TryGetValue(card.AssetId, out int group)
-                    && zone.ModernQuests.Where(q => q.Card[(GameTag)1192] == 0).All(q => !q.Card.IsSameCardAs(card)
+                    && zone.ModernQuests.Where(q => q.Card[GameTag.SIDEQUEST] == 0).All(q => !q.Card.IsSameCardAs(card)
                         && ComponentGroups.TryGetValue(q.Card.AssetId, out int other) && other == group);
             return !Groups.TryGetValue(card.AssetId, out var components) || zone.FreeSpace >= components.Length;
         }
@@ -261,6 +261,8 @@ namespace SabberStoneCore.Actions
             if (!spell.Game.History) return;
             var block = spell.Game.PowerHistory.CurrentBlock;
             if (!IsProgressBlock(block, spell)) return;
+            // Storm keeps its completion in the progress block. Its slot 0 opens the crafting screen.
+            if (spell.Card.Id == "TLC_EVENT_400") return;
             spell.Game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
             spell.Game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, spell.Id, "", -1, 0,
                 effectIndex: 1 - ProgressEffectIndex(spell),

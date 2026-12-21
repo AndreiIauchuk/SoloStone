@@ -40,16 +40,22 @@ namespace SabberStoneCore.Tasks.SimpleTasks
         private readonly int _offerCount;
         private readonly string _discount;
         private readonly int _reductionBudget;
+        // A true Discover (e.g. Madame Lazul) also counts for history and Discover-triggered effects; enemy-hand
+        // looks (Ancient Augur, Inspector Murloc Holmes) and guesses stay unmarked. Kept in a static registry like
+        // OfferPreparations so the historical SnapshotSchema task field layout stays unchanged.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<DiscoverThenContinueTask, byte>
+            MarkedDiscovers = new System.Collections.Concurrent.ConcurrentDictionary<DiscoverThenContinueTask, byte>();
 
         public DiscoverThenContinueTask(DiscoverEntitySource source, DiscoverEntityAction action = DiscoverEntityAction.Select,
             RejectedOfferAction rejected = RejectedOfferAction.Keep, int count = 3, string discount = null,
-            OfflinePoolFilter? fallback = null, int? recipeDbfId = null)
+            OfflinePoolFilter? fallback = null, int? recipeDbfId = null, bool markDiscover = false)
         {
             if (!Enum.IsDefined(typeof(DiscoverEntitySource), source) || !Enum.IsDefined(typeof(DiscoverEntityAction), action)
                 || !Enum.IsDefined(typeof(RejectedOfferAction), rejected) || count < 1 || count > 4)
                 throw new ArgumentOutOfRangeException(nameof(source));
             EntitySource = source; _entityAction = action; _rejected = rejected; _offerCount = count;
             _discount = discount; _poolFilter = fallback; _recipeDbfId = recipeDbfId;
+            if (markDiscover) MarkedDiscovers[this] = 0;
         }
 
         public DiscoverThenContinueTask(OfflinePoolFilter filter, PoolCostBinding costBinding = PoolCostBinding.None,
@@ -98,7 +104,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
             else if (EntitySource.HasValue)
             {
                 if (stack.Playables?.Count > 0) stack.Playables = new List<IPlayable>();
-                DiscoverRealRules.Open(controller, source, EntitySource.Value, _offerCount, _poolFilter, _recipeDbfId);
+                if (DiscoverRealRules.Open(controller, source, EntitySource.Value, _offerCount, _poolFilter, _recipeDbfId)
+                    && MarkedDiscovers.ContainsKey(this))
+                    game.Facts.MarkDiscover(controller.Choice);
                 result = TaskState.COMPLETE;
             }
             else if (_poolFilter.HasValue)

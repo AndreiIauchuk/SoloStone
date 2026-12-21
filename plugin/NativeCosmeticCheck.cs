@@ -274,7 +274,7 @@ internal sealed class NativeCosmeticCheck : MonoBehaviour
         // Earn-only skins never enter the Shop loader. Their Collection detail popup deliberately falls back to
         // CardDef portrait art when CollectionHeroDef.m_previewMaterial is absent.
         var preview = coin ? CoinPreview(coinRecord) : AchievementExclusiveCosmetics.ContainsHeroSkin(product.HeroSkin)
-            ? CollectionPreview(def) : ShopPreview(def);
+            ? CollectionPreview(cardId, def) : ShopPreview(def);
         while (preview.MoveNext()) yield return null;
         // Hand/play actors: what Collection's hero page and gameplay show (CardDef portrait, or m_LegendaryModel render texture).
         bool legendary = !string.IsNullOrEmpty(def.m_LegendaryModel);
@@ -352,9 +352,10 @@ internal sealed class NativeCosmeticCheck : MonoBehaviour
     }
 
     // BaseHeroSkinInfoManager still requires this prefab/component before using the CardDef portrait fallback.
-    private IEnumerator CollectionPreview(CardDef def)
+    private IEnumerator CollectionPreview(string cardId, CardDef def)
     {
-        string path = def.m_CollectionHeroDefPath;
+        string path = string.IsNullOrWhiteSpace(def.m_CollectionHeroDefPath)
+            ? NativeUIProbe.SyntheticHeroPreviewDefPath(cardId) : def.m_CollectionHeroDefPath;
         details["previewDef"] = "CollectionHeroDef " + path;
         if (string.IsNullOrWhiteSpace(path))
             throw new InvalidOperationException("CardDef has no m_CollectionHeroDefPath");

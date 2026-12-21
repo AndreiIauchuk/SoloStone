@@ -99,8 +99,9 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
                 ComplexTask.Freeze(EntityType.STACK))));
             // Beam of Death (3): Destroy all damaged enemy minions.
             register(47411, "LOOTA_BOSS_26p3", card => Beam(card, false, ComplexTask.Create(
-                new IncludeTask(EntityType.OP_MINIONS),
-                new FilterStackTask(SelfCondition.IsDamaged),
+                new CustomTask((game, controller, source, target, stack) =>
+                    stack.Playables = controller.Opponent.BoardZone.Interactable
+                        .Where(m => m.Damage > 0 && !m.IsDead).Cast<IPlayable>().ToList()),
                 new DestroyTask(EntityType.STACK))));
             // Beam of Confusion (3): Take control of a random enemy minion.
             register(47412, "LOOTA_BOSS_26p4", card => {
@@ -110,7 +111,13 @@ namespace SabberStoneCore.CardSets.Client.Adventures.DungeonRun
             });
             // Beam of Fear (3): Shuffle a random enemy minion into your opponent's deck.
             register(47413, "LOOTA_BOSS_26p5", card => Beam(card, true, ComplexTask.Create(
-                new RandomTask(1, EntityType.OP_MINIONS),
+                new CustomTask((game, controller, source, target, stack) => {
+                    var enemies = controller.Opponent.BoardZone.Interactable.Where(m => !m.IsDead).ToArray();
+                    if (enemies.Length == 0) return;
+                    int index = enemies.Length == 1 ? 0 : DungeonRunCards.Pick(game, enemies.Length);
+                    stack.Playables = new IPlayable[] { enemies[index] };
+                    if (game.History) game.PowerHistory.SelectTargets(stack.Playables);
+                }),
                 new MoveToDeck(EntityType.STACK, opponent: true))));
             // Beam of Fire (3): Deal 2 damage to all enemy minions.
             register(47414, "LOOTA_BOSS_26p6", card => Beam(card, false, new DamageTask(2, EntityType.OP_MINIONS, true)));

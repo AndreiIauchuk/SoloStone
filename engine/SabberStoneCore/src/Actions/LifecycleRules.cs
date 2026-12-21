@@ -49,6 +49,9 @@ namespace SabberStoneCore.Actions
         }
 
         internal const GameTag DeathContinuationTarget = (GameTag)31288;
+        // High bit on DeathContinuationTarget encodes Commander Rhyssa's repeat while keeping the tag strictly positive
+        // (Entity's tag indexer clamps negative values to 0).
+        internal const int DeathContinuationRepeatFlag = 1 << 20;
 
         // Death triggers reserve their subject; execute only after the complete death phase drains.
         internal static bool ContinueDeaths(Game game)
@@ -61,15 +64,18 @@ namespace SabberStoneCore.Actions
             if (pending == null) return false;
             foreach (var secret in pending)
             {
-                int targetId = secret[DeathContinuationTarget];
+                int raw = secret[DeathContinuationTarget];
                 secret[DeathContinuationTarget] = 0;
+                int resurrections = (raw & DeathContinuationRepeatFlag) != 0 ? 2 : 1;
+                int targetId = raw & ~DeathContinuationRepeatFlag;
                 var owner = secret.Controller;
                 if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, secret.Id, "", 0, 0));
                 secret[GameTag.REVEALED] = 1;
                 owner.GraveyardZone.Add(owner.SecretZone.Remove(secret));
-                if (!owner.BoardZone.IsFull && game.IdEntityDic.TryGetValue(targetId, out var target) && target is Minion dead)
-                    Generic.Copy(owner, secret, dead, Zone.PLAY, deathrattle: true,
-                        resummonHeraldFactor: HeraldRules.LatestDeathFactor(dead));
+                if (game.IdEntityDic.TryGetValue(targetId, out var target) && target is Minion dead)
+                    for (int i = 0; i < resurrections && !owner.BoardZone.IsFull; i++)
+                        Generic.Copy(owner, secret, dead, Zone.PLAY, deathrattle: true,
+                            resummonHeraldFactor: HeraldRules.LatestDeathFactor(dead));
                 if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
             }
             return true;

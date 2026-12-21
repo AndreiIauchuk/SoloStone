@@ -221,8 +221,20 @@ internal static class LocationTransformProof
         });
         Case("replay of played location", () => {
             var game = L.Game(); var p = game.Player1; var location = L.Play(p, "CORE_REV_990");
-            SpecificTask.TessGreymane.Process(game, p, p.Hero, null);
-            L.Check(p.BoardZone.GetLocations().Length == 1 && location.Zone == p.BoardZone, "legacy replay explicitly skips locations");
+            location[GameTag.DAMAGE] = 1;
+            L.Check(location.Card.Class != p.HeroClass, "Tess fixture uses an off-class location");
+            Core2026Proof.Play(game, p, "GIL_598");
+            var locations = p.BoardZone.GetLocations();
+            L.Check(locations.Length == 2 && locations[0] == location && locations[1].Card.Id == location.Card.Id
+                && locations[1].Durability == location.Card.Health && !locations[1].IsExhausted,
+                "Tess replays a fresh off-class location");
+        });
+        Case("location replay on full board", () => {
+            var game = L.Game(); var p = game.Player1; var location = L.Play(p, "CORE_REV_990");
+            while (p.BoardZone.FreeSpace > 1) L.Minion(p);
+            Core2026Proof.Play(game, p, "GIL_598");
+            L.Check(p.BoardZone.IsFull && p.BoardZone.GetLocations().Single() == location,
+                "Tess skips the location when no board slot is free");
         });
         if (failures.Count != 0) throw new AggregateException(failures);
     }

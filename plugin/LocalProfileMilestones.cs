@@ -7,7 +7,7 @@ public sealed partial class LocalProfile
 {
     // NPC world seams (spec S9). The plugin wires them to NpcWorldRuntime (LocalProfileNpcWorld.cs); tests may set fakes.
     // Null = legacy: no Legend numbers, no Challengers, deck-named opponents. A failing seam never blocks a settlement.
-    internal static Func<double, int, int?> NpcLegendNumber;            // (rating after, settled match count) -> Legend number
+    internal static Func<double, int, int?> NpcLegendNumber;            // (rating, settled match count) -> Legend number
     internal static Func<int, double> NpcLegendTopRating;               // settled match count -> #1 field rating
     internal static Func<string, IReadOnlyList<string>> NpcChallengers; // milestone id -> notable NPC ids of that band
     internal static Func<string, string> NpcDisplayName;                // NPC id -> display name
@@ -15,16 +15,6 @@ public sealed partial class LocalProfile
     private static T Seam<T>(Func<T> lookup) where T : class
     {
         try { return lookup(); } catch (Exception) { return null; }
-    }
-
-    // Legend numbers count the NPC field at the ranked match count after this settlement (the match is not yet in history).
-    // An abandoned match (RecoverInterrupted) never pays them: its grants would never be presented.
-    private static int? LegendNumberAfter(LocalProfileData next, LocalMatchRecord match)
-    {
-        if (match.Result == "Abandoned" || match.Ladder.StarsAfter < LadderRules.LegendIndex || !match.Ladder.RatingAfter.HasValue) return null;
-        string format = match.Mode == CasualRules.ClassicRanked ? ClassicFormat
-            : match.Mode == CasualRules.WildRanked ? WildFormat : StandardFormat;
-        return LegendNumberAt(match.Ladder.RatingAfter.Value, RankedMatches(next, format).Count + 1);
     }
 
     private static int? LegendNumberAt(double rating, int matchCount)
@@ -81,6 +71,21 @@ public sealed partial class LocalProfile
         next.MilestoneCatchUp = new LocalMilestoneCatchUp { Id = CreationReceiptId, TierRewards = granted, Acknowledged = true };
     }
 
+    internal const string ClassicLegendMilestone = "classic-legend";
+    internal static int LegendCardBack => LocalShop.LadderExclusiveCardBacks["Legend"];
+
+    internal static bool EarnedClassicLegend(LocalProfileData profile) =>
+        profile.ClassicLadderState?.LegendReached == true
+        || profile.ClassicLadderState?.FloorsRewarded?.Contains(ClassicLegendMilestone) == true;
+
+    private static bool RestoreClassicLegendCardBack(LocalProfileData profile)
+    {
+        if (!EarnedClassicLegend(profile) || profile.OwnedCardBacks == null
+            || profile.OwnedCardBacks.Contains(LegendCardBack)) return false;
+        profile.OwnedCardBacks.Add(LegendCardBack);
+        return true;
+    }
+
     private const int ClassicMilestoneGold = 50;
 
     private static List<LocalTierReward> SettleMilestones(LocalProfileData next, LocalMatchRecord match)
@@ -104,7 +109,13 @@ public sealed partial class LocalProfile
                 if (floor == "legend") {
                     var legendDeck = context.DeckSnapshot ?? new LocalLegendDeck { Legacy = true };
                     if (wild) next.WildLegendDeck = legendDeck;
-                    else next.ClassicLegendDeck = legendDeck;
+                    else
+                    {
+                        next.ClassicLegendDeck = legendDeck;
+                        if (RestoreClassicLegendCardBack(next))
+                            receipt.Grants.Add(new LocalTierGrant { Kind = LocalTierGrantKind.CardBack,
+                                Ref = LegendCardBack.ToString(CultureInfo.InvariantCulture), Count = 1 });
+                    }
                     receipt.Grants.Add(new LocalTierGrant { Kind = LocalTierGrantKind.LegendDeck, Ref = prefix + "legend", Count = 1 });
                 }
                 paid.Add(receipt);
@@ -112,7 +123,7 @@ public sealed partial class LocalProfile
             return paid;
         }
         var rewards = LocalLadderMilestones.Evaluate(match.Ladder.StarsBefore, match.Ladder.StarsAfter,
-            LegendNumberAfter(next, match), next.LadderState.FloorsRewarded, MilestoneCatalog.V1, context);
+            match.Result == "Abandoned" ? null : match.Ladder.LegendNumberAfter, next.LadderState.FloorsRewarded, MilestoneCatalog.V1, context);
         if (match.Ladder.LadderRuleVersion >= 2) {
             // Ladder receipts store floor indices, omit Legend, and report only new best floors.
             var expected = match.Ladder.FloorsReached.Select(floor => MilestoneCatalog.V1.Milestones.Single(m =>
@@ -149,7 +160,9 @@ public sealed partial class LocalProfile
                 throw new InvalidOperationException((wild ? "Wild" : "Classic") + " milestone receipt disagrees with the rank change.");
             foreach (var tier in match.TierRewards) {
                 bool legend = tier.MilestoneId == prefix + "legend";
-                if (!tier.FirstTime || tier.Grants.Count != (legend ? 3 : 2) ||
+                bool classicLegendBack = !wild && legend && tier.Grants.Any(g => g.Kind == LocalTierGrantKind.CardBack
+                    && g.Ref == LegendCardBack.ToString(CultureInfo.InvariantCulture) && g.Count == 1);
+                if (!tier.FirstTime || tier.Grants.Count != (legend ? 3 : 2) + (classicLegendBack ? 1 : 0) ||
                     !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.Gold && g.Ref == "gold" && g.Count == ClassicMilestoneGold) ||
                     !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.Pack && g.Ref == packType && g.Count == 1) ||
                     legend && !tier.Grants.Any(g => g.Kind == LocalTierGrantKind.LegendDeck && g.Ref == prefix + "legend" && g.Count == 1))

@@ -262,9 +262,91 @@ internal static partial class Program
         }
     }
 
+    // Retail build-37.2 keeps every Morbid Swarm branch on the wire while at least one is playable,
+    // with the unplayable branch carrying its PlayError; admission must reject that branch.
+    private static void MorbidSwarmSubOptionErrors()
+    {
+        (NativeMatch match, Capture capture, Controller p, IPlayable card) Fixture()
+        {
+            var capture = new Capture();
+            var match = new NativeMatch(capture.Send, "mage", "mage", 1337) {
+                Encounter = new EncounterSpec { PlayerHero = "HERO_06", PlayerDeck = Enumerable.Repeat("CS2_182", 29).Append("EDR_813").ToArray(),
+                    NpcHero = "LOOTA_BOSS_18h", NpcDeck = GiantRatDeck.Split(','), FirstPlayer = 1, MissionId = 2663 }
+            };
+            match.Start();
+            match.SendChoices(capture.Last<EntityChoices>(17).Id, new List<int>());
+            var p = match.Game.Player1;
+            p.BaseMana = 10; p.UsedMana = 0;
+            var card = p.HandZone.FirstOrDefault(c => c.Card.Id == "EDR_813") ?? Generic.Draw(p, p.DeckZone.Single(c => c.Card.Id == "EDR_813"));
+            return (match, capture, p, card);
+        }
+
+        // Under two Corpses: both branches advertised, damage carries REQ_MINIMUM_CORPSES=133 param 2.
+        {
+            var (match, capture, p, card) = Fixture();
+            CorpseRules.Gain(p, 1);
+            EngineEntity.FromCard(p.Opponent, Cards.FromId("CS2_182"), zone: p.Opponent.BoardZone);
+            var options = PublishOptions(match, capture);
+            int index = options.Options.FindIndex(o => o.MainOption?.Id == card.Id);
+            var subs = options.Options[index].SubOptions;
+            Check(subs.Count == 2, "low corpses still advertise both sub-options");
+            int ants = subs.FindIndex(s => match.Game.IdEntityDic[s.Id].Card.Id == "EDR_813a");
+            int damage = subs.FindIndex(s => match.Game.IdEntityDic[s.Id].Card.Id == "EDR_813b");
+            Check(ants == 0 && damage == 1, "Ants precedes the damage branch");
+            Check(subs[ants].PlayError == 0 && subs[ants].PlayErrorParam == 0, "playable Ants carry no error");
+            Check(subs[damage].PlayError == 133 && subs[damage].PlayErrorParam == 2, "unfunded damage carries REQ_MINIMUM_CORPSES 133/2");
+            bool rejected = false;
+            try { match.ValidateOption(options.Id, index, 0, damage, 0); }
+            catch (ArgumentException) { rejected = true; }
+            Check(rejected, "ValidateOption rejects the disabled damage branch");
+            Check(match.ValidateOption(options.Id, index, 0, ants, 0) != null, "ValidateOption accepts Ants");
+        }
+        // Funded damage with only an Elusive minion: damage carries REQ_TARGET_TO_PLAY=11 param 0.
+        {
+            var (match, capture, p, card) = Fixture();
+            CorpseRules.Gain(p, 5);
+            var elusive = (Minion)EngineEntity.FromCard(p.Opponent, Cards.FromId("CS2_182"), zone: p.Opponent.BoardZone);
+            elusive.CantBeTargetedBySpells = true;
+            var options = PublishOptions(match, capture);
+            int index = options.Options.FindIndex(o => o.MainOption?.Id == card.Id);
+            var subs = options.Options[index].SubOptions;
+            Check(subs.Count == 2, "Elusive board still advertises both sub-options");
+            int ants = subs.FindIndex(s => match.Game.IdEntityDic[s.Id].Card.Id == "EDR_813a");
+            int damage = subs.FindIndex(s => match.Game.IdEntityDic[s.Id].Card.Id == "EDR_813b");
+            Check(subs[ants].PlayError == 0, "Elusive fallback keeps Ants clean");
+            Check(subs[damage].PlayError == 11 && subs[damage].PlayErrorParam == 0, "Elusive-only board carries REQ_TARGET_TO_PLAY 11/0");
+            bool rejected = false;
+            try { match.ValidateOption(options.Id, index, 0, damage, 0); }
+            catch (ArgumentException) { rejected = true; }
+            Check(rejected, "ValidateOption rejects the Elusive-gated damage branch");
+        }
+        // Funded damage with a full friendly board: Ants carries REQ_NUM_MINION_SLOTS=12 param 1, damage plays.
+        {
+            var (match, capture, p, card) = Fixture();
+            for (int i = 0; i < 7; i++) EngineEntity.FromCard(p, Cards.FromId("CS2_182"), zone: p.BoardZone);
+            var victim = (Minion)EngineEntity.FromCard(p.Opponent, Cards.FromId("CS2_182"), zone: p.Opponent.BoardZone);
+            CorpseRules.Gain(p, 5);
+            var options = PublishOptions(match, capture);
+            int index = options.Options.FindIndex(o => o.MainOption?.Id == card.Id);
+            var subs = options.Options[index].SubOptions;
+            Check(subs.Count == 2, "full board still advertises both sub-options");
+            int ants = subs.FindIndex(s => match.Game.IdEntityDic[s.Id].Card.Id == "EDR_813a");
+            int damage = subs.FindIndex(s => match.Game.IdEntityDic[s.Id].Card.Id == "EDR_813b");
+            Check(subs[damage].PlayError == 0 && subs[damage].Targets.Single(t => t.Id == victim.Id).PlayError == 0, "funded damage stays clean with a legal target");
+            Check(subs[ants].PlayError == 12 && subs[ants].PlayErrorParam == 1, "full board carries REQ_NUM_MINION_SLOTS 12/1");
+            bool rejected = false;
+            try { match.ValidateOption(options.Id, index, 0, ants, 0); }
+            catch (ArgumentException) { rejected = true; }
+            Check(rejected, "ValidateOption rejects the full-board Ants branch");
+            match.SendOption(options.Id, index, victim.Id, damage, 0);
+            Check(victim.Damage == 4 && CorpseRules.Available(p) == 3, "chosen damage branch pays two Corpses for four");
+        }
+    }
+
     private static void ChoiceAdmission()
     {
         RecreatedBranchClearsParent();
+        MorbidSwarmSubOptionErrors();
         AssembleAdmission();
         int cards = 0, clicks = 0;
         TransformedKun();

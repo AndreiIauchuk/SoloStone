@@ -68,8 +68,10 @@ public static class DoomedMinionTests
         Check(tried > 1000, "the sweep must reach most enchantments: " + tried + "/" + enchantments.Length);
         var detected = new HashSet<string>(enchantments.Where(c => DoomedMinions.EnchantmentDooms(c.Id)).Select(c => c.Id));
         // Not self-destroys: two control swaps that return the minion to its owner at end of turn (Shadow Madness and a
-        // sibling) and two bare-attach artifacts whose scripted numbers are unset in this harness.
-        var other = new HashSet<string> { "CFM_603e", "EX1_334e", "CFM_063e", "ICC_827e" };
+        // sibling), two bare-attach artifacts whose scripted numbers are unset in this harness, and Curse of Flame
+        // (ULDA_BOSS_67p2e), which deals 5 damage to all characters on its creator's turn (killing the 5-health Yeti in this
+        // harness) rather than self-destroying its bearer.
+        var other = new HashSet<string> { "CFM_603e", "EX1_334e", "CFM_063e", "ICC_827e", "ULDA_BOSS_67p2e" };
         var missed = died.Except(detected).Except(other).ToArray();
         Check(missed.Length == 0, "an enchantment the engine destroys its minion with is not detected: " + string.Join(",", missed));
         var wrong = detected.Except(died).ToArray();
@@ -81,7 +83,7 @@ public static class DoomedMinionTests
         Check(detected.Count == 10, "detected set: " + string.Join(",", detected.OrderBy(x => x)));
         // Frail Ghoul and the optional Classic Force of Nature Treant both expire at end of turn.
         var own = Cards.All.Where(c => c.Type == CardType.MINION && DoomedMinions.Dooms(c.Power?.Trigger, false)).Select(c => c.Id).ToArray();
-        var expected = ClassicAiValues.Available ? new[] { "HERO_11bpt", "VAN_EX1_tk9" } : new[] { "HERO_11bpt" };
+        var expected = ClassicAiValues.Available ? new[] { "HERO_11bpt", "VAN_EX1_tk9b" } : new[] { "HERO_11bpt" };
         Check(new HashSet<string>(own).SetEquals(expected), "printed self-destroy minions: " + string.Join(",", own));
     }
 

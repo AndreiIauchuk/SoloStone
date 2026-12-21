@@ -52,6 +52,28 @@ internal static partial class Program
         }
     }
 
+    private static void TombsMirageFairView()
+    {
+        var game = NativeTailGame();
+        var boss = game.Player2;
+        boss.AddHeroAndPower(Cards.FromId("ULDA_BOSS_62h"), Cards.FromId("ULDA_BOSS_62p"));
+        Check(game.Process(EndTurnTask.Any(game.Player1)), "Mirage boss turn");
+        Check(game.Process(HeroPowerTask.Any(boss)), "Mirage creates a private pair");
+        var pair = PayloadRules.Entries(boss.Hero.HeroPower).Single();
+        int original = pair[PayloadRules.Link], copy = pair[PayloadRules.Recipient];
+        Check(original != 0 && copy != 0 && original != copy, "Mirage has two real members");
+
+        foreach (var viewer in new[] { game.Player1, boss })
+        {
+            var fair = FairBotState.Create(game, viewer.PlayerId, 17, DeckStyle.Tempo);
+            var view = (Game)typeof(FairBotState).GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(fair);
+            var power = view.Player2.Hero.HeroPower;
+            Check(power[GameTag.TAG_SCRIPT_DATA_ENT_1] == 0 && power[GameTag.TAG_SCRIPT_DATA_ENT_2] == 0
+                && power[GameTag.TAG_SCRIPT_DATA_NUM_1] == 0, "Mirage publishes no pair or curse tags in either fair view");
+            Check(PayloadRules.Entries(power).Length == 0, "Mirage payload is absent from both fair views");
+        }
+    }
+
     private static SabberStoneCore.Model.Game NativeTailGame(bool timed=false)
     {
         var deck=Enumerable.Repeat(Cards.FromId("CS2_182"),30).ToList();if(timed)deck[0]=Cards.FromId("CS3_035");

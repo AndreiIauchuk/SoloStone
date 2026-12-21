@@ -67,6 +67,13 @@ namespace SabberStoneCore.Model.Entities
 			Game.IdEntityDic.TryGetValue(this[GameTag.PARENT_CARD], out var parent)
 			&& parent.Card.Type == CardType.MINION && parent.Card.ChooseOne;
 
+		// Omega Mind affects damage while Mind Meld is active, including spells already in play.
+		public override bool HasLifeSteal
+		{
+			get => base.HasLifeSteal || CardSets.Standard.BoomsdayCardsGen.GrantsSpellLifesteal(Controller);
+			set => base.HasLifeSteal = value;
+		}
+
 		/// <summary>
 		/// Gets a value indicating whether this entity is playable by the player. Some entities require specific
 		/// requirements before they can be played. This method will process the requirements and produce

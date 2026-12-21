@@ -137,6 +137,7 @@ internal static class PluginSourcePins
             failures.Add("the idle-kick guard must stay trivial and off (InactivePlayerKicker.Update calls it every frame, #185 review)");
         DeckImportPins(root, failures);
         RunModePins(root, failures);
+        WeaponDurabilityAndHandPositionPins(root, failures);
         CollectionUiPins(root, failures);
         ArenaV02Pins(root, failures);
         FeatsDrawerPins(root, failures);
@@ -276,9 +277,21 @@ internal static class PluginSourcePins
             "Hook(harmony, typeof(Options), \"SetBool\", nameof(MarkRemoveCardTipSeen), new[] { typeof(Option), typeof(bool) })",
             "Required(typeof(CollectionManager), \"FilterOutCardWithCoreOrWondersCounterparts\", new[] { typeof(List<CollectibleCard>) })",
             "nameof(MergeClassicReprints)",
+            "\"OnDeckBoxVisualOut\"",
             "(id, premium) => listed.TryGetValue((id, premium), out int owned) ? owned : -1",
             "Profile?.SeenRemoveCardTip ?? false" })
             if (!probe.Contains(required)) failures.Add("Collection UI fix lost its wiring: " + required);
+        string editor = File.ReadAllText(Path.Combine(root, "plugin/NativeDeckEditor.cs"));
+        string hoverOut = editor.Split("private static void HideStarterDeleteButton(").Last().Split("private static void StarterDeleteConfirmText(")[0];
+        if (!hoverOut.Contains("!input.InputIsOver(__0.m_deleteButton.gameObject)", StringComparison.Ordinal)
+            || !hoverOut.Contains("__0.ShowDeleteButton(false)", StringComparison.Ordinal))
+            failures.Add("loaner mouse-out must hide the delete button and allow moving onto the button");
+        string reorder = editor[editor.IndexOf("private static bool ReorderLocalDrafts(", StringComparison.Ordinal)..];
+        if (!reorder.Split("ExpectedRanks()")[0].Contains("DraggingDeckBox != null", StringComparison.Ordinal))
+            failures.Add("ordinary tile releases must skip reorder validation while the edited deck differs from its base");
+        if (!probe.Contains("nameof(KeepDraftEditorAfterFailedSave)", StringComparison.Ordinal)
+            || !editor.Contains("throw new DraftSaveFailure(error)", StringComparison.Ordinal))
+            failures.Add("a refused Done must keep the draft editor open for correction");
         string profile = File.ReadAllText(Path.Combine(root, "plugin/LocalProfile.cs"));
         foreach (string required in new[] { "public bool SeenRemoveCardTip", "public bool MarkRemoveCardTipSeen()",
             "SeenRemoveCardTip = data.SeenRemoveCardTip" })
@@ -312,6 +325,42 @@ internal static class PluginSourcePins
         int change = awake.IndexOf("__instance.ChangeSubScene(Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL);", StringComparison.Ordinal);
         if (reset < 0 || change < reset || runs.Contains("ResetSubScene(Assets.AdventureData.Adventuresubscene.", StringComparison.Ordinal))
             failures.Add("Dungeon Run: the adventure scene must reach the run screen by ResetSubScene() then ChangeSubScene; a reset straight onto it empties the client's subscene back stack");
+        if (!Body(runs, "internal static bool IsVisible(").Contains("definition?.Enabled != true", StringComparison.Ordinal)
+            || !Body(runs, "private static void StartFight(").Contains("profile.CanPlayRunScenario(definition, missionId, difficulty)", StringComparison.Ordinal)
+            || !Body(runs, "internal static void Write(").Contains("definition.RequireEnabled();", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: pause and chapter checks must cover the menu, direct start and save callbacks");
+        if (!Body(runs, "private static void OpenRun(").Contains("definition.Entry(", StringComparison.Ordinal)
+            || awake.IndexOf("RunTarget.ChapterBook", StringComparison.Ordinal) < reset
+            || !awake.Contains("__instance.ChangeSubSceneToSelectedAdventure()", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: resolve re-entry from the profile and reset the subscene before opening a chapter book");
+        // Review #534: the Adventure Chooser enters through the client's own step into the selected adventure, which never
+        // reads the save. Its prefix routes by the tested RunDefinition.ClientEntryOverride: the crawl for a chapter run on
+        // display, the Modes screen for an adventure that cannot be opened, and the client's own step otherwise.
+        string choose = Body(runs, "private static bool ChooseSelectedAdventure(");
+        int chooseVisible = choose.IndexOf("IsVisible(definition)", StringComparison.Ordinal);
+        int chooseRoute = choose.IndexOf("definition.ClientEntryOverride((int)mode, mode == AdventureModeDbId.BONUS_CHALLENGE, LocalLadder.Profile?.RunOf(definition, RunCatalog.DifficultyForMode(definition, (int)mode)))", StringComparison.Ordinal);
+        int chooseClient = choose.IndexOf("if (target == null) return true;", StringComparison.Ordinal);
+        if (!runs.Contains("harmony.Patch(AccessTools.Method(typeof(AdventureConfig), \"ChangeSubSceneToSelectedAdventure\"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(ChooseSelectedAdventure)));", StringComparison.Ordinal)
+            || !choose.Contains("if (!Enabled || choosingAdventure) return true;", StringComparison.Ordinal)
+            || !choose.Contains("RunCatalog.ForAdventure((int)__instance.GetSelectedAdventure())", StringComparison.Ordinal)
+            || chooseVisible < 0 || chooseRoute < chooseVisible || chooseClient < chooseRoute
+            || !choose.Contains(": RunTarget.None;", StringComparison.Ordinal)
+            || !choose.Contains("if (target == RunTarget.None && __instance.CurrentSubScene != Assets.AdventureData.Adventuresubscene.CHOOSER) return true;", StringComparison.Ordinal)
+            || !choose.Contains("__instance.ChangeSubScene(Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL);", StringComparison.Ordinal)
+            || !choose.Contains("NativeModesMenu.Open();", StringComparison.Ordinal)
+            || !choose.Contains("finally { choosingAdventure = false; }", StringComparison.Ordinal)
+            || choose.Contains("ChangeSubSceneToSelectedAdventure", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: the Adventure Chooser's step into an adventure must follow RunDefinition.ClientEntryOverride, without re-entering itself");
+        // Review of #534: the chooser opens whenever the visible adventures offer more than one way in, a bonus challenge
+        // counting as one (RunCatalog.UsesChooser, tested in tests/progression), so pausing Dungeon Run leaves Monster Hunt's
+        // bonus challenge reachable. Opening, the scene fallback and every Back follow that one rule.
+        if (!runs.Contains("private static bool UseChooser => RunCatalog.UsesChooser(VisibleDefinitions());", StringComparison.Ordinal)
+            || !Body(runs, "internal static void Open(").Contains("if (UseChooser)", StringComparison.Ordinal)
+            || !Body(runs, "internal static void SceneLoaded(").Contains("if (!UseChooser && Current is { } single", StringComparison.Ordinal)
+            || !Body(runs, "private static bool DisplayBack(").Contains("if (UseChooser)", StringComparison.Ordinal)
+            || !Body(runs, "private static bool NavigateBack(").Contains("if (UseChooser)", StringComparison.Ordinal)
+            || !Body(runs, "private static bool RetireAnswered(").Contains("if (UseChooser)", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: open the chooser by RunCatalog.UsesChooser, so a lone adventure's bonus challenge stays reachable");
         // The client's own Back answers only for a display that is up, is the current subscene, and is not changing over.
         string back = Body(runs, "private static bool NavigateBack(");
         int showing = back.IndexOf("CurrentSubScene != Assets.AdventureData.Adventuresubscene.DUNGEON_CRAWL", StringComparison.Ordinal);
@@ -324,7 +373,7 @@ internal static class PluginSourcePins
             || !runs.Contains("postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireSupported))", StringComparison.Ordinal)
             || !support.Contains("RunCatalog.ForAdventure(__instance.AdventureId)", StringComparison.Ordinal)
             || !support.Contains("if (definition == null || !IsVisible(definition)) return;", StringComparison.Ordinal)
-            || !support.Contains("__result = __instance.AdventureId == definition.Client.Adventure && __instance.ModeId == definition.Client.Mode;", StringComparison.Ordinal))
+            || !support.Contains("__result = RunCatalog.ForSelection(__instance.AdventureId, __instance.ModeId) != null;", StringComparison.Ordinal))
             failures.Add("Dungeon Run: the Retire getter must preserve native support and enable it only for the enabled run's adventure and mode");
         // Retire saves first: the screen is left only once the save answered, so a refused save leaves Retire to be chosen again.
         string retire = Body(runs, "private static bool RetireAnswered(");
@@ -332,10 +381,21 @@ internal static class PluginSourcePins
             || !runs.Contains("AccessTools.Method(typeof(AdventureDungeonCrawlDisplay), \"HandleRetireSuccessOrFail\")", StringComparison.Ordinal)
             || !runs.Contains("\"OnRetirePopupResponse\"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(RetireAnswered))", StringComparison.Ordinal))
             failures.Add("Dungeon Run: Retire must save before the screen is left, with the client's own failure handling for a refused save");
+        string book = Body(runs, "private static bool ReturnToChapterBook(");
+        int resetBook = book.IndexOf("config.ResetSubScene();", StringComparison.Ordinal);
+        int saved = retire.IndexOf("if (saved)", StringComparison.Ordinal);
+        int retiredBook = retire.IndexOf("if (ReturnToChapterBook())", StringComparison.Ordinal);
+        if (!Body(runs, "internal static bool IsVisible(").Contains("?.DungeonCrawlSelectChapter != true", StringComparison.Ordinal)
+            || !book.Contains("definition.Entry(LocalLadder.Profile?.RunOf(definition, ShownDifficulty), difficulty: ShownDifficulty) != RunTarget.ChapterBook", StringComparison.Ordinal)
+            || resetBook < 0 || book.IndexOf("config.ChangeSubScene(Assets.AdventureData.Adventuresubscene.LOCATION_SELECT)", StringComparison.Ordinal) < resetBook
+            || saved < 0 || retiredBook < saved || retiredBook > retire.IndexOf("if (UseChooser)", StringComparison.Ordinal)
+            || !Body(runs, "private static bool DisplayBack(").Contains("if (ReturnToChapterBook())", StringComparison.Ordinal)
+            || !back.Contains("if (ReturnToChapterBook())", StringComparison.Ordinal))
+            failures.Add("Solo Adventures: chapter modes need a picker, and both Back handlers and a saved retirement must restore the book before the chooser");
         string sceneRewards = Body(runs, "private static void QueueSceneRewards(");
         if (!Body(runs, "internal static void SceneLoaded(").Contains("QueueSceneRewards(config);", StringComparison.Ordinal)
-            || !sceneRewards.Contains("NextRunReward(VisibleDefinitions(), Shown,", StringComparison.Ordinal)
-            || !sceneRewards.Contains("chooser: config.CurrentSubScene == Assets.AdventureData.Adventuresubscene.CHOOSER", StringComparison.Ordinal)
+            || !sceneRewards.Contains("profile.NextRunReward(new[] { definition }, definition, chooser, bonus,", StringComparison.Ordinal)
+            || !sceneRewards.Contains("bool chooser = config.CurrentSubScene == Assets.AdventureData.Adventuresubscene.CHOOSER", StringComparison.Ordinal)
             || !Body(runs, "private static void RunPresented(").Contains("QueueSceneRewards(config);", StringComparison.Ordinal))
             failures.Add("Solo Adventures must check the visible modes for rewards when the chooser opens and after dismissal");
         string guestPickerDestroyed = Body(runs, "private static void ForgetGuestPickerNavigation(");
@@ -357,7 +417,7 @@ internal static class PluginSourcePins
         string write = Body(runs, "internal static void Write(");
         if (!present.Contains("!NativeUIProbe.SceneSettled", StringComparison.Ordinal)
             || !present.Contains("waiting.AfterRetire && mode == SceneMgr.Mode.GAME_MODE", StringComparison.Ordinal)
-            || !write.Contains("QueueRunRewards(definition, afterRetire: true)", StringComparison.Ordinal))
+            || !write.Contains("QueueRunRewards(definition, afterRetire: true, difficulty: difficulty)", StringComparison.Ordinal))
             failures.Add("Dungeon Run: a saved Retire must allow rewards on the settled Modes screen");
         string presentation = Body(runs, "private sealed class RunRewardPresentation");
         if (!presentation.Contains("reward is null && Time.realtimeSinceStartup - loadStarted > LoadTimeoutSeconds", StringComparison.Ordinal)
@@ -376,7 +436,7 @@ internal static class PluginSourcePins
             || !presentation.Contains("reward.RegisterClickListener(Dismiss);", StringComparison.Ordinal)
             || !presentation.Contains("reward.EnableClickCatcher(true);", StringComparison.Ordinal)
             || !presentation.Contains("clicked.RegisterHideListener(OnHidden, null);", StringComparison.Ordinal)
-            || !presentation.Contains("RunPresented(request.Definition, receiptIds, backs);", StringComparison.Ordinal))
+            || !presentation.Contains("RunPresented(request.Definition, request.Difficulty, receiptIds, backs);", StringComparison.Ordinal))
             failures.Add("Dungeon Run: preserve native click handling and acknowledge the batch after dismissal.");
         // A run fight marker whose rollback the save refused refuses every match start until a relaunch: each start and each
         // scene change rolls it back first, and a refused run write is a failed save, not a blocked UI.
@@ -384,6 +444,18 @@ internal static class PluginSourcePins
             || !Body(probe, "public static void Navigate(").Contains("NativeRunModes.FlushFailedStart();", StringComparison.Ordinal)
             || !Body(probe, "private static bool SavePreferences(").Contains("NativeRunModes.TryWrite(request)", StringComparison.Ordinal))
             failures.Add("Dungeon Run: every match start and every scene change must roll back a refused run fight marker first (FlushFailedStart), and a refused run write is answered as a failed save (TryWrite)");
+
+        // A batch that writes a paused adventure's key is refused whole before its first write (#534 review): no preference
+        // or run write in it is committed, and it is answered as a failed save.
+        string savePreferences = Body(probe, "private static bool SavePreferences(");
+        int pausedBatch = savePreferences.IndexOf("if (valid && RunCatalog.WritesPausedRun(__0.Select(r => (int)r.Key)))", StringComparison.Ordinal);
+        int writeLoop = savePreferences.IndexOf("else if (valid) foreach (var request in __0)", StringComparison.Ordinal);
+        int refused = pausedBatch < 0 ? -1 : savePreferences.IndexOf("valid = false;", pausedBatch, StringComparison.Ordinal);
+        if (pausedBatch < 0 || refused < pausedBatch || writeLoop < refused
+            || savePreferences.IndexOf("SaveLocal(request);", StringComparison.Ordinal) < writeLoop
+            || savePreferences.IndexOf("NativeRunModes.TryWrite(request)", StringComparison.Ordinal) < writeLoop
+            || savePreferences.IndexOf("EnsurePreference(request.Key);", StringComparison.Ordinal) < writeLoop)
+            failures.Add("Solo Adventures: a save batch that writes a paused adventure's key must be refused whole before any request in it is written");
 
         string scoop = Body(results, "private static void BeforeScoopShow(");
         string presentXp = Body(runs, "internal static bool PresentFightXp(");
@@ -394,9 +466,18 @@ internal static class PluginSourcePins
             || !presentXp.Contains("if (!TrySettleFight() || !(fightXp is { } xp)) return false;", StringComparison.Ordinal)
             || !presentXp.Contains("PublishHeroXp(xp.Hero, xp.ClassXpBefore, xp.ClassXpAfter)", StringComparison.Ordinal)
             || !settle.Contains("out RunFightXp xp, additions,", StringComparison.Ordinal)
-            || !settle.Contains("conceded: outcome.Conceded, debugFight: match.DebugScenario != null || match.NpcConcededForTest);\n            fightXp = xp;", StringComparison.Ordinal)
+            || !settle.Contains("conceded: outcome.Conceded, debugFight: debugFight, remainingBossHealth: bossHealth, edits: edits, counterDeltas: counters);\n            fightXp = xp;", StringComparison.Ordinal)
             || !continued.Contains("if (!TrySettleFight())", StringComparison.Ordinal))
             failures.Add("Dungeon Run: the scoop needs committed XP and Continue must retry an unsaved result");
+
+        // Run victory refreshes hero-skin ownership at once but keeps the pet snapshot silent: the end-of-fight pet
+        // moment (PresentRunFight on Continue) fires the XP event itself, so an earlier refresh must not re-queue the
+        // XP bar or level-up scrolls from a cache diff.
+        string cosmeticsFile = File.ReadAllText(Path.Combine(root, "plugin/NativeCosmetics.cs"));
+        if (!settle.Contains("NativeUIProbe.RefreshCosmetics(notifyPetXp: false);", StringComparison.Ordinal)
+            || !Body(cosmeticsFile, "public static void RefreshCosmetics(bool notifyPetXp)").Contains("RefreshPets(notifyPetXp);", StringComparison.Ordinal)
+            || !runs.Contains("NativePetMoment.PresentRunFight", StringComparison.Ordinal))
+            failures.Add("Run victory must refresh cosmetics with notifyPetXp:false forwarded to RefreshPets; the end-of-fight pet moment fires the XP event itself");
 
         string heroXp = Body(probe, "internal static bool PublishHeroXp(");
         if (!Body(probe, "internal static bool PublishResultsHeroLevels(").Contains("return PublishHeroXp(", StringComparison.Ordinal)
@@ -605,5 +686,22 @@ internal static class PluginSourcePins
             failures.Add("the copy observer must keep and log only a deck code, never other clipboard text");
         foreach (string forbidden in new[] { "systemCopyBuffer =", "CopyToClipboard" })
             if (hooks.Contains(forbidden, StringComparison.Ordinal)) failures.Add("the share observer must never write the clipboard: " + forbidden);
+    }
+
+    private static void WeaponDurabilityAndHandPositionPins(string root, List<string> failures)
+    {
+        string bridge = File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs"));
+        foreach (string required in new[] {
+            "NativeWeaponDurabilityGate.Initialize(harmony, logger);",
+            "NativeWeaponDurabilityGate.Update(OwnsLiveMatch, matchId);",
+            "NativeWeaponDurabilityGate.ResetMatch();" })
+            if (!bridge.Contains(required, StringComparison.Ordinal))
+                failures.Add("ClientBridge lost weapon durability gate wiring: " + required);
+        string probe = File.ReadAllText(Path.Combine(root, "plugin/OfflineProbe.cs"));
+        foreach (string required in new[] {
+            "NativeWeaponDurabilityGate.ApplicationPause(paused);",
+            "NativeWeaponDurabilityGate.ApplicationFocus(focused);" })
+            if (!probe.Contains(required, StringComparison.Ordinal))
+                failures.Add("OfflineProbe lost weapon durability gate focus forwarding: " + required);
     }
 }

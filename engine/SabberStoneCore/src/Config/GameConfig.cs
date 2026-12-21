@@ -228,6 +228,9 @@ namespace SabberStoneCore.Config
         // Replays recorded before branch effects and native hero-power sub-options.
         internal bool LegacyChoiceResolution { get; set; }
 
+        // Journals recorded before #574 shuffled each replaced card back immediately.
+        internal bool LegacyMulliganOrder { get; set; }
+
 		// Set by Game.MarkSearchCopy on an NPC's search copy; MemberwiseClone carries it to every clone of that copy.
 		internal bool SearchCopy { get; set; }
 
@@ -253,6 +256,21 @@ namespace SabberStoneCore.Config
 			Player1StartingBoard?.Count > 0 || Player2StartingBoard?.Count > 0 ||
 			Player1StartingHand?.Count > 0 || Player2StartingHand?.Count > 0 ||
 			Player1StartingWeapon != null || Player2StartingWeapon != null;
+
+        [field: NonSerialized]
+        public Action<Game> PreOpeningSetup { get; set; }
+        [field: NonSerialized]
+        public Action<Game> OpeningChoice { get; set; }
+        public int Player1RunLastSlot { get; set; }
+        public int[] Player1RunSlotIds { get; set; }
+        public int[] Player1RunPassiveSlotIds { get; set; }
+        public string[][] Player1RunEnchantments { get; set; }
+        public Card Player1HeroPower { get; set; }
+        public Card Player2HeroPower { get; set; }
+        public bool ForceFirstPlayer { get; set; }
+        public bool Player1SkipOpeningDraws { get; set; }
+        public bool Player2SkipOpeningDraws { get; set; }
+        public int Player1ExtraOpeningDraws { get; set; }
 
 		/// <summary>Player 1 hero's starting Health; 0 keeps the hero card's own.</summary>
 		[field: NonSerialized]

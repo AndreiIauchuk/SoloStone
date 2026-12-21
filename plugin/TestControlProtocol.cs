@@ -313,12 +313,13 @@ internal sealed class ControlRequest
             case "sandbox-stage": extras = "matchId scenario"; Text("matchId"); ScenarioText(); break;
 #endif
             case "entity-drag":
-                extras = "matchId optionsId entityId target position click"; Text("matchId"); Integer("optionsId", 0); Integer("entityId", 1);
+                extras = "matchId optionsId entityId target position click opposing"; Text("matchId"); Integer("optionsId", 0); Integer("entityId", 1);
                 // click: press and release on the source itself (an untargeted board location); exclusive with a destination.
                 if (Has("click")) { Integer("click", 1, 1); if (Has("target") || Has("position")) throw new FormatException("click excludes target and position"); }
                 else if (Has("target") == Has("position")) throw new FormatException("Supply target, position or click");
                 if (Has("target")) Integer("target", 1);
                 if (Has("position")) Integer("position", 1, 7);
+                if (Has("opposing")) { Integer("opposing", 1, 1); if (!Has("position")) throw new FormatException("opposing requires position"); }
                 break;
             case "pet-log": extras = "after"; if (Has("after")) Integer("after", 0); break;
             case "fx":

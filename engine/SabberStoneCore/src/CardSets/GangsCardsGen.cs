@@ -12,10 +12,13 @@
 // GNU Affero General Public License for more details.
 #endregion
 using System.Collections.Generic;
+using System.Linq;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Auras;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Conditions;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks;
 using SabberStoneCore.Tasks.SimpleTasks;
@@ -790,7 +793,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			// Text: [x]  <b>Battlecry:</b> If your deck has
 			//       no duplicates, your Hero
-			//        Power costs (0) this game.
+			//        Power costs (1) this game.
 			// --------------------------------------------------------
 			// GameTag:
 			// - ELITE = 1
@@ -801,7 +804,7 @@ namespace SabberStoneCore.CardSets
 				InfoCardId = "CFM_020e",
 				PowerTask = ComplexTask.Create(
 					new ConditionTask(EntityType.SOURCE, SelfCondition.IsNoDupeInDeck),
-					new AddEnchantmentTask("CFM_020e", EntityType.CONTROLLER))
+					new FlagTask(true, new AddEnchantmentTask("CFM_020e", EntityType.CONTROLLER)))
 			}));
 
 			// ---------------------------------------- MINION - PRIEST
@@ -821,9 +824,9 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_605", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.Create(
-					new ConditionTask(EntityType.SOURCE, SelfCondition.IsDragonInHand, SelfCondition.IsOpDeckNotEmpty),
+					new ConditionTask(EntityType.SOURCE, new SelfCondition(LegacyPoweredUpRules.HoldingDragon), SelfCondition.IsOpDeckNotEmpty),
 					new FlagTask(true, new DiscoverTask(DiscoverType.OP_DECK)))
-			}));
+			}) { Configure = card => card.PoweredUpWhen(LegacyPoweredUpRules.HoldingDragon) });
 
 			// ---------------------------------------- MINION - PRIEST
 			// [CFM_606] Mana Geode - COST:2 [ATK:2/HP:3]
@@ -1999,7 +2002,6 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("CFM_621", new CardDef(new[] {"CFM_621t11","CFM_621t12","CFM_621t13"}, new Power
 			{
-				// TODO [CFM_621] Kazakus && Test: Kazakus_CFM_621
 				PowerTask = ComplexTask.Create(
 					new ConditionTask(EntityType.SOURCE, SelfCondition.IsNoDupeInDeck),
 					new FlagTask(true, new PotionGenerating()))
@@ -2320,16 +2322,8 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("CFM_672", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_IF_AVAILABLE,0},{PlayReq.REQ_MINION_TARGET,0},{PlayReq.REQ_FRIENDLY_TARGET,0}}, new Power
 			{
-				PowerTask = ComplexTask.Create(
-					new ConditionTask(EntityType.SOURCE, SelfCondition.HasMinionInDeck()),
-					new FlagTask(true, ComplexTask.Create(
-					new IncludeTask(EntityType.DECK),
-					new FilterStackTask(SelfCondition.IsMinion),
-					new RandomTask(1, EntityType.STACK),
-					new RemoveFromDeck(EntityType.STACK),
-					new MoveToDeck(EntityType.TARGET),
-					new SummonTask())))
-			}));
+				PowerTask = new CustomTask(SwapGoyaMinions)
+			}) { Configure = card => card.TargetingAvailabilityPredicate = (owner, _) => HasGoyaDeckMinion(owner) });
 
 			// --------------------------------------- MINION - NEUTRAL
 			// [CFM_685] Don Han'Cho
@@ -2458,18 +2452,22 @@ namespace SabberStoneCore.CardSets
 			// GameTag:
 			// - ELITE = 1
 			// --------------------------------------------------------
+			// #546: each player's draws are their own chain. An EnqueueNumberTask of zero returns STOP, which would end a
+			// single flat chain there, so one full hand used to keep the other player from drawing at all.
 			cards.Add("CFM_808", new CardDef(new Power
 			{
 				Trigger = new Trigger(TriggerType.ATTACK)
 				{
 					TriggerSource = TriggerSource.SELF,
-					SingleTask = ComplexTask.Create(new FuncNumberTask(p =>
-						{
-							Controller controller = p.Controller;
-							int diffHands = 3 - controller.HandZone.Count;
-							return diffHands > 0 ? diffHands : 0;
-						}),
-						new EnqueueNumberTask(new DrawTask()),
+					SingleTask = ComplexTask.Create(
+						ComplexTask.Create(new FuncNumberTask(p =>
+							{
+								Controller controller = p.Controller;
+								int diffHands = 3 - controller.HandZone.Count;
+								return diffHands > 0 ? diffHands : 0;
+							}),
+							new EnqueueNumberTask(new DrawTask())),
+						// Keep the two draws isolated and the legacy ClearStackTask snapshot type registered.
 						new ClearStackTask(),
 						ComplexTask.Create(new FuncNumberTask(p =>
 							{
@@ -2635,7 +2633,7 @@ namespace SabberStoneCore.CardSets
 			// [CFM_020e] Raza Enchant (*) - COST:0
 			// - Set: gangs,
 			// --------------------------------------------------------
-			// Text: Your <b>Hero Power</b> costs (0).
+			// Text: Your <b>Hero Power</b> costs (1).
 			// --------------------------------------------------------
 			cards.Add("CFM_020e", new CardDef(new Power
 			{
@@ -3341,12 +3339,7 @@ namespace SabberStoneCore.CardSets
 			// Text: {0}
 			//       {1}
 			// --------------------------------------------------------
-			cards.Add("CFM_621t", new CardDef(new Power
-			{
-				// TODO [CFM_621t] Kazakus Potion && Test: Kazakus Potion_CFM_621t
-				//PowerTask = null,
-				//Trigger = null,
-			}));
+			cards.Add("CFM_621t", new CardDef(KazakusPotionPower));
 
 			// ---------------------------------------- SPELL - NEUTRAL
 			// [CFM_621t10] Netherbloom (*) - COST:1
@@ -3402,12 +3395,7 @@ namespace SabberStoneCore.CardSets
 			// Text: {0}
 			//       {1}
 			// --------------------------------------------------------
-			cards.Add("CFM_621t14", new CardDef(new Power
-			{
-				// TODO [CFM_621t14] Kazakus Potion && Test: Kazakus Potion_CFM_621t14
-				//PowerTask = null,
-				//Trigger = null,
-			}));
+			cards.Add("CFM_621t14", new CardDef(KazakusPotionPower));
 
 			// ---------------------------------------- SPELL - NEUTRAL
 			// [CFM_621t15] Kazakus Potion (*) - COST:10
@@ -3416,12 +3404,7 @@ namespace SabberStoneCore.CardSets
 			// Text: {0}
 			//       {1}
 			// --------------------------------------------------------
-			cards.Add("CFM_621t15", new CardDef(new Power
-			{
-				// TODO [CFM_621t15] Kazakus Potion && Test: Kazakus Potion_CFM_621t15
-				//PowerTask = null,
-				//Trigger = null,
-			}));
+			cards.Add("CFM_621t15", new CardDef(KazakusPotionPower));
 
 			// ---------------------------------------- SPELL - NEUTRAL
 			// [CFM_621t16] Heart of Fire (*) - COST:5
@@ -3482,7 +3465,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_621t19", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.Create(
-					new RandomTask(2, EntityType.ENEMIES),
+					RandomTask.Harmful(2, EntityType.OP_MINIONS),
 					ComplexTask.Freeze(EntityType.STACK))
 			}));
 
@@ -3527,13 +3510,10 @@ namespace SabberStoneCore.CardSets
 			// GameTag:
 			// - TAG_SCRIPT_DATA_NUM_1 = 1
 			// --------------------------------------------------------
-			// PlayReq:
-			// - REQ_MINIMUM_TOTAL_MINIONS = 1
-			// --------------------------------------------------------
-			cards.Add("CFM_621t21", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_MINIMUM_TOTAL_MINIONS,1}}, new Power
+			cards.Add("CFM_621t21", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.Create(
-					new RandomTask(1, EntityType.OP_MINIONS),
+					RandomTask.Harmful(1, EntityType.OP_MINIONS),
 					new TransformTask("CFM_621_m5", EntityType.STACK))
 			}));
 
@@ -3563,7 +3543,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_621t23", new CardDef(new Power
 			{
 				PowerTask = new EnqueueTask(2, ComplexTask.Create(
-					new RandomMinionTask(GameTag.CARDRACE, (int)Race.DEMON),
+					new RandomCardTask(CardType.MINION, CardClass.INVALID, Race.DEMON),
 					new AddStackTo(EntityType.HAND)))
 			}));
 
@@ -3628,7 +3608,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_621t27", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.Create(
-					new RandomTask(3, EntityType.ENEMIES),
+					RandomTask.Harmful(3, EntityType.OP_MINIONS),
 					ComplexTask.Freeze(EntityType.STACK))
 			}));
 
@@ -3701,7 +3681,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_621t31", new CardDef(new Power
 			{
 				PowerTask = new EnqueueTask(3, ComplexTask.Create(
-					new RandomMinionTask(GameTag.CARDRACE, (int)Race.DEMON),
+					new RandomCardTask(CardType.MINION, CardClass.INVALID, Race.DEMON),
 					new AddStackTo(EntityType.HAND)))
 			}));
 
@@ -3806,7 +3786,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("CFM_621t5", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.Create(
-					new RandomTask(1, EntityType.ENEMIES),
+					new RandomTask(1, EntityType.OP_MINIONS),
 					ComplexTask.Freeze(EntityType.STACK))
 			}));
 
@@ -3854,6 +3834,94 @@ namespace SabberStoneCore.CardSets
 					new AddStackTo(EntityType.HAND))
 			}));
 
+		}
+
+		private static readonly ISimpleTask GoyaSwap = ComplexTask.Create(
+			new IncludeTask(EntityType.DECK),
+			new FilterStackTask(SelfCondition.IsMinion),
+			new RandomTask(1, EntityType.STACK),
+			new RemoveFromDeck(EntityType.STACK),
+			new MoveToDeck(EntityType.TARGET),
+			new SummonTask(SummonSide.NUMBER));
+
+		private static bool HasGoyaDeckMinion(Controller owner) => owner.DeckZone.Any(p => p is Minion);
+
+		private static void SwapGoyaMinions(Game game, Controller owner, IEntity source, IPlayable target, TaskStack stack)
+		{
+			if (target is Minion && target.Zone == owner.BoardZone && HasGoyaDeckMinion(owner))
+			{
+				var swap = new TaskStack { Number = target.ZonePosition + 1 };
+				GoyaSwap.Process(game, owner, source, target, swap);
+			}
+		}
+
+		private static readonly Power KazakusPotionPower = new Power { PowerTask = new CustomTask(CastKazakusPotion) };
+		private static readonly ISimpleTask KazakusChoice = new PotionGenerating();
+
+		internal static void ChooseKazakusPotion(Game game, Controller owner, IEntity source, IPlayable target, TaskStack stack)
+		{
+			if (target == null)
+			{
+				KazakusPower.CreateCostChoices(owner, source);
+				Choice choice = owner.Choice;
+				while (choice.NextChoice != null) choice = choice.NextChoice;
+				choice.AfterChooseTask = KazakusChoice;
+			}
+			else if (stack.Playables.Count == 3)
+			{
+				FinishKazakusPotion(game, owner, source, stack);
+			}
+			else
+			{
+				// The legacy choice action already sampled and inserted the next prompt.
+				var next = owner.Choice.NextChoice;
+				next.AfterChooseTask = KazakusChoice;
+				if (stack.Playables.Count == 2) next.ChoiceAction = ChoiceAction.STACK;
+			}
+		}
+
+		private static void FinishKazakusPotion(Game game, Controller owner, IEntity source, TaskStack stack)
+		{
+			var components = stack.Playables.Skip(1).Select(p => p.Card)
+				.OrderBy(card => card[GameTag.TAG_SCRIPT_DATA_NUM_1]).ToArray();
+			int tier = stack.Playables[0].Card.Cost;
+			var template = Cards.FromId(tier == 1 ? "CFM_621t" : tier == 5 ? "CFM_621t14" : "CFM_621t15");
+			var tags = new Dictionary<GameTag, int>(template.Tags)
+			{
+				[GameTag.MODULAR_ENTITY_PART_1] = components[0].AssetId,
+				[GameTag.MODULAR_ENTITY_PART_2] = components[1].AssetId,
+				[GeneratedDefinitionRules.TextBuilder] = 3
+			};
+			if (components.Any(card => card[GameTag.AFFECTED_BY_SPELL_POWER] != 0))
+				tags[GameTag.AFFECTED_BY_SPELL_POWER] = 1;
+			var requirements = new Dictionary<PlayReq, int>();
+			foreach (var component in components)
+				foreach (var requirement in component.PlayRequirements)
+					requirements.TryAdd(requirement.Key, requirement.Value);
+			var raw = tags.Select(pair => new Tag(pair.Key, pair.Value)).Concat(new[]
+			{
+				new Tag(GameTag.CARDNAME, template.Name),
+				new Tag(GameTag.CARDTEXT, string.Join("\n", components.Select(card => card.Text)))
+			}).ToArray();
+			var potion = new Card(template.Id, template.AssetId, raw, requirements, template.Entourage,
+				template.RefTags.Select(pair => new Tag(pair.Key, pair.Value)).ToArray(), preserveText: true)
+			{
+				Implemented = true,
+				ConsumesHistory = components.Any(card => card.ConsumesHistory),
+				ExcludeFromLegacyRandomPools = true,
+				Power = KazakusPotionPower
+			};
+			var playable = Entity.FromCard(owner, potion, new EntityData
+			{
+				[GeneratedDefinitionRules.TextBuilder] = potion[GeneratedDefinitionRules.TextBuilder]
+			}, creator: source);
+			Generic.AddHandPhase(owner, playable);
+		}
+
+		private static void CastKazakusPotion(Game game, Controller owner, IEntity source, IPlayable target, TaskStack stack)
+		{
+			foreach (var ingredient in GeneratedDefinitionRules.Parts(source.Card))
+				ingredient.Power.PowerTask.Process(game, owner, source, target, new TaskStack());
 		}
 
 		public static void AddAll(Dictionary<string, CardDef> cards)

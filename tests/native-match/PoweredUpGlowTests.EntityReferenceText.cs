@@ -24,6 +24,7 @@ internal static partial class PoweredUpGlowTests
         {
             BashanaCarvedSpells(opponent);
             HighbornePupilTaughtSpell(opponent);
+            DrustvarHorrorReferences(opponent);
             HorribleEggCopiedDragon(opponent);
             EnchantmentHostsNameTheirEntity(opponent);
             MovingHostsKeepPrivacy(opponent);
@@ -118,6 +119,39 @@ internal static partial class PoweredUpGlowTests
         return f;
     }
 
+    [GroupProof("extortion-reference-native", ProofKind.Native)]
+    private static void ExtortionReferenceNative()
+    {
+        ExtortionNamesTheOriginalOnlyToItsOwner(false);
+        ExtortionNamesTheOriginalOnlyToItsOwner(true);
+        Console.WriteLine("PASS Extortion names the stored card only to its owner in native history");
+    }
+
+    private static void ExtortionNamesTheOriginalOnlyToItsOwner(bool opponent)
+    {
+        var f = EntityReferenceFixture(!opponent, out var boss);
+        var owner = boss.Opponent;
+        foreach (var card in owner.HandZone.ToArray()) owner.SetasideZone.Add(owner.HandZone.Remove(card));
+        var original = Generic.DrawCard(owner, Cards.FromId("CS2_029"));
+        SabberStoneCore.CardSets.Client.Adventures.SharedAdventure.AdventureHeroPowers.Replace(
+            boss, boss.Hero, Cards.FromId("DALA_BOSS_59p"));
+        f.Flush();
+        Check(f.Game.Process(HeroPowerTask.Any(boss)), "Blackmail accepted");
+        f.Flush();
+        var extortion = owner.HandZone.Single();
+        Check(extortion.Card.Id == "DALA_BOSS_59t3", "Blackmail gave Extortion");
+        if (opponent) AssertReferenceStaysPrivate(f, extortion, original, "opposing Extortion in hand");
+        else AssertReferencedBeforeShown(f, extortion, original, "Extortion");
+
+        Check(f.Game.Process(EndTurnTask.Any(boss)), "Extortion owner's turn");
+        owner.BaseMana = 10;
+        Check(f.Game.Process(PlayCardTask.Any(owner, extortion)), "Extortion accepted");
+        f.Flush();
+        if (opponent) AssertReferenceStaysPrivate(f, extortion, original, "opposing Extortion after play");
+        Check(!NativeAdmission.ValidatePackets(f.Packets.Select(packet => packet.List)).Any(fault => fault.Rule == "R7"),
+            "Extortion passes native PLAY admission rule R7");
+    }
+
     private static void BashanaCarvedSpells(bool opponent)
     {
         var f = EntityReferenceFixture(opponent, out var owner); var g = f.Game;
@@ -162,6 +196,61 @@ internal static partial class PoweredUpGlowTests
         }
         Check(f.Entries.All(e => !e.HasTagChange || !PayloadRules.IsInternalTag((GameTag)e.TagChange.Tag)),
             "payload bookkeeping tags never reach the client");
+    }
+
+    private static void DrustvarHorrorReferences(bool opponent)
+    {
+        var f = EntityReferenceFixture(opponent, out var owner);
+        var g = f.Game;
+        var hagatha = Generic.DrawCard(owner, Cards.FromId("DAL_431"));
+        Check(g.Process(PlayCardTask.Any(owner, hagatha)), "Hagatha play");
+        f.Flush();
+        var horror = owner.HandZone.Single(c => c.Card.Id == "DAL_431t");
+        for (int i = 0; i < 2; i++)
+        {
+            var decision = g.GetPendingDecisions().Single();
+            var pick = owner.Choice.Choices.OrderByDescending(id =>
+                (g.IdEntityDic[id].Card.TargetingType == TargetingType.None) == (i == 0)).First();
+            Check(g.TryAnswer(new DecisionAnswer(decision.Id, decision.ControllerId, new[] { pick }), out _),
+                "Hagatha teaches a spell");
+            f.Flush();
+        }
+        void Verify(IPlayable host)
+        {
+            var spells = PayloadRules.Entries(host);
+            var tags = ArchaedasWireTags(f, host.Id);
+            Check(spells.Length == 2, "Horror learned two spells");
+            if (opponent)
+            {
+                foreach (var spell in spells) AssertReferenceStaysPrivate(f, host, spell, "opposing Horror");
+                Check(tags.GetValueOrDefault(3) == 0 && tags.GetValueOrDefault(4) == 0,
+                    "opposing Horror hides the second spell and targeting arrow");
+                return;
+            }
+            int arrow = spells.FirstOrDefault(e => e.Card.TargetingType != TargetingType.None)?.Id ?? 0;
+            Check(spells.All(e => IsNamedToViewer(f, e.Id)) && tags.GetValueOrDefault(2) == spells[0].Id
+                && tags.GetValueOrDefault(3) == spells[1].Id && tags.GetValueOrDefault(4) == arrow,
+                "Horror text names both taught spells and the targeting arrow names the targeted one");
+        }
+        Verify(horror);
+        if (!opponent)
+        {
+            var rows = f.Entries.ToList();
+            int last = rows.FindIndex(e => e.HasTagChange && e.TagChange.Entity == horror.Id
+                && e.TagChange.Tag == 3 && e.TagChange.Value != 0);
+            Check(last >= 0 && rows.Skip(last + 1).Any(e => e.HasTagChange && e.TagChange.Entity == horror.Id
+                && e.TagChange.Tag == OverrideBuilderTag && e.TagChange.Value == 23),
+                "the second lesson refreshes the Horror already in hand");
+        }
+        var copy = Generic.Copy(owner, hagatha, horror, SabberStoneCore.Enums.Zone.HAND);
+        g.AuraUpdate();
+        f.Flush();
+        Verify(copy);
+        var board = Generic.Copy(owner, hagatha, horror, SabberStoneCore.Enums.Zone.PLAY);
+        g.DeathProcessingAndAuraUpdate();
+        f.Flush();
+        Check(IsNamedToViewer(f, board.Id), "board Horror is public");
+        Verify(board);
     }
 
     // The Pupil is created before the Discover and taught afterwards, so its reference arrives while it is already in

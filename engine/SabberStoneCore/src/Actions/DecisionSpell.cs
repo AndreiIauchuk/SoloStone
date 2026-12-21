@@ -30,7 +30,7 @@ namespace SabberStoneCore.Actions
             if (game.SpellCompletion != null || HasDecisionPlay(c))
                 throw new InvalidOperationException("A decision play is already pending.");
             game.SpellCompletion = new DecisionCompletion { ControllerId = c.Id, SourceId = spell.Id,
-                TargetId = target?.Id ?? 0, DefinitionDbfId = spell.Card.AssetId, ChooseOne = chooseOne, Echo = spell.IsEcho,
+                TargetId = target?.Id ?? 0, DefinitionDbfId = spell.Card.AssetId, ChooseOne = chooseOne, Echo = Playable.RepeatsThisTurn(spell),
                 HandProgress = handProgress, ThroughPower = recipe == null };
             using (game.Resolution.Enter(ResolutionKind.SpellText, spell.Id))
             {
@@ -39,7 +39,8 @@ namespace SabberStoneCore.Actions
                 if (game.History && recipe != null)
                 {
                     game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.POWER, spell.Id, "",
-                        spell.ChooseOne && chooseOne > 0 && !UsesChooseBoth(spell) ? chooseOne - 1 : -1, target?.Id ?? 0));
+                        spell.ChooseOne && chooseOne > 0 && !UsesChooseBoth(spell) ? chooseOne - 1 : -1, target?.Id ?? 0,
+                        sourceCardId: spell.Card.Id));
                     if (target != null)
                         game.PowerHistory.Add(new PowerHistoryMetaData { Type = MetaDataType.TARGET,
                             Data = spell.Id, Info = new List<int> { target.Id } });

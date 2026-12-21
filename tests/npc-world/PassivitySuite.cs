@@ -16,12 +16,13 @@ using SabberStoneCore.Tasks.PlayerTasks;
 internal static class PassivitySuite
 {
     internal static Game Fixture(int mana, params string[] hand) => Fixture(mana, CardClass.MAGE, hand);
-    private static Game Fixture(int mana, CardClass opponent, params string[] hand)
+    private static Game Fixture(int mana, CardClass opponent, params string[] hand) => Fixture(mana, opponent, false, hand);
+    internal static Game Fixture(int mana, CardClass opponent, bool enableCorpses, params string[] hand)
     {
         var cards = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList();
         var game = new Game(new GameConfig { Player1HeroClass = CardClass.WARRIOR, Player2HeroClass = opponent,
             Player1Deck = cards, Player2Deck = cards.ToList(), StartPlayer = 1, Shuffle = false, SkipMulligan = true,
-            History = true, Logging = false, RandomSeed = 7 });
+            History = true, Logging = false, RandomSeed = 7, EnableCorpses = enableCorpses });
         game.StartGame();
         foreach (var player in new[] { game.Player1, game.Player2 })
             foreach (var card in player.HandZone.ToArray()) { player.HandZone.Remove(card); player.SetasideZone.Add(card); }

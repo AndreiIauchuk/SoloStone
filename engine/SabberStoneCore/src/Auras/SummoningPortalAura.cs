@@ -1,16 +1,25 @@
-﻿using SabberStoneCore.Model.Entities;
+﻿using SabberStoneCore.Model;
+using SabberStoneCore.Model.Entities;
 using System;
+using System.Linq;
 using SabberStoneCore.Actions;
+using SabberStoneCore.Enchants;
+using SabberStoneCore.Enums;
 
 namespace SabberStoneCore.Auras
 {
 	public class SummoningPortalAura : Aura
 	{
-		public SummoningPortalAura() : base(AuraType.HAND) { }
-		
+		private readonly bool _deathrattleOnly;
+
+		public SummoningPortalAura(bool deathrattleOnly = false) : base(AuraType.HAND)
+		{
+			_deathrattleOnly = deathrattleOnly;
+		}
+
 		private SummoningPortalAura(SummoningPortalAura prototype, IPlayable owner) : base(prototype, owner)
 		{
-			
+			_deathrattleOnly = prototype._deathrattleOnly;
 		}
 
 		public override void Activate(IPlayable owner, bool cloning = false)
@@ -41,12 +50,13 @@ namespace SabberStoneCore.Auras
 					case Instruction.Add:
 						if (addAllProcessed) break;
 						Apply(inst.Src);
-						AppliedEntityIdCollection.Add(inst.Src.Id);
+						if (!_deathrattleOnly) AppliedEntityIdCollection.Add(inst.Src.Id);
 						break;
 					case Instruction.Remove:
 						if (!AppliedEntityIdCollection.Remove(inst.Src.Id))
 							break;
-						DeApply(inst.Src);
+						if (_deathrattleOnly) RefreshDeathrattle(inst.Src, Game);
+						else DeApply(inst.Src);
 						break;
 				}
 			}
@@ -57,26 +67,84 @@ namespace SabberStoneCore.Auras
 			Owner.Controller.HandZone.ForEach(p =>
 			{
 				Apply(p);
-				AppliedEntityIdCollection.Add(p.Id);
+				if (!_deathrattleOnly) AppliedEntityIdCollection.Add(p.Id);
 			});
 		}
 
 		private void RemoveAll()
 		{
+			if (_deathrattleOnly)
+			{
+				Game.Auras.Remove(this);
+				// Recompute against the remaining providers before forgetting the affected hand cards.
+				AppliedEntityIdCollection.ForEach(Game, (id, game) =>
+				{
+					if (game.IdEntityDic.TryGetValue(id, out IPlayable entity))
+						RefreshDeathrattle(entity, game, Owner.Id);
+				});
+				AppliedEntityIdCollection.Clear();
+				return;
+			}
 			AppliedEntityIdCollection.ForEach(Game.IdEntityDic,
 				(i, dict) => DeApply(dict[i]));
 			Game.Auras.Remove(this);
 		}
 
-		private static void Apply(IPlayable playable)
+		private void Apply(IPlayable playable)
 		{
 			if (!(playable is Minion m)) return;
+			if (_deathrattleOnly)
+			{
+				if (!m.HasDeathrattle) return;
+				if (!AppliedEntityIdCollection.Contains(m.Id))
+					AppliedEntityIdCollection.Add(m.Id);
+				RefreshDeathrattle(m, Game);
+				return;
+			}
 
 			// Portals stack before other discounts and share a floor. A printed zero stays zero.
 			int reduction = PortalReduction(m, CostRules.ScalarAuraApplications(m) + 1) - CostRules.ScalarReduction(m);
 			CostRules.BeginScalarAura(m, reduction);
 			m.SetCostValue((m._modifiedCost ?? m.Card.Cost) - reduction, false);
 			m._costManager?.QueueUpdate();
+		}
+
+		private static void RefreshDeathrattle(IPlayable playable, Game game, int removedProvider = 0)
+		{
+			if (!(playable is Minion m)) return;
+
+			if (m._costOverlay != null)
+			{
+				var toRemove = m._costOverlay.Modifiers
+					// A transformed provider no longer has the Experimenter definition.
+					.Where(mod => (removedProvider != 0 && mod.EnchantmentId == removedProvider) ||
+						game.IdEntityDic.TryGetValue(mod.EnchantmentId, out IPlayable e) &&
+						e.Card.Power?.Aura is SummoningPortalAura spa && spa._deathrattleOnly)
+					.Select(mod => mod.Handle)
+					.ToArray();
+				foreach (long handle in toRemove)
+					CostRules.RemoveApplication(m, handle);
+			}
+
+			int count = 0;
+			int ownerId = 0;
+			for (int i = 0; i < game.Auras.Count; i++)
+			{
+				if (game.Auras[i] is SummoningPortalAura aura && aura._deathrattleOnly && aura.On
+					&& aura.Owner.Controller == m.Controller
+					&& aura.AppliedEntityIdCollection.Contains(m.Id))
+				{
+					count++;
+					if (ownerId == 0) ownerId = aura.Owner.Id;
+				}
+			}
+
+			if (count > 0)
+			{
+				int reduction = Math.Min(3 * count, Math.Max(0, m.Cost - 1));
+				if (reduction > 0)
+					CostRules.AddModifier(m, EffectOperator.SUB, reduction, int.MaxValue, ownerId);
+			}
 		}
 
 		private new static void DeApply(IPlayable playable)

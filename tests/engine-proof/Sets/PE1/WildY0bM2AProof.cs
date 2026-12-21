@@ -26,16 +26,7 @@ internal static class WildY0bM2AProof
         WildSetsProof.Case("GVG_002", Snowchugger);
         WildSetsProof.Case("GVG_003", UnstablePortal);
         WildSetsProof.Case("GVG_006", Mechwarper);
-        var drawGame = WildSetsProof.CreateGame(1, GenerationFormat.Wild);
-        FlameLeviathan(drawGame, drawGame.Player1, "GVG_007");
-        WildSetsProof.Held("GVG_007", "37.0 Rush and localized text pending", (g, p, id) =>
-        {
-            var leviathan = (Minion)Play(g, p, id);
-            var enemy = Summon(p.Opponent, "CS2_182");
-            var attacks = p.Options().Where(t => t.PlayerTaskType == PlayerTaskType.MINION_ATTACK && t.Source?.Id == leviathan.Id).ToArray();
-            Check(leviathan.Card.Rush && attacks.Length == 1 && attacks[0].Target?.Id == enemy.Id,
-                "Rush: it can attack a minion on its first turn");
-        });
+        WildSetsProof.Case("GVG_007", FlameLeviathan);
         WildSetsProof.Case("GVG_008", Lightbomb);
         WildSetsProof.Case("GVG_009", Shadowbomber);
         WildSetsProof.Case("GVG_010", VelensChosen);
@@ -278,8 +269,8 @@ internal static class WildY0bM2AProof
         Stack(p, id);
         var drawn = Generic.Draw(p); g.DeathProcessingAndAuraUpdate();
         Check(drawn.Card.Id == id && drawn.Zone.Type == Zone.HAND, "Flame Leviathan stays in hand when drawn");
-        Check(friend.Damage == 2 && enemy.Damage == 2 && p.Hero.Damage == 2 && p.Opponent.Hero.Damage == 2 && friendMech.Damage == 0
-            && enemyMech.Damage == 0 && weak.Zone.Type == Zone.GRAVEYARD, "drawing it deals 2 to both heroes and all non-Mech minions");
+        Check(friend.Damage == 2 && enemy.Damage == 2 && p.Hero.Damage == 2 && p.Opponent.Hero.Damage == 2 && friendMech.Damage == 2
+            && enemyMech.Damage == 2 && weak.Zone.Type == Zone.GRAVEYARD, "drawing it deals 2 to all characters, including Mechs");
         Add(p, id);
         Check(friend.Damage == 2 && p.Hero.Damage == 2, "adding it to hand is not drawing it");
         EmptyHand(p); FillHand(p);
@@ -292,13 +283,15 @@ internal static class WildY0bM2AProof
         Check(friend.Damage == 4 && p.Hero.Damage == 4, "Spell Damage does not boost it");
         Check(again.AttackDamage == 7 && again.Health == 7 && again.IsRace(Race.MECHANICAL), "Flame Leviathan is a 7/7 Mech");
         PlayEntity(g, p, again);
+        Check(!again.Card.Rush && !p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.MINION_ATTACK && t.Source?.Id == again.Id),
+            "Flame Leviathan cannot attack on the turn it is played");
         Resume(g, next => { End(next); Check(Get(next, again).Zone.Type == Zone.PLAY, "Leviathan survives on a clone"); });
         End(g);
         var opp = p.Opponent;
         Stack(opp, id);
         int mine = p.Hero.Damage;
         var theirs = Generic.Draw(opp); g.DeathProcessingAndAuraUpdate();
-        Check(theirs.Zone.Type == Zone.HAND && p.Hero.Damage == mine + 2 && opp.Hero.Damage == 6, "the opponent drawing it hurts every non-Mech, including my hero");
+        Check(theirs.Zone.Type == Zone.HAND && p.Hero.Damage == mine + 2 && opp.Hero.Damage == 6, "the opponent drawing it hurts every character, including my hero");
     }
 
     // ---- GVG_008 Lightbomb ------------------------------------------------------------------------------------------

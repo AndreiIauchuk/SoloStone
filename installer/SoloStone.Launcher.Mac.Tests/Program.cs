@@ -675,6 +675,63 @@ static class Program
         Check(Saves.Scan(saves).MaxVersion == 24 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeSeasons, saves) == null
             && File.ReadAllText(profile) == reset && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
             "a V23 bundle cannot replace the payload over a V24 season reset");
+
+        string chapters = reset.Replace("<Version>24</Version>", "<Version>25</Version>")
+            .Replace("</LocalProfileData>", "<Runs><LocalRunSlot><Run><ChapterId>first</ChapterId></Run></LocalRunSlot></Runs></LocalProfileData>");
+        File.WriteAllText(profile, chapters);
+        string beforeChapters = BundleDir(Path.Combine(temp, "bundle-v24"), "0.8.0", "payload-v24", 24);
+        Check(Saves.Scan(saves).MaxVersion == 25 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeChapters, saves) == null
+            && File.ReadAllText(profile) == chapters && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V24 bundle cannot replace the payload over a V25 chapter save");
+
+        string elise = chapters.Replace("<Version>25</Version>", "<Version>26</Version>")
+            .Replace("</LocalProfileData>", "<SoloBrawlFeatUnlocks><LocalSoloBrawlFeatUnlock><Id>solo-brawls-league-revived</Id>"
+                + "<UnlockedUtc>2026-12-20T00:00:00.0000000Z</UnlockedUtc><Shown>true</Shown></LocalSoloBrawlFeatUnlock></SoloBrawlFeatUnlocks>"
+                + "<OwnedHeroSkins><string>TB_LEAGUE_REVIVAL_Elise</string></OwnedHeroSkins></LocalProfileData>");
+        File.WriteAllText(profile, elise);
+        string beforeElise = BundleDir(Path.Combine(temp, "bundle-v25"), "0.9.0", "payload-v25", 25);
+        Check(Saves.Scan(saves).MaxVersion == 26 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeElise, saves) == null
+            && File.ReadAllText(profile) == elise && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V25 bundle cannot replace the payload over a V26 Elise skin save");
+
+        string difficulty = elise.Replace("<Version>26</Version>", "<Version>27</Version>")
+            .Replace("<LocalRunSlot><Run>", "<LocalRunSlot><Difficulty>Heroic</Difficulty><Run><NextDeckSlotId>2</NextDeckSlotId>");
+        File.WriteAllText(profile, difficulty);
+        string beforeDifficulty = BundleDir(Path.Combine(temp, "bundle-v26"), "1.0.0", "payload-v26", 26);
+        Check(Saves.Scan(saves).MaxVersion == 27 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeDifficulty, saves) == null
+            && File.ReadAllText(profile) == difficulty && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V26 bundle cannot replace the payload over a V27 difficulty save");
+
+        Fill(r, r.Backup, "previous");
+        Atomic.Save(ClientUpgrade.BackupRecordPath(r.Root), Backup(r));
+        bool refusedForSchema = false;
+        try { MacInstaller.RollbackClient(r.Root, beforeDifficulty, saves); }
+        catch (InvalidOperationException error) when (error.Message.Contains("reads saves up to version 26, and yours are version 27"))
+        { refusedForSchema = true; }
+        Check(refusedForSchema && !File.Exists(MacTransaction.Journal(r.Root)) && Directory.Exists(r.Backup)
+            && File.ReadAllText(profile) == difficulty && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V26 bundle cannot roll back over a V27 difficulty save");
+
+        string wildPacks = difficulty.Replace("<Version>27</Version>", "<Version>28</Version>")
+            .Replace("</PackCounters>", "<LocalPackProgress><PackType>BLACK_TEMPLE</PackType><Counters><PacksOpened>3</PacksOpened>"
+                + "<PacksSinceLegendary>3</PacksSinceLegendary><PacksSinceEpic>1</PacksSinceEpic>"
+                + "<FirstLegendaryReceived>false</FirstLegendaryReceived></Counters></LocalPackProgress></PackCounters>")
+            .Replace("</LocalProfileData>", "<UnopenedPacks><LocalPackCount><PackType>BLACK_TEMPLE</PackType><Count>1</Count></LocalPackCount></UnopenedPacks></LocalProfileData>");
+        File.WriteAllText(profile, wildPacks);
+        string beforeWildPacks = BundleDir(Path.Combine(temp, "bundle-v27"), "1.1.0", "payload-v27", 27);
+        Check(Saves.Scan(saves).MaxVersion == 28 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeWildPacks, saves) == null
+            && File.ReadAllText(profile) == wildPacks && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V27 bundle cannot replace the payload over a V28 Wild expansion pack save");
+
+        string huntSkins = wildPacks.Replace("<Version>28</Version>", "<Version>29</Version>")
+            .Replace("</OwnedHeroSkins>", "<string>GILA_400h</string></OwnedHeroSkins>")
+            .Replace("</LocalProfileData>", "<MonsterHuntFeatUnlocks><LocalMonsterHuntFeatUnlock><Id>monster-hunt-clear-hunter</Id>"
+                + "<UnlockedUtc>2026-12-20T00:00:00.0000000Z</UnlockedUtc><Shown>true</Shown></LocalMonsterHuntFeatUnlock></MonsterHuntFeatUnlocks></LocalProfileData>");
+        File.WriteAllText(profile, huntSkins);
+        string beforeHuntSkins = BundleDir(Path.Combine(temp, "bundle-v28"), "1.2.0", "payload-v28", 28);
+        Check(Saves.Scan(saves).MaxVersion == 29 && MacInstaller.SyncBundledPayloadIfNeeded(r.Root, beforeHuntSkins, saves) == null
+            && File.ReadAllText(profile) == huntSkins && File.ReadAllText(Path.Combine(r.Client, plugin)) == "payload-0.7",
+            "a V28 bundle cannot replace the payload over a V29 Monster Hunt skin save");
     }
 
     // #9: a cancelled or space-refused upgrade never costs the existing rollback backup.

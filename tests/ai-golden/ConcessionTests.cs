@@ -786,6 +786,62 @@ public static class ConcessionTests
             && NpcConcession.ProvesExhaustedLoss(game, 2, 3), "bounded race failed to prove bot dies on third draw");
     }
 
+    public static void TestConcessionStopsAtTheTurnLimit()
+    {
+        var lethal = Dead(Game.MaxTurns - 1);
+        var tilt = Blowout();
+        tilt.Turn = Game.MaxTurns - 1;
+        Check(NpcConcession.ProvesPublicBoardLethal(lethal, 2) && NpcConcession.IsTiltBlowout(tilt, 2),
+            "next-turn pressure is still usable when the next turn is playable");
+        lethal.Turn++;
+        tilt.Turn++;
+        Check(!NpcConcession.IsClearLoss(lethal, 2) && !NpcConcession.IsTiltBlowout(tilt, 2),
+            "concession on the final turn would turn a draw into a loss");
+
+        var exhausted = Exhausted();
+        exhausted.Turn = Game.MaxTurns - 2;
+        Check(NpcConcession.ProvesExhaustedLoss(exhausted, 2), "the bot can still draw fatigue on the final turn");
+        exhausted.Turn++;
+        Check(!NpcConcession.ProvesExhaustedLoss(exhausted, 2), "the bot draws no fatigue on turn 90");
+
+        var race = Exhausted(2);
+        EmptyDeck(race.Player1);
+        race.Turn = Game.MaxTurns - 6;
+        Check(NpcConcession.ProvesExhaustedLoss(race, 2), "three fatigue draws fit before the cap");
+        race.Turn++;
+        Check(!NpcConcession.ProvesExhaustedLoss(race, 2), "multi-turn fatigue race cannot run past the cap");
+    }
+
+    public static void TestCursedBladeBlocksConcessionProofs()
+    {
+        var lethal = Dead();
+        EmptyDeck(lethal.Player1);
+        SetHealth(lethal.Player1.Hero, 12);
+        lethal.Player1.Hero.Fatigue = 6;
+        Check(NpcConcession.ProvesPublicBoardLethal(lethal, 2), "human survives ordinary fatigue to attack");
+        Equip(lethal.Player1, "LOE_118");
+        Check(!NpcConcession.ProvesPublicBoardLethal(lethal, 2), "Cursed Blade can kill the human before attacking");
+
+        var exhausted = Exhausted();
+        Check(NpcConcession.ProvesExhaustedLoss(exhausted, 2), "ordinary fatigue proof holds");
+        Equip(exhausted.Player1, "LOE_118");
+        Check(!NpcConcession.ProvesExhaustedLoss(exhausted, 2), "exhaustion proof declines to model Cursed Blade");
+    }
+
+    public static void TestShellfighterBlocksTauntLethalProof()
+    {
+        var game = Dead();
+        OnBoard(game.Player1, "CS2_182");
+        var taunt = OnBoard(game.Player2, "CS2_182");
+        taunt.HasTaunt = true;
+        taunt.Damage = 1;
+        Check(NpcConcession.ProvesPublicBoardLethal(game, 2), "one Yeti clears Taunt and the other has lethal");
+        var shellfighter = OnBoard(game.Player2, "TRL_535");
+        Check(!NpcConcession.ProvesPublicBoardLethal(game, 2), "Shellfighter redirects damage away from Taunt");
+        shellfighter.Silence();
+        Check(NpcConcession.ProvesPublicBoardLethal(game, 2), "silenced Shellfighter no longer redirects damage");
+    }
+
     public static void TestShortHumanDeckCanLoseFatigueRaceAgainstFireblast()
     {
         var game = Exhausted(15, botClass: CardClass.MAGE);

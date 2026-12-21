@@ -273,7 +273,11 @@ namespace SabberStoneCore.Model
 
 	    internal void OnDealDamageTrigger(IEntity sender)
 	    {
-		    Events.Raise(new DealDamageEvent(sender));
+            // Keep the event frame for stable replay sequence IDs. Fatigue has no dealer
+            // so no "when you deal damage" listener can react to the placeholder hero.
+            var hit = new DealDamageEvent(sender);
+            if (sender.Game.CurrentEventData?.IsFatigue == true) Events.RaiseFiltered(hit, _ => false);
+            else Events.Raise(hit);
 	    }
 
 		internal void OnDamageTrigger(IEntity sender)

@@ -183,6 +183,30 @@ public static class LocalDecks
     internal static EngineCard StoredCard(string id) => id != null && id.StartsWith("VAN_", StringComparison.Ordinal)
         && ClassicLedger.Value.TryGetValue(id, out var card) ? card : Cards.FromId(id);
     public static bool IsLegalClassicCard(string id) => ClassicCompatibility.Enabled && id != null && classicIds.Value.Contains(id);
+    // Only the original collectible and its VAN printing share ownership. Core and expansion reprints keep their own rules.
+    private static readonly Lazy<Dictionary<string, string>> classicCounterparts = new Lazy<Dictionary<string, string>>(() =>
+    {
+        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string classic in ClassicLedger.Value.Keys)
+        {
+            string legacy = classic.Substring(4);
+            if (!IsWildCollectionCard(legacy)) continue;
+            pairs.Add(classic, legacy);
+            pairs.Add(legacy, classic);
+        }
+        return pairs;
+    });
+
+    internal static string ClassicCounterpart(string id) =>
+        id != null && classicCounterparts.Value.TryGetValue(id, out string counterpart) ? counterpart : null;
+
+    internal static IEnumerable<string> VisibleCollectionPrintings(string id)
+    {
+        yield return id;
+        string counterpart = ClassicCounterpart(id);
+        if (counterpart != null && !HiddenClassicCard(counterpart)) yield return counterpart;
+    }
+
     private static readonly Lazy<EngineCard[]> wildCards = new Lazy<EngineCard[]>(() =>
 #if ENGINE_SOURCE
         SabberStoneCore.Loader.WildCatalog.AdmittedIds.Select(Cards.FromId).Where(c => c != null).ToArray()

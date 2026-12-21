@@ -4,6 +4,11 @@ using System.Linq;
 using BepInEx.Logging;
 using UnityEngine;
 using static MatchOverlay;
+#if ENGINE_SOURCE
+using SabberStoneCore.Model;
+using EngineController = SabberStoneCore.Model.Entities.Controller;
+using EngineGame = SabberStoneCore.Model.Game;
+#endif
 
 // The match tracker, IMGUI overlays during a match. The deck tracker defaults to the right on desktop and left on Phone UI,
 // listing the cards still in the player's deck (DeckTrackerRows), each row over the card's art from the game's own deck lists
@@ -29,6 +34,7 @@ internal static class NativeMatchTracker
     private static ManualLogSource log;
     private static bool failed;
     private static NativeMatch tracked;
+    private static int trackedSeat;
     private static int observedHistory = -1;
     // Which trackers the last refresh filled: a tracker switched on mid-match must not wait for the next engine event.
     private static int observedTrackers;
@@ -64,21 +70,33 @@ internal static class NativeMatchTracker
             var match = ClientBridge.CurrentMatch;
             var game = match?.Game;
             if (!settings.AnyTracker || game == null || !MatchOverlay.InMatch()) { Forget(); return; }
-            if (!ReferenceEquals(match, tracked))
+            var me = match.LocalSeatController;
+            var them = match.OtherSeatController;
+            if (!ReferenceEquals(match, tracked) || trackedSeat != match.LocalSeat)
             {
                 Forget(); tracked = match;
-                deckName = string.IsNullOrWhiteSpace(match.PlayerDeckName) ? "Deck" : match.PlayerDeckName.Trim();
-                view = DeckTrackerRows.Decklist(game.Player1.DeckCards.Select(c => c.Id).ToList(), Describe);
-                friendlyHand = game.Player1.HandZone?.Count ?? 0;
+                trackedSeat = match.LocalSeat;
+                deckName = match.HotSeat ? NativeCoopMode.SeatName(trackedSeat)
+                    : string.IsNullOrWhiteSpace(match.PlayerDeckName) ? "Deck" : match.PlayerDeckName.Trim();
+                view = DeckTrackerRows.Decklist(me.DeckCards.Select(c => c.Id).ToList(), Describe);
+                friendlyHand = me.HandZone?.Count ?? 0;
 #if ENGINE_SOURCE
-                string startingClass = game.Player2?.BaseClass.ToString();
+                string startingClass = them.BaseClass.ToString();
 #else
-                string startingClass = game.Player2?.Hero?.Card?.Class.ToString();
+                string startingClass = them.Hero?.Card?.Class.ToString();
 #endif
-                LoadStats(startingClass);
-                opponentName = string.IsNullOrWhiteSpace(match.OpponentName) ? "Opponent" : match.OpponentName.Trim();
+                if (!match.HotSeat) LoadStats(startingClass);
+                opponentName = match.HotSeat ? NativeCoopMode.SeatName(them.PlayerId)
+                    : string.IsNullOrWhiteSpace(match.OpponentName) ? "Opponent" : match.OpponentName.Trim();
                 opponentClass = DeckStatsText.ClassName(startingClass);
-                opponent = OpponentTrackerRows.Build(null, null, game.Player2?.HandZone?.Count ?? 0, game.Player2?.DeckZone?.Count ?? 0, Describe);
+                opponent = OpponentTrackerRows.Build(null, null, them.HandZone?.Count ?? 0, them.DeckZone?.Count ?? 0, Describe);
+#if ENGINE_SOURCE
+                // Match start captures Player 2's entity ids. For Player 1 use the initial deck entries,
+                // before mulligan returns or any later cards entered the deck.
+                otherStartingIds = match.LocalSeat == 1 ? null : new HashSet<int>(game.HistoryFacts.Query.Events<ResidenceChangedFact>()
+                    .Where(f => f.ControllerId == them.Id && f.Entered && f.Turn == 0 && f.Zone == SabberStoneCore.Enums.Zone.DECK)
+                    .Take(them.DeckCards.Count).Select(f => f.EntityId));
+#endif
             }
 #if ENGINE_SOURCE
             if (settings.AttackCounter && Time.frameCount - heroesFrame >= 30) { heroesFrame = Time.frameCount; PlaceHeroes(); }
@@ -86,19 +104,20 @@ internal static class NativeMatchTracker
             int trackers = (settings.DeckTracker ? 1 : 0) | (settings.OpponentTracker ? 2 : 0) | (settings.CardChips ? 4 : 0) | (settings.SecretHelper ? 8 : 0) | (settings.CounterChips ? 16 : 0);
             if (trackers != observedTrackers) { observedTrackers = trackers; observedHistory = -1; }
             if (history == observedHistory || !ClientBridge.BoardSettled()) return;
-            bool friendlyTurn = game.CurrentPlayer == game.Player1;
-            friendlyAttack = AttackCounter.For(game.Player1, friendlyTurn);
-            friendlyHand = game.Player1.HandZone?.Count ?? 0;
-            opposingAttack = AttackCounter.For(game.Player2, !friendlyTurn);
+            bool friendlyTurn = game.CurrentPlayer == me;
+            friendlyAttack = AttackCounter.For(me, friendlyTurn);
+            friendlyHand = me.HandZone?.Count ?? 0;
+            opposingAttack = AttackCounter.For(them, !friendlyTurn);
             if (settings.DeckTracker)
             {
-                ledger = OwnDeckLedger.Observe(game, game.Player1, ledger, shared: false);
-                var known = ledger.Track(game, game.Player1);
-                view = DeckTrackerRows.Build(game.Player1.DeckCards.Select(c => c.Id), known.Known, known.Unknown, known.UnseenRemoved, known.Remaining, Describe);
+                ledger = OwnDeckLedger.Observe(game, me, ledger, shared: false);
+                var known = ledger.Track(game, me);
+                view = DeckTrackerRows.Build(me.DeckCards.Select(c => c.Id), known.Known, known.Unknown, known.UnseenRemoved, known.Remaining, Describe);
             }
-            if (settings.OpponentTracker && !opponentFailed) ObserveOpponent(game, match);
-            if (settings.CardChips || settings.CounterChips) NativeCardChips.Observe(game, match, settings.CardChips, settings.CounterChips); else NativeCardChips.Forget();
-            if (settings.SecretHelper) NativeSecretHelper.Observe(game); else NativeSecretHelper.Forget();
+            if (settings.OpponentTracker && !opponentFailed) ObserveOpponent(game, match, me, them);
+            // These overlays still interpret Player 1 as friendly.
+            if (trackedSeat == 1 && (settings.CardChips || settings.CounterChips)) NativeCardChips.Observe(game, match, settings.CardChips, settings.CounterChips); else NativeCardChips.Forget();
+            if (trackedSeat == 1 && settings.SecretHelper) NativeSecretHelper.Observe(game); else NativeSecretHelper.Forget();
             observedHistory = history;
             string summary = view?.Summary ?? "off";
             summary += " attack=" + friendlyAttack + "/" + opposingAttack;
@@ -112,18 +131,18 @@ internal static class NativeMatchTracker
 
 #if ENGINE_SOURCE
     private static string lastOpponent;
+    private static HashSet<int> otherStartingIds;
 
     // The opponent's cards as the player's fair view of the history shows them. The fair view keeps a fact's card only when the
     // player saw it, and hides the entity of a card now in a hidden zone; the same fact in the full history (matched by sequence)
     // gives the entity, which says whether the card was in the opponent's starting deck. Entity ids are public in the client too.
-    private static void ObserveOpponent(SabberStoneCore.Model.Game game, NativeMatch match)
+    private static void ObserveOpponent(EngineGame game, NativeMatch match, EngineController me, EngineController them)
     {
         try
         {
-            var them = game.Player2;
             var full = new Dictionary<long, SabberStoneCore.Model.HistoryCardFact>();
             foreach (var fact in game.HistoryFacts.Query.Events<SabberStoneCore.Model.HistoryCardFact>()) full[fact.Sequence] = fact;
-            var fair = game.HistoryFacts.ProjectForFairView(game, game.Player1.PlayerId);
+            var fair = game.HistoryFacts.ProjectForFairView(game, me.PlayerId);
             var revealed = new Dictionary<int, string>();
             var created = new Dictionary<int, string>(); // by entity: a created card played twice is still one card
             foreach (var fact in fair.Query.Events<SabberStoneCore.Model.HistoryCardFact>())
@@ -133,13 +152,14 @@ internal static class NativeMatchTracker
                 if (card == null || card.Id == "GAME_005" || card.Type == SabberStoneCore.Enums.CardType.HERO_POWER
                     || card.Type == SabberStoneCore.Enums.CardType.ENCHANTMENT) continue;
                 // Flare sends face-down Secrets to the graveyard without showing their identity,
-                // whereas public discards (e.g. Orb of Destruction) and steals to Player1 (e.g. Kezan Mystic) do reveal it.
+                // whereas public discards (e.g. Orb of Destruction) and steals to the local player do reveal it.
                 if (card.IsSecret && !card.IsQuest && !(fact is SabberStoneCore.Model.CardDiscardedFact)
                     && (!game.IdEntityDic.TryGetValue(source.EntityId, out var entity)
                         || entity[SabberStoneCore.Enums.GameTag.REVEALED] == 0
-                            && entity.Controller != game.Player1
-                            && !game.HistoryFacts.Query.Transfers().Any(t => t.EntityId == source.EntityId && t.ControllerId == game.Player1.Id))) continue;
-                if (match.OpponentStartedWith(source.EntityId)) { if (!revealed.ContainsKey(source.EntityId)) revealed[source.EntityId] = card.Id; }
+                            && entity.Controller != me
+                            && !game.HistoryFacts.Query.Transfers().Any(t => t.EntityId == source.EntityId && t.ControllerId == me.Id))) continue;
+                if (otherStartingIds?.Contains(source.EntityId) ?? match.OpponentStartedWith(source.EntityId))
+                { if (!revealed.ContainsKey(source.EntityId)) revealed[source.EntityId] = card.Id; }
                 else if (fact is SabberStoneCore.Model.CardPlayedFact && fact.ControllerId == them.Id && !created.ContainsKey(source.EntityId)) created[source.EntityId] = card.Id;
             }
             opponent = OpponentTrackerRows.Build(revealed.Values, created.Values, them.HandZone.Count, them.DeckZone.Count, Describe);
@@ -175,7 +195,8 @@ internal static class NativeMatchTracker
     {
         if (tracked == null) return;
         CardArt.Clear();
-        tracked = null; view = null; observedHistory = -1; lastSummary = null; measuredView = null; drawnWidth = 0f; deckName = title = "Deck";
+        NativeTrackerPreview.Clear();
+        tracked = null; trackedSeat = 0; view = null; observedHistory = -1; lastSummary = null; measuredView = null; drawnWidth = 0f; deckName = title = "Deck";
         panelShown = resizing = scrollDragging = false; listScroll = 0f; fittedWidth = -1f;
         stats = null; recordLine = null;
         opponent = null; opponentName = opponentTitle = "Opponent"; opponentClass = ""; measuredOpponent = null; opponentWidth = 0f;
@@ -188,6 +209,7 @@ internal static class NativeMatchTracker
         friendlyAttack = opposingAttack = -1; friendlyHero = opposingHero = Rect.zero; heroesFrame = -100;
 #if ENGINE_SOURCE
         ledger = null;
+        otherStartingIds = null;
 #endif
     }
 
@@ -269,7 +291,8 @@ internal static class NativeMatchTracker
     internal static void Draw()
     {
         // Unity can repaint while the startup client check is still waiting to initialize gameplay.
-        if (settings == null || failed) return;
+        if (settings == null || failed || tracked == null || !ReferenceEquals(ClientBridge.CurrentMatch, tracked)
+            || trackedSeat != tracked.LocalSeat) return;
         if (MatchOverlay.Hidden) { panelShown = false; resizing = scrollDragging = false; return; }
         var type = Event.current.type;
         if (type != EventType.Repaint)
@@ -283,9 +306,12 @@ internal static class NativeMatchTracker
             if (settings.AttackCounter) { Counter(friendlyHero, friendlyAttack, false); Counter(opposingHero, opposingAttack, true); }
             hoveredId = null;
             if (settings.OpponentTracker && !opponentFailed) DrawOpponent();
-            if (settings.CardChips || settings.CounterChips) NativeCardChips.Draw();
-            if (settings.CardHistory) NativeCardHistory.Draw();
-            if (settings.SecretHelper) NativeSecretHelper.Draw();
+            if (trackedSeat == 1)
+            {
+                if (settings.CardChips || settings.CounterChips) NativeCardChips.Draw();
+                if (settings.CardHistory) NativeCardHistory.Draw();
+                if (settings.SecretHelper) NativeSecretHelper.Draw();
+            }
             if (settings.MulliganGuide && stats != null) MulliganGuide();
             if (!settings.DeckTracker || view == null) { resizing = scrollDragging = false; return; }
             bool statsShown = settings.DeckStats && stats != null, columns = statsShown && MatchOverlay.StatsShown;

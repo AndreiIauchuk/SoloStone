@@ -52,6 +52,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 				return TaskState.STOP;
 
 
+            if (CoopRules.LockedOnBoard(game, minionSource)) return TaskState.COMPLETE;
             if (TransformRules.Intercept(minionSource, minionTarget.Card, out var destination))
             {
                 if (destination != null) Generic.ChangeEntity(minionSource.Controller, minionSource, destination, true, intercept: false);

@@ -62,6 +62,25 @@ internal static partial class NativeUIProbe
     private static readonly HashSet<long> preparedDeletes = new HashSet<long>();
     private static readonly HashSet<long> deletedDrafts = new HashSet<long>();
 
+    private sealed class DraftSaveFailure : Exception
+    {
+        internal DraftSaveFailure(Exception cause) : base(cause.Message, cause) { }
+    }
+
+    private static Exception KeepDraftEditorAfterFailedSave(CollectionDeckTray __instance, Exception __exception, ref bool __result)
+    {
+        if (__exception is not DraftSaveFailure) return __exception;
+        // The native exit has not switched trays yet. Keep the unsaved working copy available for correction.
+        __result = false;
+        try
+        {
+            __instance.GetCardsContent()?.UpdateCardList();
+            __instance.UpdateDoneButtonText();
+        }
+        catch (Exception error) { log.LogError("NATIVE_DECK editor refresh failed: " + error); }
+        return null;
+    }
+
     private sealed class NativeRankTarget
     {
         internal CollectionDeck Working;
@@ -272,6 +291,7 @@ internal static partial class NativeUIProbe
                 return false;
             }
             ReportDeckError("save", id, error);
+            if (__0 == CollectionDeck.ChangeSource.SaveCurrentDeck) throw new DraftSaveFailure(error);
             throw;
         }
         try { WriteStatus(); }
@@ -452,6 +472,16 @@ internal static partial class NativeUIProbe
             __0.ShowDeleteButton(true);
         }
         catch (Exception error) { log.LogWarning("NATIVE_DECK starter delete button: " + error.Message); }
+    }
+
+    private static void HideStarterDeleteButton(CollectionDeckBoxVisual __0)
+    {
+        if (!active || !CurrentCollectionScene() || __0 == null || !__0.IsLocked()
+            || NativeUIProjection.HideableLoanerKey(__0.GetDeckID()) == null) return;
+        var input = UniversalInputManager.Get();
+        if (input != null && !input.IsTouchMode() && __0.m_deleteButton != null
+            && !input.InputIsOver(__0.m_deleteButton.gameObject))
+            __0.ShowDeleteButton(false);
     }
 
     // The native delete confirm (CollectionDeckBoxVisual.OnDeleteButtonPressed) says "delete"; for a starter it hides.
@@ -687,7 +717,8 @@ internal static partial class NativeUIProbe
 
     private static bool ReorderLocalDrafts(DeckTrayReorderableContent __instance, out bool __state)
     {
-        __state = OwnsCollectionReorder(__instance);
+        // Native calls StopDragToReorder on ordinary releases too, including while a draft is being edited.
+        __state = __instance.DraggingDeckBox != null && OwnsCollectionReorder(__instance);
         if (!__state) return true;
         var list = (DeckTrayDeckListContent)__instance;
         bool runOriginal = false;
@@ -729,6 +760,9 @@ internal static partial class NativeUIProbe
         }
         catch (Exception error)
         {
+            long heldId = (__instance.DraggingDeckBox as CollectionDeckBoxVisual)?.GetDeckID() ?? 0;
+            // Return the held tile before repositioning the tray or rebuilding its sections.
+            CleanupLocalReorder(__instance);
             if (synchronizing)
             {
                 string recovery = RecoverReorderDisplay(list, committed);
@@ -737,9 +771,8 @@ internal static partial class NativeUIProbe
             }
             else
             {
-                long heldId = (__instance.DraggingDeckBox as CollectionDeckBoxVisual)?.GetDeckID() ?? 0;
                 string recovery = RestoreAndRefresh(list);
-                ReportDeckError("save", heldId, RecoveryError(error, recovery));
+                ReportReorderRefreshError(false, "Deck " + heldId + ": " + Unwrap(error).Message + recovery);
             }
             return false;
         }
@@ -754,11 +787,10 @@ internal static partial class NativeUIProbe
     private static Exception FinishLocalReorder(DeckTrayReorderableContent __instance, Exception __exception, bool __state)
     {
         if (__exception == null || !__state) return __exception;
+        CleanupLocalReorder(__instance);
         string recovery = RestoreAndRefresh((DeckTrayDeckListContent)__instance);
-        if (recovery.Length != 0) log.LogError("NATIVE_DECK reorder finalizer recovery failed:" + recovery);
-        try { CleanupLocalReorder(__instance); }
-        catch (Exception cleanupError) { log.LogError("NATIVE_DECK reorder cleanup failed: " + cleanupError); }
-        return __exception;
+        ReportReorderRefreshError(false, Unwrap(__exception).Message + recovery);
+        return null;
     }
 
     private static bool LocalCollectionContext()
@@ -869,9 +901,6 @@ internal static partial class NativeUIProbe
 
     private static Exception Unwrap(Exception error) => error is TargetInvocationException && error.InnerException != null
         ? error.InnerException : error;
-
-    private static Exception RecoveryError(Exception error, string recovery) => recovery.Length == 0 ? error
-        : new InvalidOperationException(Unwrap(error).Message + ". Display recovery also failed:" + recovery, error);
 
     private static void ReportReorderRefreshError(bool committed, string detail)
     {

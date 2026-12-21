@@ -73,7 +73,14 @@ internal static partial class Program
         var spell = Generic.DrawCard(p, Cards.FromId("CATA_471"));
         var options = PublishOptions(match, capture);
         match.SendOption(options.Id, options.Options.FindIndex(o => o.MainOption?.Id == spell.Id), 0, -1, 0);
-        game.SetRandomSeed(162); // Talanji's four-cost Deathrattle summons Ancient Pterrordax.
+        // Keep the intended Battlecry minion when the four-cost summon pool changes.
+        var deathrattle = sidekick.AppliedEnchantments.Single(e => e.Card.Id == "CATA_471e");
+        var summonPool = OfflineCardPools.Candidates(game, p.HeroClass,
+            OfflinePoolFilter.Random(type: CardType.MINION, minCost: 4, maxCost: 4),
+            deathrattle.Card.AssetId, PoolDestination.Summon, controller: p);
+        Check(summonPool.Any(card => card.Id == "TLC_246"), "Ancient Pterrordax is eligible for Talanji's Deathrattle");
+        game.SetRandomSeed(Enumerable.Range(0, 10000).First(seed =>
+            summonPool[new Util.DeepCloneableRandom(seed).Next(summonPool.Count)].Id == "TLC_246"));
         options = capture.Last<AllOptions>(14);
         match.SendOption(options.Id, options.Options.FindIndex(o => o.MainOption?.Id == sidekick.Id), rook.Id, -1, 0);
         Check(p.BoardZone.Any(m => m.Card.Id == "TLC_246") && sidekick.Zone == p.GraveyardZone && p.Choice == null,

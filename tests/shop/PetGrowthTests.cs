@@ -242,7 +242,7 @@ internal static class PetGrowthTests
         check(original.SequenceEqual(File.ReadAllBytes(legacy + ".v13.bak")), "V13 upgrade keeps byte-exact original backup");
         string populated = fresh("pet-v13-populated", 5000);
         using (var p = new LocalProfile(populated)) {
-            string set = FairPackRules.PackTypes.Where(type => type != FairPackRules.Standard && type != FairPackRules.Legacy && type != FairPackRules.Classic && type != FairPackRules.Wild)
+            string set = FairPackRules.PackTypes.Where(type => type != FairPackRules.Standard && type != FairPackRules.Legacy && type != FairPackRules.Classic && !FairPackRules.IsWildPackType(type))
                 .OrderBy(type => FairPackRules.Eligible(type, FairPackRules.RuleVersion).Count).First();
             var sets = FairPackRules.Eligible(set, FairPackRules.RuleVersion).Select(card => card.Set).ToHashSet();
             var roster = LocalShop.StandardCollectionCards.Where(card => !LocalCardCatalog.IsCore(card.Id) && sets.Contains(card.Set))

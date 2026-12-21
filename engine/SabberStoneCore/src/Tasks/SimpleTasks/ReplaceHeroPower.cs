@@ -54,7 +54,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			game.Log(LogLevel.INFO, BlockType.PLAY, "ReplaceHeroPower",
 				!game.Logging ? "" : $"{controller.Hero} power replaced by {power}");
 
-			controller.SetasideZone.Add(controller.Hero.HeroPower);
+            var previous = controller.Hero.HeroPower;
+            if (previous == power) return TaskState.COMPLETE;
+            if (previous != null) controller.SetasideZone.Add(previous);
 			controller.Hero.HeroPower = power;
 			Actions.BasicHeroPowerRules.EnrollPowerAuras(controller, power);
             CardSets.Client.Sets.MugZee.Refresh(controller);

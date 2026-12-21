@@ -29,13 +29,14 @@ internal static partial class Program
 
     private static void NativeAdmissionSweep(string onlyCard = null)
     {
-        if (onlyCard == null) { ChoiceAdmission(); RunJaraxxusPlay(); }
+        if (onlyCard == null) { HeistChapterAdmission(); ChoiceAdmission(); RunJaraxxusPlay(); }
         StandardBatchLoanerTransport(admissionOnly: true, admissionCard: onlyCard);
         AutomaticAdmissionFixtures(onlyCard);
         if (onlyCard == null || onlyCard == "EX1_323") LegacyHeroAdmission();
         if ((onlyCard == null || onlyCard == "VAN_EX1_323") && LocalDecks.ClassicStarters.Count != 0)
             ClassicJaraxxusHistory(admission: true);
         RunTreasureAdmission(onlyCard);
+        if (onlyCard == null) TombsChapterAdmission();
         FinishAdmissionSweep();
         if (onlyCard == null) ChaosStrikeHistory();
     }

@@ -154,6 +154,7 @@ namespace SabberStoneCore.Model.Zones
             CostRules.RefreshHandAuras(Game);
             GeneratedDefinitionRules.ActivateHandAuras(entity);
             CostRules.EnterHand(entity);
+            PlayLockRules.HandEntry(entity);
             if (TemporaryRules.IsTemporary(entity)) TemporaryRules.OnHandEntry(entity);
 
             // A splitting parent's reactions wait for its halves: they must not change what the split admits.

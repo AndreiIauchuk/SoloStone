@@ -7,6 +7,21 @@ using SabberStoneCore.Tasks.PlayerTasks;
 
 public static class LocalBot
 {
+    // Keep encounter policy on bot actions. A human co-op player may still target their teammate.
+    internal static List<PlayerTask> FilterTargets(List<PlayerTask> tasks)
+    {
+#if ENGINE_SOURCE
+        if (tasks.Count == 0) return tasks;
+        var bot = tasks[0].Controller;
+        bool avoidHero = SabberStoneCore.Actions.BossRules.AvoidsEnemyHero(bot);
+        bool coop = SabberStoneCore.Actions.CoopRules.IsCoop(bot.Game);
+        if (avoidHero || coop)
+            return tasks.Where(t => t.Target == null || t.Target.Controller == bot ||
+                (!(avoidHero && t.Target is Hero) && (!coop || SabberStoneCore.Actions.CoopRules.IsBossSide(t.Target)))).ToList();
+#endif
+        return tasks;
+    }
+
     // Public-state fallback and branch ordering; bounded search evaluates the resulting positions.
     public static PlayerTask Choose(List<PlayerTask> tasks)
     {
@@ -15,7 +30,7 @@ public static class LocalBot
         var keep = RewindKeep(tasks);
         if (keep != null) return keep;
 #endif
-        return tasks.OrderByDescending(Score).First();
+        return FilterTargets(tasks).OrderByDescending(Score).First();
     }
 
 #if ENGINE_SOURCE
@@ -42,9 +57,8 @@ public static class LocalBot
             if (target == null) return -1000;
             if (target is Hero)
                 return source.AttackDamage >= (long)target.Health + target.Armor ? 100000 : 12.0 + source.AttackDamage * 2.0;
-            // Stormbrewer keeps its attack when the pre-hit kills. Attacking the Seedling then
-            // restores Bloodpetal, which can be turned straight back into another Seedling.
-            // Clearing a Taunted Seedling opens attacks through the untaunted Bloodpetal.
+            // Stormbrewer's pre-hit spends its attack (#434), so killing an untaunted Seedling
+            // only restores Bloodpetal for nothing; clearing a Taunted Seedling still opens attacks.
             if (id == "TLC_107" && target.Card.Id == "TLC_234t" && target.Health <= 3
                 && source is Minion brewer && !brewer.IsSilenced
                 && target is Minion seedling && !seedling.HasTaunt && !seedling.IsSilenced && !seedling.HasDivineShield)

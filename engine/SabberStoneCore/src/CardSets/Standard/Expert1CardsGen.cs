@@ -2203,7 +2203,7 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("EX1_624", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0}}, new Power
 			{
 				PowerTask = ComplexTask.Create(
-					new DamageTask(5, EntityType.TARGET),
+					new DamageTask(5, EntityType.TARGET, spellDmg: true),
 					new HealTask(5, EntityType.HERO))
 			}));
 
@@ -2701,6 +2701,7 @@ namespace SabberStoneCore.CardSets.Standard
 			{
 				Trigger = new Trigger(TriggerType.PLAY_CARD)
 				{
+					TriggerSource = TriggerSource.FRIENDLY,
 					Condition = SelfCondition.IsOverloadCard,
 					SingleTask = new AddEnchantmentTask("EX1_258e", EntityType.SOURCE)
 				}
@@ -3464,8 +3465,7 @@ namespace SabberStoneCore.CardSets.Standard
 						.ToArray();
 					if (minions.Length < 2) return 0;
 					if (p.Game.History) p.Game.PowerHistory.TargetRange(minions.Select(m => m.Id));
-					var survivor = minions[p.Game.Random.Next(minions.Length)];
-					p.Game.OnRandomHappened(true);
+					var survivor = Actions.CombatRules.BrawlSurvivor(p.Game, minions);
 					foreach (var minion in minions)
 						if (minion != survivor)
 						{

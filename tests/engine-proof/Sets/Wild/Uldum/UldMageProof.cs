@@ -16,8 +16,17 @@ internal static class UldMageProof
         UldumProof.Case("ULD_216", (g, p, id) =>
         {
             var replay = Game.LoadSnapshotWithPools(g.SaveSnapshot(), g.OfflinePools);
-            Play(g, p, id);
-            Play(replay, replay.Player1, id);
+            void CastPuzzleBox(Game game, Controller owner)
+            {
+                owner.BaseMana = 10; owner.UsedMana = 0; owner.TemporaryMana = 0;
+                var box = Add(owner, id);
+                var task = owner.Options().FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == box.Id);
+                Expect(task != null && game.Process(task), "Puzzle Box legal play accepted");
+                var payment = game.HistoryFacts.Query.Payments().SingleOrDefault(f => f.EntityId == box.Id);
+                Expect(payment?.Mana == 10, "Puzzle Box recorded a payment of 10 Mana");
+            }
+            CastPuzzleBox(g, p);
+            CastPuzzleBox(replay, replay.Player1);
             var casts = g.HistoryFacts.Query.Casts().Where(f => f.CasterKind == HistoryCastKind.Effect).ToArray();
             Expect(p.Choice == null && (casts.Length >= 10 || g.State == State.COMPLETE), "child casts without pending decisions");
             Expect(HsSim.Canonical.State(g) == HsSim.Canonical.State(replay)

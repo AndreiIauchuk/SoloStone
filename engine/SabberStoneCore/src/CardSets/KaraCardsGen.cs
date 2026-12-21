@@ -304,7 +304,7 @@ namespace SabberStoneCore.CardSets
 			}));
 
 			// ---------------------------------------- MINION - PRIEST
-			// [KAR_204] Onyx Bishop - COST:5 [ATK:3/HP:4]
+			// [KAR_204] Onyx Bishop - COST:4 [ATK:3/HP:4]
 			// - Set: kara, Rarity: rare
 			// --------------------------------------------------------
 			// Text: <b>Battlecry:</b> Summon a friendly minion that died this game.

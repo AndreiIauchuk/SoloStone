@@ -83,6 +83,7 @@ internal static class NativeUiTree
             if (NativeShop.HomeStoreReady) Name(box.m_StoreButton, "home.store");
             Name(NativeHelpUI.HomeButton, NativeHelpText.HomeId);
             Name(NativeHelpUI.StatsButton, NativeStatsScreen.HomeId);
+            Name(NativeHelpUI.CreditsButton, NativeCreditsText.HomeId);
             Name(NativeAchievements.HomeButton, NativeAchievements.HomeId);
             // Hidden controls have no test-control identity, including diagnostic rows.
             pressDisabled = PressDisabledButtons?.GetValue(box) as HashSet<PegUIElement>;
@@ -161,10 +162,10 @@ internal static class NativeUiTree
                 Name(alert.m_okayButton, popupId == "LOCAL_FEAT_REWARD" ? "feats.reward.dismiss" : NativeHelpText.DialogButtonId(popupId, "okay") ?? NativeWelcomeText.DialogButtonId(popupId, "okay")
                     ?? NativeShopOpenText.DialogButtonId(popupId, "okay")
                     ?? GameLanguage.DialogButtonId(popupId, "okay") ?? LocalRewardPresentation.DialogButtonId(popupId, "okay"));
-                Name(alert.m_confirmButton, NativeHelpText.DialogButtonId(popupId, "confirm") ?? NativeStarterText.DialogButtonId(popupId, "confirm")
+                Name(alert.m_confirmButton, NativeHelpText.DialogButtonId(popupId, "confirm") ?? NativeCreditsText.DialogButtonId(popupId, "confirm") ?? NativeStarterText.DialogButtonId(popupId, "confirm")
                     ?? NativeSaveDeleteText.DialogButtonId(popupId, "confirm") ?? NativeDeckGuideText.DialogButtonId(popupId, "confirm") ?? GameLanguage.DialogButtonId(popupId, "confirm")
                     ?? LocalRewardPresentation.DialogButtonId(popupId, "confirm"));
-                Name(alert.m_cancelButton, NativeHelpText.DialogButtonId(popupId, "cancel") ?? NativeStarterText.DialogButtonId(popupId, "cancel")
+                Name(alert.m_cancelButton, NativeHelpText.DialogButtonId(popupId, "cancel") ?? NativeCreditsText.DialogButtonId(popupId, "cancel") ?? NativeStarterText.DialogButtonId(popupId, "cancel")
                     ?? NativeSaveDeleteText.DialogButtonId(popupId, "cancel") ?? NativeDeckGuideText.DialogButtonId(popupId, "cancel") ?? GameLanguage.DialogButtonId(popupId, "cancel")
                     ?? LocalRewardPresentation.DialogButtonId(popupId, "cancel"));
                 // The save-delete body carries the player's save name: the denylist reads its header only.

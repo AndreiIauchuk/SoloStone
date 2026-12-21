@@ -92,6 +92,9 @@ namespace SabberStoneCore.Actions
             foreach (var listener in c.BoardZone.Interactable.Where(m => CompletionListeners.Contains(m.Card)
                 && !m.IsSilenced && !m.IsDormant).OrderBy(m => m.OrderOfPlay).ToArray())
                 listener.Power.PowerTask.Process(c.Game, c, listener, chosen);
+            foreach (var listener in c.AppliedEnchantments?.Where(e => CompletionListeners.Contains(e.Card)).ToArray()
+                ?? Array.Empty<Enchantment>())
+                listener.Power.PowerTask.Process(c.Game, c, listener, chosen);
         }
 
         private static bool IsMap(Enchantment e) => e.Card.Id == "TLC_515e" || e.Card.Id == "TLC_464e";
@@ -144,10 +147,10 @@ namespace SabberStoneCore.Actions
             var play = c.Game.HistoryFacts.Query.LatestPlay(played.Id);
             if (play == null) return;
             CardSets.Client.Sets.TimelooperToki.Played(c, played, play);
-            foreach (var watch in Maps(c).Where(w => w[WatchedEntity] == played.Id && w[Pending] == 1)) {
-                if (watch.Card.Id == "TLC_464e" && c.Game.IdEntityDic[played.Id] is Minion m && m.IsDormant) watch.Remove();
-                else watch[Pending] = 2;
-            }
+            foreach (var watch in Maps(c).Where(w => w[WatchedEntity] == played.Id && w[Pending] == 1))
+                // A minion that enters play Dormant (e.g. Imprisoned Vilefiend) still counts as played: the
+                // bonus pick must trigger even though retail mirrors its own bug here (#474).
+                watch[Pending] = 2;
             DrainMaps(c);
         }
 

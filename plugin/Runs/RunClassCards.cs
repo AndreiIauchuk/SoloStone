@@ -9,18 +9,30 @@ using System.Linq;
 // VAN_ cards (legal in the Classic format only), so no extra filtering is needed here.
 public static class RunClassCards
 {
-    public static IEnumerable<string> ClassCards(string cardClass) =>
+    internal static IEnumerable<SabberStoneCore.Model.Card> Eligible(string cardClass) =>
+        Eligible(c => c.Class.ToString() == cardClass);
+
+    private static IEnumerable<SabberStoneCore.Model.Card> Eligible(Func<SabberStoneCore.Model.Card, bool> matches) =>
         SabberStoneCore.Model.Cards.All.Where(c =>
-            SabberStoneCore.Model.Cards.IsFormatLegal(c, SabberStoneCore.Enums.FormatType.FT_WILD)
-            && c.Class.ToString() == cardClass)
+            SabberStoneCore.Model.Cards.IsFormatLegal(c, SabberStoneCore.Enums.FormatType.FT_WILD) && matches(c))
 #if ENGINE_SOURCE
             .Where(SabberStoneCore.Model.OfflinePoolPolicy.Load().AllowsCard)
-            // #481: a loot bucket is a random offer, so the retail-banned groups (quests, Fabled, Old Gods, Titans,
-            // three-rune) and the conditional groups (Herald, Imbue, C'Thun, Galakrond/Invoke) stay out. Standalone
-            // Colossal minions stay eligible. Curated buckets that name their cards by id are unaffected; these are
-            // the general class pools.
             .Where(c => !SabberStoneCore.Model.GenerationBans.DraftExcluded(c))
 #endif
+            .OrderBy(c => c.Id, StringComparer.Ordinal);
+
+    public static IEnumerable<string> ClassCards(string cardClass) => Eligible(cardClass)
             .GroupBy(c => c.Name).Select(g => g.Select(c => c.Id).OrderBy(id => id, StringComparer.Ordinal).First())
             .OrderBy(id => id, StringComparer.Ordinal).ToList();
+
+    internal static IEnumerable<SabberStoneCore.Model.Card> EligibleCards(
+        Func<SabberStoneCore.Model.Card, bool> matches, Func<SabberStoneCore.Model.Card, bool> available) =>
+        Eligible(matches)
+            .Where(available)
+#if ENGINE_SOURCE
+            .Distinct(SabberStoneCore.Identity.CardIdentity.Comparer)
+#else
+            .GroupBy(c => c.Name).Select(g => g.First())
+#endif
+            .ToList();
 }

@@ -253,9 +253,7 @@ namespace SabberStoneCore.CardSets.Client.Adventures.NefarianRises
             {
                 // A full side: he destroys every minion on it, then takes his place there.
                 foreach (var minion in to.BoardZone.Interactable.ToList()) minion.Destroy();
-                to.BoardZone.ReserveBossSlot = true; // untouchable-ok: reserve physical board capacity.
-                try { game.DeathProcessingAndAuraUpdate(); }
-                finally { to.BoardZone.ReserveBossSlot = false; } // untouchable-ok: release physical board capacity.
+                CoopRules.ResolveBoardClear(game, to);
                 if (Over(game) || nefarian.IsDead || to.BoardZone.IsFull) return;
             }
             // In a trigger block of his that names his swap effect, so the client plays it as he crosses the board.

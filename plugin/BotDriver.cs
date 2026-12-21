@@ -195,6 +195,7 @@ public static class BotDriver
             return task;
         }
         if (nativeActionEnabled != null) tasks = tasks.Where(nativeActionEnabled).ToList();
+        tasks = LocalBot.FilterTargets(tasks);
         FairBotState state = null;
         try
         {
@@ -265,7 +266,10 @@ internal sealed class BoundedFallbackJob : INodeJob
         var action = actions[index++];
         try
         {
-            double score = state.Apply(action).FallbackValue(zeroDoomed);
+            var next = state.Apply(action);
+            var card = TurnManaSetup.PlayedCard(state.Facts, action);
+            if (TurnManaSetup.IsSetup(card) && !TurnManaSetup.ImmediatePayoff(state.Facts, next.Facts, card)) return;
+            double score = next.FallbackValue(zeroDoomed);
             compared.Add(new KeyValuePair<BotAction, double>(action, score));
             if (score > value) { Result = action; value = score; }
         }

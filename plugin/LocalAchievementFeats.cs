@@ -137,7 +137,9 @@ internal static class LocalAchievementFeatTable
                 R("all-premium-deck", 25, "Win with a personal deck containing only premium cards."))),
         new Category("modes", "Modes", "game_modes",
             new Subcategory("monster-hunt", "Monster Hunt", "GRYPHON",
-                MonsterHuntAchievements.Feats().Select(feat => R(feat.Id, feat.Points, feat.Condition)).ToArray()))
+                MonsterHuntAchievements.Feats().Select(feat => R(feat.Id, feat.Points, feat.Condition)).ToArray()),
+            new Subcategory("solo-brawls", "Solo Brawls", "GRYPHON",
+                SoloBrawlAchievements.Feats().Select(feat => R(feat.Id, feat.Points, feat.Condition)).ToArray()))
     };
 }
 
@@ -233,10 +235,22 @@ internal sealed class LocalAchievementFeats
         var unclaimed = new HashSet<string>(state.Unlocks.Where(row => row.Unclaimed).Select(row => row.Id), StringComparer.Ordinal);
         if (profile != null)
         {
-            unclaimed.UnionWith(profile.DungeonRunFeatUnlocks.Where(row => row.Unclaimed).Select(row => row.Id));
-            unclaimed.UnionWith(profile.MonsterHuntFeatUnlocks.Where(row => row.Unclaimed).Select(row => row.Id));
-            foreach (var row in profile.DungeonRunFeatUnlocks) unlocks.Add(row.Id, row.UnlockedUtc);
-            foreach (var row in profile.MonsterHuntFeatUnlocks) unlocks.Add(row.Id, row.UnlockedUtc);
+            // A paused run mode's feats are left out entirely, earned rows included; they return when it is on again.
+            foreach (var row in profile.DungeonRunFeatUnlocks.Where(feat => !LocalProfile.RunFeatHidden(feat.Id)))
+            {
+                unlocks.Add(row.Id, row.UnlockedUtc);
+                if (row.Unclaimed) unclaimed.Add(row.Id);
+            }
+            foreach (var row in profile.MonsterHuntFeatUnlocks.Where(feat => !LocalProfile.RunFeatHidden(feat.Id)))
+            {
+                unlocks.Add(row.Id, row.UnlockedUtc);
+                if (row.Unclaimed) unclaimed.Add(row.Id);
+            }
+            foreach (var row in profile.SoloBrawlFeatUnlocks.Where(feat => !LocalProfile.RunFeatHidden(feat.Id)))
+            {
+                unlocks.Add(row.Id, row.UnlockedUtc);
+                if (row.Unclaimed) unclaimed.Add(row.Id);
+            }
         }
         var catalog = LocalAchievementCatalog.All.ToDictionary(row => row.Id, StringComparer.Ordinal);
         var dungeon = profile?.Runs.FirstOrDefault(slot => slot.Definition == DungeonRunAchievements.Mode);
@@ -251,7 +265,10 @@ internal sealed class LocalAchievementFeats
             foreach (var sub in category.Subcategories)
             {
                 var feats = new List<LocalFeat>();
-                foreach (var row in sub.Rows)
+                // Hidden rows keep every other feat's native id: ids follow table and catalog positions, not what is shown.
+                var rows = sub.Rows.Where(visible => !LocalProfile.RunFeatHidden(visible.Id)).ToArray();
+                if (rows.Length == 0) { subIndex++; continue; }
+                foreach (var row in rows)
                 {
                     var definition = catalog[row.Id];
                     bool earned = unlocks.TryGetValue(row.Id, out string unlockedUtc);
@@ -262,7 +279,7 @@ internal sealed class LocalAchievementFeats
                         RewardText = definition.Reward.GrantKindCount == 0 ? row.Points + " Feats points"
                             : LocalAchievementPresentation.SavedRewardText(LocalAchievementGrantReceipt.FromCatalog(row.Id)),
                         NativeId = AchievementIdBase + CatalogIndex(row.Id), SortOrder = order++, Earned = earned, Unclaimed = unclaimed.Contains(row.Id), Quota = quota,
-                        Progress = earned ? quota : Math.Max(0, Math.Min(quota, RawProgress(row.Id, state.Career, dungeon, hunt, unlocks))),
+                        Progress = earned ? quota : Math.Max(0, Math.Min(quota, RawProgress(row.Id, state.Career, dungeon, hunt, profile?.Runs, unlocks))),
                         UnlockedUnixSeconds = earned ? UnixSeconds(unlockedUtc) : 0
                     };
                     feats.Add(feat); all.Add(feat);
@@ -271,6 +288,7 @@ internal sealed class LocalAchievementFeats
                     SectionNativeId = SectionIdBase + subIndex, Feats = feats, Stats = LocalFeatStats.Of(feats) });
                 subIndex++;
             }
+            if (subs.Count == 0) continue;
             categories.Add(new LocalFeatCategory { Id = category.Id, Name = category.Name, RetailIcon = category.RetailIcon,
                 NativeId = CategoryIdBase + c, Subcategories = subs, Stats = LocalFeatStats.Of(subs.SelectMany(s => s.Feats)) });
         }
@@ -497,12 +515,13 @@ internal sealed class LocalAchievementFeats
             case DungeonRunAchievements.ThreeClears: return 3;
             case MonsterHuntAchievements.AllHeroes: return MonsterHuntAchievements.Hunters.Length;
             case MonsterHuntAchievements.ThreeClears: return 3;
+            case SoloBrawlAchievements.ThreeClears: return 3;
             default: return 1;
         }
     }
 
     private static int RawProgress(string id, LocalAchievementCareer career, LocalRunSlot dungeon, LocalRunSlot hunt,
-        IReadOnlyDictionary<string, string> unlocks)
+        IReadOnlyList<LocalRunSlot> runs, IReadOnlyDictionary<string, string> unlocks)
     {
         switch (id)
         {
@@ -524,6 +543,8 @@ internal sealed class LocalAchievementFeats
                 return MonsterHuntAchievements.Hunters.Count(hunter => MonsterHuntAchievements.Clears(hunt, hunter.Class) > 0);
             case MonsterHuntAchievements.ThreeClears:
                 return MonsterHuntAchievements.Hunters.Max(hunter => MonsterHuntAchievements.Clears(hunt, hunter.Class));
+            case SoloBrawlAchievements.ThreeClears:
+                return SoloBrawlAchievements.Brawls.Max(brawl => SoloBrawlAchievements.Clears(runs?.FirstOrDefault(slot => slot.Definition == brawl.Mode)));
             // made-to-measure is a per-match condition (ten crafted cards in the winning deck): a 0/1 bar, not an owned count.
             default: return 0;
         }
@@ -549,6 +570,8 @@ internal sealed class LocalAchievementFeats
             return "Completed Dungeon Runs count. Debug scenarios do not count.";
         if (MonsterHuntAchievements.IsFeat(id))
             return "Completed Monster Hunts and their Final Challenge count. Debug scenarios do not count.";
+        if (SoloBrawlAchievements.IsFeat(id))
+            return "Completed Solo Brawl runs count. Debug scenarios do not count.";
         if (id == "the-complete-works")
             return "Collection completion uses durable owned cards. Tokens and temporarily loaned cards do not count.";
         if (id == "welcome-to-legend" || id == "among-the-hundred" || id == "there-can-be-only-one")

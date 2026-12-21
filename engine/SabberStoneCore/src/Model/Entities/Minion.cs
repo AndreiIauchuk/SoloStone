@@ -54,6 +54,16 @@ namespace SabberStoneCore.Model.Entities
 
         // Readiness granted by Rush/Charge must not erase the underlying summoning sickness.
         internal int BoardEntryTurn = -1;
+        internal const GameTag PendingPrelateTrigger = (GameTag)32816;
+
+        internal void ActivatePrelateTriggers()
+        {
+            if (IsSilenced || IsDormant || AppliedEnchantments == null) return;
+            foreach (var attachment in AppliedEnchantments)
+                if (attachment.NativeTags.Remove(PendingPrelateTrigger) && attachment.ActivatedTrigger == null)
+                    attachment.Power.Trigger?.Activate(attachment);
+        }
+
         internal HistoryDeathCause PendingHistoryDeathCause;
         internal int HistoryDeathSourceId,HistoryDeathSourceControllerId;
         internal long HistoryDeathCastId,HistoryDeathResolutionId,HistoryDeathDamageSequence;
@@ -111,7 +121,8 @@ namespace SabberStoneCore.Model.Entities
         // SET keyword effects already did this, an ADD left the minion exhausted.
         internal void UpdateAttackReadinessAfterKeywordGain()
         {
-            if (Zone != Controller.BoardZone || BoardEntryTurn != Game.Turn || Controller != Game.CurrentPlayer) return;
+            if (Controller == null || Zone != Controller.BoardZone || BoardEntryTurn != Game.Turn
+                || Controller != Game.CurrentPlayer) return;
             if (IsDormant || NumAttacksThisTurn >= Actions.CombatRules.AttackLimit(this)) return;
             if (HasCharge)
             {
@@ -153,6 +164,9 @@ namespace SabberStoneCore.Model.Entities
 		public void Silence()
 		{
 			if (IsDormant) return;
+			// Tag 314: a minion that cannot be silenced (a co-op boss, a card that pins its own text) keeps every keyword,
+			// enchantment and trigger a silence would strip.
+			if (this[GameTag.CANT_BE_SILENCED] > 0) return;
             if (OngoingEffect is SabberStoneCore.Auras.EnrageEffect enrage) { enrage.Remove(); enrage.Update(); }
             Actions.PayloadRules.Clear(this, Actions.PayloadPolicy.Silence);
 			if (Actions.HeraldRules.IsSoldier(Card))
@@ -172,7 +186,11 @@ namespace SabberStoneCore.Model.Entities
             CantAttackHeroes = false;
             if (Card.CantAttack && CantAttack) CantAttack = false; // the card's own printed "Can't attack" is silenceable text; a ban another effect set stays (B16TimersBoundaryProof.Unpinned_Control, SilenceCantAttackProof)
 			HasWindfury = false;
-            if (this[GameTag.MEGA_WINDFURY] > 0) this[GameTag.MEGA_WINDFURY] = 0;
+            if (this[GameTag.MEGA_WINDFURY] > 0)
+            {
+                this[GameTag.MEGA_WINDFURY] = 0;
+                UpdateAttackReadinessAfterKeywordLoss();
+            }
             if (this[GameTag.IMMUNE_WHILE_ATTACKING] > 0) this[GameTag.IMMUNE_WHILE_ATTACKING] = 0;
             if (this[Actions.CombatRules.Tag4128] > 0) this[Actions.CombatRules.Tag4128] = 0;
 			HasDivineShield = false;
@@ -183,6 +201,8 @@ namespace SabberStoneCore.Model.Entities
 			HasLifeSteal = false;
 			Poisonous = false;
 			this[GameTag.REBORN] = 0;
+			// Spellburst is silenceable text: the icon clears with the tag, and the listener dies with ActivatedTrigger below.
+			if (this[GameTag.SPELLBURST] > 0) this[GameTag.SPELLBURST] = 0;
 			//CantBeTargetedByHeroPowers = false;
 			CantBeTargetedBySpells = false;
 			IsImmune = false;
@@ -393,7 +413,8 @@ namespace SabberStoneCore.Model.Entities
 			get
 			{
 				// check if we got a slot on board for minions
-				if (Controller.BoardZone.IsFull && (!Actions.EitherSideRules.Supports(Card) || Controller.Opponent.BoardZone.IsFull))
+				if (Controller.BoardZone.IsFull && !Tasks.SimpleTasks.MagneticTask.CanAttach(this)
+                    && (!Actions.EitherSideRules.Supports(Card) || Controller.Opponent.BoardZone.IsFull))
 				{
 					Game.Log(LogLevel.VERBOSE, BlockType.PLAY, "Playable",
 						!Game.Logging? "":$"{this} isn't playable, because not enough place on board.");
@@ -420,6 +441,7 @@ namespace SabberStoneCore.Model.Entities
                 Clear(GameTag.HAS_BEEN_REBORN);
                 if (!Game.LegacyPoolReplay) Clear(GameTag.SILENCED);
                 Clear(GameTag.DEATHRATTLE);
+                Clear(GameTag.SPELLBURST);
             }
             Clear(GameTag.CANT_BE_TARGETED_BY_SPELLS);
 
@@ -576,7 +598,8 @@ namespace SabberStoneCore.Model.Entities
 		}
 
 		// Silence removes the Freeze keyword from any freezing minion (retail), not only the Wings.
-		public bool Freeze => Card.Freeze && !IsSilenced;
+		// Frost Elemental carries FREEZE for its Battlecry's presentation.
+		public bool Freeze => Card.Freeze && !IsSilenced && Card.Id != "EX1_283" && Card.Id != "VAN_EX1_283";
 
 		public bool Poisonous
 		{
@@ -658,7 +681,8 @@ namespace SabberStoneCore.Model.Entities
             {
                 bool hadRush = IsRush;
                 this[GameTag.RUSH] = value ? 1 : 0;
-                if (hadRush && !IsRush) UpdateAttackReadinessAfterKeywordLoss();
+                if (!hadRush && IsRush) UpdateAttackReadinessAfterKeywordGain();
+                else if (hadRush && !IsRush) UpdateAttackReadinessAfterKeywordLoss();
             }
 		}
 

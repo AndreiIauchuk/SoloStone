@@ -35,6 +35,7 @@ internal sealed class TurnLine
         HandIds, TurnPlannerJob.HandKinds(State.Facts)));
     private int boardCount = -1;
     internal bool Expanded, Completed, UnverifiedWin, UncertifiedEndTurnWin;
+    internal TurnManaSetup ManaSetup;
     internal bool PublicBoardSafe;
     internal BotAction EndTurnAction; // Keep finalization independent of released engine states.
     internal FairBotState State
@@ -178,9 +179,9 @@ internal sealed class TurnBeam : INodeJob
     private bool projectedWin;
     internal readonly List<TurnLine> Leaves = new List<TurnLine>();
     internal bool SettleFallback { get; set; }
-    internal IEnumerable<TurnLine> ScoredLeaves => Leaves.Where(n => n != pendingScore && n != pendingWin);
+    internal IEnumerable<TurnLine> ScoredLeaves => Leaves.Where(n => n != pendingScore && n != pendingWin && !n.ManaSetup.Pending);
     internal IEnumerable<TurnLine> Progress => ScoredLeaves.Concat(next).Concat(frontier)
-        .Where(n => n != pendingScore && n != pendingWin && n.Actions.Count > 0);
+        .Where(n => n != pendingScore && n != pendingWin && n.Actions.Count > 0 && !n.ManaSetup.Pending);
     public bool IsDone { get; private set; }
     internal int Nodes { get; private set; }
     internal int Expansions { get; private set; }
@@ -200,7 +201,7 @@ internal sealed class TurnBeam : INodeJob
         allocation = keepAttacks && state.Facts.Opponent.Board.Count > 0;
         faceTie = faceTieBreak && !endTurn;
         if (faceTie) {
-            rootEnemyLife = (long)state.Facts.Opponent.Hero.Health + state.Facts.Opponent.Hero.Armor;
+            rootEnemyLife = state.Facts.Opponent.EffectiveLife;
             // A tied face hit can walk into an enemy Secret, so it is not free; the loss penalty still applies.
             faceCounts = state.Facts.OpponentSecretCount == 0;
             rootFriendlyMinions = new HashSet<int>(state.Facts.Own.Board.Select(c => c.EntityId));
@@ -258,6 +259,7 @@ internal sealed class TurnBeam : INodeJob
                 verification = null; pendingWin = null;
                 if (found) {
                     if (projectedWin) winner.Actions.Add(winner.EndTurnAction);
+                    winner.ManaSetup = default;
                     Win(winner); return;
                 }
                 // Secret replay supplies a heuristic expectation; other uncertified terminal samples keep their prefix estimate.
@@ -373,8 +375,10 @@ internal sealed class TurnBeam : INodeJob
         catch (Exception e) when (FairHistory.IsPrivate(e)) { return; }
         catch (SimulationFailureException e) { node.State.ReportFault(e); return; }
         Expansions++;
+        var setup = endTurn ? default : node.ManaSetup.After(node.State.Facts, child.Facts, TurnManaSetup.PlayedCard(node.State.Facts, selected));
+        if (setup.Wasted && rootState.Facts.OpponentSecretCount == 0) return;
         var line = new TurnLine { State = child, Actions = new List<BotAction>(node.Actions), Value = evaluate(child), Preference = node.Preference,
-            Origin = release ? node : null, PublicBoardSafe = !endTurn && DeckPlanEvaluator.PublicBoardSurvives(child.Facts) };
+            ManaSetup = setup, Origin = release ? node : null, PublicBoardSafe = !endTurn && DeckPlanEvaluator.PublicBoardSurvives(child.Facts) };
         if (defensiveDiversity) SetAttackMargin(line, child.Facts);
         if (faceTie) line.TurnFace = TurnFace(child.Facts);
         line.Actions.Add(selected);
@@ -399,8 +403,8 @@ internal sealed class TurnBeam : INodeJob
         bool ends = !child.CanExpand || selected.Type == PlayerTaskType.END_TURN;
         if (ends) { line.Completed = selected.Type == PlayerTaskType.END_TURN || child.IsTerminal; Leaves.Add(line); }
         else next.Add(line);
-        if (line.Value >= 999000) { VerifyWin(line, false); return; }
-        if (!endTurn && child.NeedsEndpointProjection(plan, GoldenAblation.LegacyEval)) pendingScore = line;
+        if (line.Value >= 999000 && (!line.ManaSetup.Pending || rootState.Facts.OpponentSecretCount > 0)) { VerifyWin(line, false); return; }
+        if (!endTurn && !line.ManaSetup.Pending && child.NeedsEndpointProjection(plan, GoldenAblation.LegacyEval)) pendingScore = line;
         else line.Release(dedupe && !ends, allocation);
         if (Nodes >= cap) { Capped = true; Finish(); }
     }
@@ -428,7 +432,7 @@ internal sealed class TurnBeam : INodeJob
         long lost = rootFriendlyMinions.Count - f.Own.Board.Count(c => rootFriendlyMinions.Contains(c.EntityId));
         // A lost minion costs LostMinionPenalty and face damage is capped one below it, so no amount of face damage can ever
         // justify losing a minion on a tie. Face damage counts only while the opponent has no Secret.
-        long face = faceCounts ? Math.Min(LostMinionPenalty - 1, Math.Max(0, rootEnemyLife - f.Opponent.Hero.Health - f.Opponent.Hero.Armor)) : 0;
+        long face = faceCounts ? Math.Min(LostMinionPenalty - 1, Math.Max(0, rootEnemyLife - f.Opponent.EffectiveLife)) : 0;
         return face - lost * LostMinionPenalty;
     }
     private void VerifyWin(TurnLine line, bool projected)
@@ -443,7 +447,7 @@ internal sealed class TurnBeam : INodeJob
         }
         pendingWin = line; projectedWin = projected;
         verification = LethalJob.Verify(rootState, witness, Math.Max(1, cap - Nodes),
-            rootState.Facts.OpponentSecretCount > 0 ? evaluate : null);
+            rootState.Facts.OpponentSecretCount > 0 ? evaluate : null, requiresSecretProbe: line.ManaSetup.Pending);
     }
     private void RejectWin(TurnLine line, double? refutedValue = null, double? secretValue = null)
     {
@@ -493,7 +497,7 @@ internal sealed class TurnBeam : INodeJob
         var seen = new HashSet<string>(StringComparer.Ordinal); var result = new List<TurnLine>();
         foreach (var line in ranked) {
             if (result.Count >= keep) { result.Add(line); continue; } // the tail stays for the hold-line scan
-            if (seen.Add(line.PublicKey)) result.Add(line);
+            if (seen.Add(line.PublicKey + line.ManaSetup.Key)) result.Add(line);
         }
         return result;
     }
@@ -857,8 +861,7 @@ public sealed class TurnPlannerJob : INodeJob
                 }
                 if (line.Survival.HasValue) {
                     line.Resistance = evaluator.Resistance(line.State.Facts);
-                    var enemy = line.State.Facts.Opponent.Hero; var before = root.Facts.Opponent.Hero;
-                    line.FaceDamage = (long)before.Health + before.Armor - enemy.Health - enemy.Armor;
+                    line.FaceDamage = root.Facts.Opponent.EffectiveLife - line.State.Facts.Opponent.EffectiveLife;
                     line.UnusedResources = DeckPlanEvaluator.UnusedResources(line.State);
                     // Numeric telemetry stays in the terminal-loss band; Rank keeps exact lexicographic priority.
                     line.Value = -1000000 + line.Survival.Value * 500 + Math.Atan(line.Resistance) * 100
@@ -1048,6 +1051,8 @@ public sealed class TurnPlannerJob : INodeJob
         best = ExtendWithFreeFaceHit(best, candidates);
         if (best == null) {
             var action = root.OrderedActions.FirstOrDefault();
+            if (action != null && TurnManaSetup.IsSetup(TurnManaSetup.PlayedCard(root.Facts, action)))
+                action = root.Actions.FirstOrDefault(a => a.Type == PlayerTaskType.END_TURN) ?? action;
             Result.Line = action == null ? new BotAction[0] : new[] { action };
         } else {
             var line = new List<BotAction>(best.Actions);

@@ -29,6 +29,132 @@
       "Description": "Five Wild cards with at least one Rare or better."
     },
     {
+      "Id": "pack-black-temple",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "BLACK_TEMPLE",
+      "Description": "Five Ashes of Outland cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-dragons",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "DRAGONS",
+      "Description": "Five Descent of Dragons cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-uldum",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "ULDUM",
+      "Description": "Five Saviors of Uldum cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-dalaran",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "DALARAN",
+      "Description": "Five Rise of Shadows cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-troll",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "TROLL",
+      "Description": "Five Rastakhan's Rumble cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-boomsday",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "BOOMSDAY",
+      "Description": "Five The Boomsday Project cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-gilneas",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "GILNEAS",
+      "Description": "Five The Witchwood cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-lootapalooza",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "LOOTAPALOOZA",
+      "Description": "Five Kobolds & Catacombs cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-icecrown",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "ICECROWN",
+      "Description": "Five Knights of the Frozen Throne cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-ungoro",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "UNGORO",
+      "Description": "Five Journey to Un'Goro cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-gangs",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "GANGS",
+      "Description": "Five Mean Streets of Gadgetzan cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-og",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "OG",
+      "Description": "Five Whispers of the Old Gods cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-tgt",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "TGT",
+      "Description": "Five The Grand Tournament cards with at least one Rare or better."
+    },
+    {
+      "Id": "pack-gvg",
+      "Kind": "Pack",
+      "Price": 100,
+      "MinQuantity": 1,
+      "MaxQuantity": 50,
+      "PackType": "GVG",
+      "Description": "Five Goblins vs Gnomes cards with at least one Rare or better."
+    },
+    {
       "Id": "pack-emerald-dream",
       "Kind": "Pack",
       "Price": 100,
@@ -6588,6 +6714,12 @@
       ]
     },
     "ClientHeroSkins": {
+      "GILA_400h": "HERO_05",
+      "GILA_500h3": "HERO_03",
+      "GILA_600h": "HERO_01",
+      "GILA_900h": "HERO_08",
+      "TB_EVILBRM_HagathaH": "HERO_02",
+      "TB_LEAGUE_REVIVAL_Elise": "HERO_06",
       "HERO_05a": "HERO_05",
       "HERO_04a": "HERO_04",
       "HERO_01a": "HERO_01",

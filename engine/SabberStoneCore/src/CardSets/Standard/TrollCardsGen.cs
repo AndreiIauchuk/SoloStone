@@ -80,6 +80,30 @@ namespace SabberStoneCore.CardSets.Standard
 
 		}
 
+		private static bool WartbringerPoweredUp(IPlayable card) => WartbringerReady(card.Controller);
+
+		private static bool WartbringerReady(Controller c) =>
+			c.CardsPlayedThisTurn.Count(card => card.Type == CardType.SPELL) >= 2;
+
+		private static Card[] MastersCallOffers(Game game, Controller c, IEntity source, TaskStack stack)
+		{
+			var offers = DiscoverRealRules.Sample(c, DiscoverEntitySource.DeckMinions, 3);
+			if (offers.Length == 3 && offers.All(card => card.Card.IsRace(Race.BEAST)))
+			{
+				DiscoverRealRules.CompletedAll(c, source, offers.Select(card => card.Card).ToArray());
+				foreach (var card in offers)
+				{
+					DiscoverRealRules.Completed(c, card);
+					if (card.Zone == c.DeckZone) Generic.Draw(c, card);
+				}
+				return Array.Empty<Card>();
+			}
+			stack.Number = offers.ElementAtOrDefault(0)?.Id ?? 0;
+			stack.Number2 = offers.ElementAtOrDefault(1)?.Id ?? 0;
+			stack.Number3 = offers.ElementAtOrDefault(2)?.Id ?? 0;
+			return offers.Select(card => card.Card).ToArray();
+		}
+
 		private static void Druid(IDictionary<string, CardDef> cards)
 		{
 			// ----------------------------------------- MINION - DRUID
@@ -544,7 +568,20 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_339", new CardDef(new Power
 			{
-				PowerTask = SpecificTask.MastersCall
+				PowerTask = new DecisionSpellTask("wild/TRL_339/v1",
+					new DiscoverThenContinueTask(MastersCallOffers, DiscoverRealRules.PrepareDiscover),
+					new CustomTask((g, c, source, target, stack) =>
+					{
+						var choice = stack.Playables.FirstOrDefault();
+						if (choice == null) return;
+						foreach (int id in new[] { stack.Number, stack.Number2, stack.Number3 })
+							if (g.IdEntityDic.TryGetValue(id, out var original) && original.Zone == c.DeckZone
+								&& original.Card.IsSameCardAs(choice.Card))
+							{
+								Generic.Draw(c, original);
+								break;
+							}
+					}))
 			}));
 
 			// ----------------------------------------- SPELL - HUNTER
@@ -685,9 +722,12 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_318", new CardDef(new Power
 			{
-				// TODO [TRL_318] Hex Lord Malacrass && Test: Hex Lord Malacrass_TRL_318
-				//PowerTask = null,
-				//Trigger = null,
+				PowerTask = new CustomTask((g, c, source, target, stack) =>
+				{
+					foreach (Card card in c.OpeningHand)
+						if (!card.IsSameCardAs(source.Card) && !c.HandZone.IsFull)
+							Generic.DrawCard(c, card);
+				})
 			}));
 
 			// ------------------------------------------ MINION - MAGE
@@ -704,7 +744,6 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_319", new CardDef(new Power
 			{
-				// TODO [TRL_319] Spirit of the Dragonhawk
 				InfoCardId = "TRL_319e",
 				Trigger = TriggerLibrary.SpiritTrigger(
 					TriggerBuilder.Type(TriggerType.TARGET)
@@ -755,7 +794,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_313", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
 			{
-				PowerTask = new DamageTask(4, EntityType.TARGET),
+				PowerTask = new DamageTask(4, EntityType.TARGET, spellDmg: true),
 				Aura = new AdaptiveCostEffect(1, TriggerType.TURN_START, triggerCondition: SelfCondition.ElementalPlayedLastTurn)
 			}));
 
@@ -835,21 +874,14 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_300", new CardDef(new Power
 			{
-				Aura = new AdaptiveCostEffect(
-					initialisationFunction: p =>
-					{
-						int sum = 0;
-						for (int i = 0; i < p.Controller.PlayHistory.Count; i++)
-							if (p.Controller.PlayHistory[i].SourceCard.Type == CardType.SPELL)
-								sum += p.Game.IdEntityDic[p.Controller.PlayHistory[i].SourceId][
-									GameTag.TAG_LAST_KNOWN_COST_IN_HAND];
-
-						return -sum;
-					},
-					triggerValueFunction: p => -p[GameTag.TAG_LAST_KNOWN_COST_IN_HAND],
-					trigger: TriggerType.CAST_SPELL,
-					triggerSource: TriggerSource.FRIENDLY)
-			}));
+				Aura = new AdaptiveCostEffect(p =>
+				{
+					var history = p.Game.HistoryFacts.Query;
+					var spells = history.Plays().Where(play => play.ControllerId == p.Controller.Id && play.CardType == CardType.SPELL)
+						.Select(play => play.PlayId).ToHashSet();
+					return history.Payments().Where(payment => spells.Contains(payment.RelatedPlayId)).Sum(payment => payment.Mana);
+				})
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// --------------------------------------- MINION - PALADIN
 			// [TRL_306] Immortal Prelate - COST:2 [ATK:1/HP:3]
@@ -863,7 +895,6 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_306", new CardDef(new Power
 			{
-				// TODO [TRL_306] Immortal Prelate && Test: Immortal Prelate_TRL_306
 				DeathrattleTask = SpecificTask.ImmortalPrelate
 			}));
 
@@ -1060,6 +1091,7 @@ namespace SabberStoneCore.CardSets.Standard
 			{
 				Trigger = TriggerBuilder.Type(TriggerType.CAST_SPELL)
 					.SetTask(new SummonTask("TRL_131t"))
+					.SetSource(TriggerSource.FRIENDLY)
 					.GetTrigger()
 			}));
 
@@ -1122,12 +1154,9 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_408", new CardDef(new Power
 			{
-				Aura = new AdaptiveCostEffect(
-					initialisationFunction: p => -p.Controller.PlayHistory.Count(h => h.SourceCard.Type == CardType.SPELL),
-					triggerValueFunction: p => -1,
-					trigger: TriggerType.AFTER_CAST,
-					triggerSource: TriggerSource.FRIENDLY)
-			}));
+				Aura = new AdaptiveCostEffect(p => p.Game.HistoryFacts.Query.Casts().Count(cast =>
+					cast.ControllerId == p.Controller.Id && cast.Outcome == HistoryCastOutcome.Completed))
+			}) { Configure = card => card.ConsumesHistory = true });
 
 			// ---------------------------------------- MINION - PRIEST
 			// [TRL_501] Auchenai Phantasm - COST:2 [ATK:3/HP:2]
@@ -1653,12 +1682,14 @@ namespace SabberStoneCore.CardSets.Standard
 			// PlayReq:
 			// - REQ_TARGET_IF_AVAILABLE_AND_MINIMUM_SPELLS_PLAYED_THIS_TURN = 2
 			// --------------------------------------------------------
-			cards.Add("TRL_522", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_IF_AVAILABLE_AND_MINIMUM_SPELLS_PLAYED_THIS_TURN,2}}, new Power
+			cards.Add("TRL_522", new CardDef(new Dictionary<PlayReq, int> { { PlayReq.REQ_TARGET_IF_AVAILABLE, 0 } }, new Power
 			{
-				// TODO [TRL_522] Wartbringer && Test: Wartbringer_TRL_522
-				//PowerTask = null,
-				//Trigger = null,
-			}));
+				PowerTask = new DamageTask(2, EntityType.TARGET)
+			}) { Configure = card =>
+			{
+				card.TargetingAvailabilityPredicate = (c, _) => WartbringerReady(c);
+				card.PoweredUpWhen(WartbringerPoweredUp);
+			} });
 
 			// ----------------------------------------- SPELL - SHAMAN
 			// [TRL_012] Totemic Smash - COST:1
@@ -1960,7 +1991,7 @@ namespace SabberStoneCore.CardSets.Standard
 			{
 				PowerTask = ComplexTask.Create(
 					new DestroyTask(EntityType.TARGET),
-					new AddEnchantmentTask("TRL_249e", EntityType.ALLMINIONS))
+					new AddEnchantmentTask("TRL_249e", EntityType.MINIONS))
 			}));
 
 			// ---------------------------------------- SPELL - WARLOCK
@@ -2149,7 +2180,6 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_325", new CardDef(new Power
 			{
-				// TODO [TRL_325] Sul'thraze && Test: Sul'thraze_TRL_325
 				OverkillTask = ComplexTask.ExtraAttacksThisTurn(EntityType.HERO)
 			}));
 
@@ -2166,6 +2196,7 @@ namespace SabberStoneCore.CardSets.Standard
 			{
 				Trigger = TriggerBuilder.Type(TriggerType.AFTER_PLAY_MINION)
 					.SetTask(new DamageTask(1, EntityType.TARGET))
+					.SetSource(TriggerSource.FRIENDLY)
 			}));
 
 		}
@@ -2338,12 +2369,12 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_405", new CardDef(new Power
 			{
-				// TODO [TRL_405] Untamed Beastmaster && Test: Untamed Beastmaster_TRL_405
 				InfoCardId = "TRL_405e",
 				Trigger = TriggerBuilder
 					.Type(TriggerType.DRAW)
 					.SetTask(new AddEnchantmentTask("TRL_405e", EntityType.TARGET))
 					.SetCondition(SelfCondition.IsRace(Race.BEAST))
+					.SetSource(TriggerSource.FRIENDLY)
 					.GetTrigger()
 			}));
 
@@ -2761,9 +2792,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_532", new CardDef(new Power
 			{
-				// TODO [TRL_532] Mosh'Ogg Announcer && Test: Mosh'Ogg Announcer_TRL_532
-				//PowerTask = null,
-				//Trigger = null,
+				Trigger = ForgetfulRules.DefenderTrigger()
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
@@ -2793,17 +2822,7 @@ namespace SabberStoneCore.CardSets.Standard
 			//       minion takes damage, this
 			//       _minion takes it instead.
 			// --------------------------------------------------------
-			cards.Add("TRL_535", new CardDef(new Power
-			{
-				// TODO [TRL_535] Snapjaw Shellfighter && Test: Snapjaw Shellfighter_TRL_535
-				//Trigger = TriggerBuilder.Type(TriggerType.PREDAMAGE)
-				//	.SetTask(ComplexTask.Create(
-				//		new GetEventNumberTask(),
-				//		new DamageNumberTask(EntityType.SOURCE),
-				//		new SetEventNumberTask(0)))
-				//	.SetSource(TriggerSource.ADJACENT_TO_THE_OWNER)
-				//	.GetTrigger()
-			}));
+			cards.Add("TRL_535", new CardDef { Configure = card => card.Implemented = true });
 
 			// --------------------------------------- MINION - NEUTRAL
 			// [TRL_537] Da Undatakah - COST:8 [ATK:8/HP:5]
@@ -2967,9 +2986,11 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_058e", new CardDef(new Power
 			{
-				Aura = new Aura(AuraType.HAND, Effects.ReduceCost(3))
+				Aura = new Aura(AuraType.HAND, Effects.ReduceCost(3)) { Condition = SelfCondition.IsSpell },
+				Trigger = new Trigger(TriggerType.CAST_SPELL)
 				{
-					RemoveTrigger = (TriggerType.CAST_SPELL, null)
+					TriggerSource = TriggerSource.FRIENDLY,
+					SingleTask = RemoveEnchantmentTask.Task
 				}
 			}));
 

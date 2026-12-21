@@ -55,7 +55,7 @@ internal static class NativeCoopMode
             catch (Exception) { card = null; }
             if (card == null) return id + ": not in the engine";
             if (!card.Implemented && card.Type != SabberStoneCore.Enums.CardType.HERO) return id + ": not implemented";
-            if (DefLoader.Get()?.GetEntityDef(id) == null) return id + ": the client has no definition";
+            if (!ClientBridge.ClientKnowsCard(id)) return id + ": the client has no definition";
         }
         return null;
     }
@@ -223,7 +223,7 @@ internal static class NativeCoopMode
     // Starts a match: the two seats are dealt at random to the engine's Player 1 (who starts) and Player 2 (the boss's side).
     internal static void Start(CoopDefinition definition)
     {
-        if (!Enabled) return;
+        if (!Enabled || owner != null || returnToModes) return;
         RestoreAudio();
         departingScreen = null;
         try
@@ -255,13 +255,34 @@ internal static class NativeCoopMode
 #endif
             ClientBridge.StartRunMatch(match, id, scenario);
         }
-        catch (Exception error) { log?.LogError("COOP start failed: " + error); }
+        catch (Exception error) { RecoverStartFailure(owner, error); }
     }
 
     // The seats of the match under way: [0] = Player 1, [1] = Player 2.
     private static CoopSeat[] seats;
     private static NativeMatch owner;
     private static EndGameScreen resultScreen, departingScreen;
+    private static bool returnToModes;
+
+    internal static bool OwnsMatch(NativeMatch match) => match != null && ReferenceEquals(owner, match);
+
+    internal static void RecoverStartFailure(NativeMatch match, Exception error)
+    {
+        log?.LogError("COOP start failed: " + error);
+        Leave(match);
+        seats = null;
+        returnToModes = true;
+        // Request the return even if the Gameplay load failed before becoming a settled scene.
+        if (SceneMgr.Get()?.IsTransitionNowOrPending() == true || SceneMgr.Get()?.GetMode() != SceneMgr.Mode.GAME_MODE)
+            NativeModesMenu.Open();
+    }
+
+    internal static void UpdateStartRecovery()
+    {
+        if (!returnToModes || !NativeUIProbe.SceneSettled) return;
+        if (SceneMgr.Get().GetMode() == SceneMgr.Mode.GAME_MODE) returnToModes = false;
+        else NativeModesMenu.Open();
+    }
 
     private static void CancelPopup()
     {
@@ -271,16 +292,15 @@ internal static class NativeCoopMode
 
     internal static void Leave(NativeMatch match)
     {
-        if (match?.HotSeat != true) return;
+        if (!OwnsMatch(match)) return;
         match.CancelHandover();
         RestoreAudio();
-        if (!ReferenceEquals(owner, match)) return;
         owner = null;
         resultScreen = null;
         seats = null;
     }
 
-    private static string SeatName(int seat) => seats != null && seat >= 1 && seat <= 2 ? seats[seat - 1].Name : "Player " + seat;
+    internal static string SeatName(int seat) => seats != null && seat >= 1 && seat <= 2 ? seats[seat - 1].Name : "Player " + seat;
 
     // The pass-the-device popup: nothing of the next player's hand is sent before Continue.
     private const string HandoverPopupId = "solostone-coop-handover";
@@ -350,7 +370,7 @@ internal static class NativeCoopMode
         catch (Exception error) { if (!early) log?.LogWarning("COOP name banners not refreshed: " + error.GetBaseException().Message); }
     }
 
-    private static bool InCoopMatch => owner != null && ReferenceEquals(owner, ClientBridge.CurrentMatch);
+    private static bool InCoopMatch => OwnsMatch(ClientBridge.CurrentMatch);
 
     // In any mission the bottom name banner keeps room for a game-mode icon on its left, and this match shows none (the
     // client's Tavern Brawl icon needs its own brawl game type): the name sat further right on a longer banner than the top
@@ -418,7 +438,6 @@ internal static class NativeCoopMode
         log?.LogInfo("COOP end screen continued: modes");
         // No ladder result to present: the match is done (as a run fight's end, NativeRunModes). Back to the Modes
         // screen the match was started from.
-        LocalLadder.RewardPresentationComplete();
         NativeModesMenu.Open();
         return false;
     }

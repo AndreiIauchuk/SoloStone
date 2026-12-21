@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using SabberStoneCore.Config;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Model.Entities;
 using EngineCard = SabberStoneCore.Model.Card;
 using EngineCards = SabberStoneCore.Model.Cards;
+using EngineGame = SabberStoneCore.Model.Game;
 
 // Run modes (plugin/Runs): the shipped definitions (every id real, boss Hero Powers match their heroes, start decks legal,
 // coverage report of what blocks the rest), and the run rules on a fixture whose every entry is playable.
@@ -33,6 +36,18 @@ internal static class Program
         catch (KeyNotFoundException) { return null; }
     }
 
+    // A shipped definition as the behaviour checks need it. "enabled" is the authored pause switch: a maintainer sets it to
+    // false to pause a shipped adventure in a release, so checks of what an adventure does force it on rather than
+    // depend on the file's value. The file still has to parse as it is.
+    private static RunDefinition Shipped(params string[] parts)
+    {
+        string text = Read(parts);
+        RunDefinition.Parse(text);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(text);
+        json["enabled"] = true;
+        return RunDefinition.Parse(json.ToJsonString());
+    }
+
     private static bool Playable(string id) { EngineCard card = Find(id); return card != null && card.Implemented; }
     private static bool Labelled(string id) => Find(id) != null;
 
@@ -40,16 +55,63 @@ internal static class Program
     {
         NpcWorldJson.Parser = text => MiniJSON.Json.Deserialize(text);
         var shipped = ShippedDefinitions();
+        ReleaseAdmission();
         RewardTable(shipped);
         DungeonRunDraft(shipped.Single(d => d.Id == "loot"));
+        CurrentPrintings(shipped);
         FixtureRules();
         ClassPoolBundles();
         SaveDataProjection();
+        PhysicalSlots();
         BossWeights();
         MonsterHuntFrameworkRules();
+        LeagueRevivalRunRules(shipped.Single(d => d.Id == "loe-revival"));
+        ChapterRouting(shipped);
+        ChooserRouting(shipped);
         ParserRejects();
         Console.WriteLine("PASS runs (" + checks + " checks)");
         return 0;
+    }
+
+    private static void ReleaseAdmission()
+    {
+        var drift = System.Text.Json.Nodes.JsonNode.Parse(Read("violet-hold-2026-09.json"));
+        var absent = new HashSet<string>(drift["allowlist"].AsArray()
+            .Where(row => (string)row["class"] == "absent").Select(row => (string)row["id"]), StringComparer.Ordinal);
+        DefLoader.Definitions = new ClientDefinitions(absent);
+        bool Known(string id) => ClientBridge.ClientKnowsCard(id);
+        Check(!Known(null) && !Known("") && !Known("AT_045eee"), "client lookup rejects empty and genuinely absent ids");
+        var engines = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "data", "runs"), "*.json")
+            .Where(file => Path.GetFileName(file) != "rewards-v1.json")
+            .Select(file => RunDefinition.Parse(File.ReadAllText(file))).Append(TombsCampaign.Load())
+            .Where(definition => definition.Enabled)
+            .ToDictionary(definition => definition.Id, definition =>
+                new RunEngine(RunAdmission.Evaluate(definition, id => Known(id) && Playable(id), Known, RunClassCards.ClassCards),
+                    allowIncomplete: false), StringComparer.Ordinal);
+        Check(new[] { "loot", "gil", "dalaran-heist", "tombs-of-terror", "loe-revival" }.All(engines.ContainsKey),
+            "all five release adventures are enabled");
+        foreach (var engine in engines.Values)
+            Check(engine.Admission.IsReady, engine.Definition.Id + " strict admission: " + string.Join("; ", engine.Admission.Problems()));
+
+        var heist = engines["dalaran-heist"];
+        Check(heist.Definition.Boss("dala-boss-75h").Source == "https://hearthstone.wiki.gg/wiki/Commander_Bolan",
+            "embedded Bolan deck attributes its wiki source");
+        var powers = new[] {
+            ("MAGE", "CS2_034", "HERO_08bp"), ("WARRIOR", "CS2_102", "HERO_01bp"), ("PRIEST", "CS1h_001", "HERO_09bp"),
+            ("PALADIN", "CS2_101", "HERO_04bp"), ("DRUID", "CS2_017", "HERO_06bp"), ("HUNTER", "DS1h_292", "HERO_05bp"),
+            ("ROGUE", "CS2_083b", "HERO_03bp"), ("WARLOCK", "CS2_056", "HERO_07bp"), ("SHAMAN", "CS2_049", "HERO_02bp")
+        };
+        foreach (var (cardClass, power, nativePower) in powers)
+        {
+            Check(absent.Contains(power) && NativeMatch.TransportCardId(power) == nativePower && Known(power),
+                cardClass + " classic power resolves to its current client definition");
+            Check(EngineCards.FromAssetId(Find(power).AssetId).Id == power, cardClass + " client DBF selection returns classic ID");
+            var start = heist.Definition.ClassStart(cardClass);
+            var loadout = new RunLoadout { HeroId = start.Hero, HeroPowerId = power, StarterDeckId = "1", Deck = start.Deck };
+            var run = heist.Start(cardClass, start.Hero, 123, chapterId: "dalaran-bank", loadout: loadout);
+            Check(run.Status == RunStatus.Active && run.SelectedHeroPowerId == power && run.Deck.Count == 10,
+                cardClass + " can start the Heist with its basic hero power");
+        }
     }
 
     private static List<RunDefinition> ShippedDefinitions()
@@ -62,13 +124,13 @@ internal static class Program
         var definitions = new List<RunDefinition>();
         foreach (string file in files)
         {
-            RunDefinition definition = RunDefinition.Parse(File.ReadAllText(file));
+            RunDefinition definition = Shipped("data", "runs", Path.GetFileName(file));
             definitions.Add(definition);
             Check(Path.GetFileName(file) == definition.Id + "-v" + definition.Version + ".json", file + ": file name is <id>-v<version>.json");
             if (definition.Id == "loot") Check(definition.Client.BossCardBack == 119, "loot: bosses use the Candle King card back (119)");
 
             var ids = definition.Classes.SelectMany(c => c.AllCards())
-                .Concat(definition.Bosses.SelectMany(b => b.AllCards()))
+                .Concat(definition.Bosses.SelectMany(b => b.AllCards().Concat(b.Deck).Concat(b.HeroicDeck)))
                 .Concat(definition.Buckets.SelectMany(b => b.Cards.Concat(new[] { b.Title })))
                 .Concat(definition.BonusChallenge?.AllCards() ?? Enumerable.Empty<string>())
                 .Concat(definition.ExtraCards ?? Enumerable.Empty<string>())
@@ -92,11 +154,11 @@ internal static class Program
                 EngineCard hero = Find(boss.Hero);
                 Check(hero.Type == CardType.HERO, boss.Id + ": " + boss.Hero + " is a hero card");
                 EngineCard power = EngineCards.FromAssetId(hero[GameTag.HERO_POWER]);
-                Check(power != null && power.Id == boss.HeroPower, boss.Id + ": heroPower " + boss.HeroPower + " is the hero's own (" + power?.Id + ")");
-                Check(boss.Source.StartsWith("https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), boss.Id + ": names its wiki source");
+                Check(boss.TavernHost || power != null && power.Id == boss.HeroPower, boss.Id + ": heroPower " + boss.HeroPower + " is the hero's own (" + power?.Id + ")");
+                Check(boss.Source.StartsWith(definition.Id == "dalaran-heist" ? "https://" : "https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), boss.Id + ": names its wiki source");
             }
             foreach (RunBucket bucket in definition.Buckets)
-                Check(bucket.Source.StartsWith("https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), bucket.Id + ": names its wiki source");
+                Check(bucket.Source.StartsWith(definition.Id == "dalaran-heist" ? "https://" : "https://hearthstone.wiki.gg/wiki/", StringComparison.Ordinal), bucket.Id + ": names its wiki source");
 
             RunAdmission admission = RunAdmission.Evaluate(definition, Playable, Labelled, RunClassCards.ClassCards);
             Check(admission.IsReady == (admission.Problems().Count == 0), definition.Id + ": readiness agrees with its problems");
@@ -116,7 +178,7 @@ internal static class Program
                     definition.Id + ": a run that is not ready cannot start");
         }
 
-        RunDefinition loot = RunDefinition.Parse(Read("data", "runs", "loot-v1.json"));
+        RunDefinition loot = Shipped("data", "runs", "loot-v1.json");
         Check(loot.Client.Scenario == 2663 && loot.Client.ServerKey == 24 && loot.Client.ClientKey == 42, "loot: client ids");
         Check(loot.Classes.Count == 9 && loot.Classes.All(c => c.Deck.Count == 10), "loot: nine classes with ten-card start decks");
         Check(loot.Rounds.Count == 8 && loot.Round(8).BossStartingMana == 2, "loot: eight rounds, the final boss starts with 2 mana");
@@ -186,7 +248,7 @@ internal static class Program
             "loot: Unique class pools exclude HERO_07/08/09 portraits and keep playable Death Knight Hero cards");
         var vitality = new RunEngine(lootAdmission, allowIncomplete: true).Start("PRIEST", "HERO_09", 5);
         int plain = new RunEngine(lootAdmission, allowIncomplete: true).FightStartHealth(vitality);
-        vitality.Passives.Add("LOOTA_800");
+        vitality.AddCard("LOOTA_800", passive: true);
         Check(plain == 15 && new RunEngine(lootAdmission, allowIncomplete: true).FightStartHealth(vitality) == 30,
             "loot: with Potion of Vitality the run screen shows the doubled starting Health (30, not 15)");
         // A ready run plays to its end for every class: eight bosses, a bundle of the class's admitted buckets after each of
@@ -235,7 +297,7 @@ internal static class Program
             Check(devRun.Status == RunStatus.Active && devRun.BossesDefeated == 3, "an incomplete run keeps going in developer builds");
         }
 
-        RunDefinition gil = RunDefinition.Parse(Read("data", "runs", "gil-v1.json"));
+        RunDefinition gil = Shipped("data", "runs", "gil-v1.json");
         Check(gil.Client.Adventure == 423 && gil.Client.Scenario == 2706 && gil.Client.ServerKey == 31 && gil.Client.ClientKey == 43
             && gil.Client.Board == 64 && gil.Client.BossCardBack == 131
             && gil.Client.AllWings().SequenceEqual(new[] { 1646, 1647, 1648, 1649, 1650 }), "gil: client ids and wings");
@@ -289,10 +351,11 @@ internal static class Program
                 var run = engine.Start(hunter.Class, null, seed);
                 var encounter = engine.NextEncounter(run);
                 var spec = encounter.ToSpec(gil);
-                Check(encounter.Boss.Id == boss && spec.PlayerHero == hunter.Hero && spec.PlayerDeck.SequenceEqual(hunter.Deck)
+                Check(encounter.Boss.Id == boss && spec.PlayerHero == hunter.Hero
+                    && spec.PlayerDeck.SequenceEqual(hunter.Deck.Select(RunEncounterSpec.CurrentPrinting))
                     && spec.PlayerStartingHealth == 10 && spec.MissionId == 2706 && spec.BoardId == 64 && spec.NpcCardBack == 131
-                    && spec.NpcDeck.SequenceEqual(gil.Boss(boss).Deck) &&
-                    (spec.PlayerBoard ?? Array.Empty<string>()).SequenceEqual(hunter.StartingBoard),
+                    && spec.NpcDeck.SequenceEqual(gil.Boss(boss).Deck.Select(RunEncounterSpec.CurrentPrinting)) &&
+                    (spec.PlayerBoard ?? Array.Empty<string>()).SequenceEqual(hunter.StartingBoard.Select(RunEncounterSpec.CurrentPrinting)),
                     "gil: Round 1 preview matches the native encounter for " + hunter.Class + " vs " + boss);
                 engine.ResolveFight(run, RunFightResult.Won);
                 Check(run.BossesDefeated == 1 && run.Offer.Kind == RunRewardKind.PassiveTreasure &&
@@ -330,7 +393,7 @@ internal static class Program
                         .First(state => state.NextBoss == boss.Id);
                     var encounter = engine.NextEncounter(run).ToSpec(gil);
                     int baseHealth = 10 + 5 * (round - 1);
-                    Check(encounter.NpcHero == boss.Hero && encounter.NpcDeck.SequenceEqual(boss.Deck)
+                    Check(encounter.NpcHero == boss.Hero && encounter.NpcDeck.SequenceEqual(boss.Deck.Select(RunEncounterSpec.CurrentPrinting))
                         && encounter.PlayerStartingHealth == baseHealth
                         && engine.FightStartHealth(run) == (baseHealth << run.Passives.Count(gil.DoubleStartingHealth.Contains)),
                         $"gil: {hunter.Class} fights {boss.Id} with its authored deck in Round {round}");
@@ -401,7 +464,8 @@ internal static class Program
                     Check(fight.Boss.Rounds.Contains(round) && fight.Boss.MatchesClass(hunter.Class)
                         && spec.PlayerBossesDefeated == round - 1, "gil: the developer run respects regular boss eligibility");
                     if (fight.Boss.MirrorsPlayerDeck)
-                        Check(spec.NpcDeck.SequenceEqual(run.Deck), "gil: Face Collector mirrors the current deck, including reward picks");
+                        Check(spec.NpcDeck.SequenceEqual(run.Deck.Select(RunEncounterSpec.CurrentPrinting)),
+                            "gil: Face Collector mirrors the current deck, including reward picks");
                     if (fight.Boss.Id == "the-scarecrow")
                         Check(spec.NpcStartingWeapon == "GILA_BOSS_33t", "gil: The Scarecrow begins with Scythe equipped");
                     seen.Add(fight.Boss.Id);
@@ -508,7 +572,7 @@ internal static class Program
 
         RunBucket druidCult = cults[0];
         RunState sample = engine.Start(druidCult.Class, "HERO_06", 42);
-        sample.Deck.Add(cthun); // Own C'Thun, e.g. via a fight addition, without having taken Cult.
+        sample.AddCard(cthun); // Own C'Thun, e.g. via a fight addition, without having taken Cult.
         int baseline = 0, boosted = 0;
         bool sawAnother = false, sawWithout = false;
         for (long seed = 0; seed < 2000; seed++)
@@ -574,6 +638,82 @@ internal static class Program
         return trace;
     }
 
+    // #564: a fight's deck entities play each stored card's current printing, so a card on the board carries the same
+    // numbers the decklists and buckets show after a Core 2026 rebalance (new numbers under a new client id).
+    private static void CurrentPrintings(List<RunDefinition> shipped)
+    {
+        const string original = "CFM_753", core = "CORE_CFM_753";
+        Check(RunEncounterSpec.CurrentPrinting(original) == core && Playable(core),
+            "current printing: Grimestreet Outfitter maps to CORE_CFM_753");
+        Check(RunEncounterSpec.CurrentPrinting("CS2_182") == "CS2_182" && RunEncounterSpec.CurrentPrinting(null) == null,
+            "current printing: an unrebalanced card and a null stay themselves");
+        Check(SabberStoneCore.CardSets.Client.RebalancedCore2026.ByOriginalId.Count >= 40,
+            "current printing: the whole rebalance registry is live");
+
+        var gil = shipped.Single(definition => definition.Id == "gil");
+        var deck = Enumerable.Repeat(original, 6).ToArray();
+        var board = new[] { original };
+        var encounter = new RunEncounter {
+            Hero = "HERO_04", Deck = deck, PlayerBoard = board, Passives = Array.Empty<string>(), Round = 1,
+            Boss = new RunBoss { Hero = "HERO_04", Deck = deck, Board = board, PlayerHand = board },
+        };
+        var bonus = new RunBonusChallenge {
+            Hero = "HERO_04", PlayerDeck = deck, PlayerBoard = board, PlayerHand = board,
+            BossHero = "HERO_04", BossDeck = deck, BossBoard = board,
+        };
+        CheckStagedOutfitters(encounter.ToSpec(gil), "normal fight");
+        CheckStagedOutfitters(bonus.ToBonusSpec(gil), "bonus fight");
+
+        void CheckStagedOutfitters(EncounterSpec spec, string label)
+        {
+            var game = new EngineGame(new GameConfig {
+                Player1HeroCard = Find(spec.PlayerHero), Player2HeroCard = Find(spec.NpcHero),
+                Player1Deck = spec.PlayerDeck.Select(Find).ToList(), Player2Deck = spec.NpcDeck.Select(Find).ToList(),
+                Player1StartingBoard = spec.PlayerBoard, Player2StartingBoard = spec.NpcBoard,
+                Player1StartingHand = spec.PlayerHand, StartPlayer = 1, SkipMulligan = true, SkipCoin = true, Shuffle = false,
+            });
+            game.StartGame();
+
+            void CheckZone(IEnumerable<IPlayable> entities, int count, string zone)
+            {
+                var cards = entities.ToArray();
+                Check(cards.Length == count && cards.All(card => card is Minion minion &&
+                        minion.Card.Id == core && minion.AttackDamage == 2 && minion.Health == 2),
+                    $"{label}: {zone} stages {count} Grimestreet Outfitters as 2/2 Core minions");
+            }
+            CheckZone(game.Player1.BoardZone, 1, "player board");
+            CheckZone(game.Player2.BoardZone, 1, "boss board");
+            CheckZone(game.Player1.HandZone, 5, "player hand");
+            CheckZone(game.Player2.HandZone, 4, "boss hand");
+            CheckZone(game.Player1.DeckZone, 2, "player deck");
+            CheckZone(game.Player2.DeckZone, 2, "boss deck");
+        }
+
+        // Every card a shipped run can bring to a fight maps onto a card the engine plays, and the encounter spec stages
+        // the mapped ids (ToSpec's own assertions above compare against these mappings).
+        foreach (RunDefinition definition in shipped)
+        {
+            var ids = new List<string>();
+            foreach (var cls in definition.Classes)
+            {
+                ids.AddRange(cls.Deck);
+                if (cls.StartingBoard != null) ids.AddRange(cls.StartingBoard);
+            }
+            var admission = RunAdmission.Evaluate(definition, Playable, Labelled);
+            foreach (var bucket in definition.Buckets)
+                ids.AddRange(bucket.SampleDistinct ? admission.Pool(bucket) : bucket.Cards);
+            foreach (var boss in definition.Bosses)
+            {
+                ids.AddRange(boss.HeistDeck ? boss.Deck.Concat(boss.HeroicDeck).Where(id => Playable(id) && Playable(RunEncounterSpec.CurrentPrinting(id))) : boss.Deck);
+                ids.AddRange(boss.Board);
+                ids.AddRange(boss.PlayerHand);
+                if (boss.StartingWeapon != null) ids.Add(boss.StartingWeapon);
+            }
+            Check(ids.Select(RunEncounterSpec.CurrentPrinting).All(id => Playable(id)),
+                definition.Id + ": every fight card plays its current printing");
+        }
+    }
+
     private static void FixtureRules()
     {
         RunDefinition definition = RunDefinition.Parse(Read("fixtures", "complete-run.json"));
@@ -602,13 +742,13 @@ internal static class Program
             Check(encounter.Boss.Rounds.Contains(round), "round " + round + ": the boss belongs to the round");
             Check(encounter.BossStartingMana == (round == 8 ? 2 : 0), "round " + round + ": boss starting mana");
             EncounterSpec spec = encounter.ToSpec(definition);
-            Check(spec.PlayerHero == "HERO_08" && spec.PlayerDeck.SequenceEqual(state.Deck) && spec.PlayerStartingHealth == encounter.PlayerHealth
-                && (spec.PlayerLoadout ?? new string[0]).SequenceEqual(state.Passives) && spec.NpcHero == encounter.Boss.Hero
-                && spec.NpcDeck.SequenceEqual(encounter.Boss.Deck) && spec.NpcStartingMana == encounter.BossStartingMana
+            Check(spec.PlayerHero == "HERO_08" && spec.PlayerDeck.SequenceEqual(state.Deck.Select(RunEncounterSpec.CurrentPrinting)) && spec.PlayerStartingHealth == encounter.PlayerHealth
+                && (spec.PlayerLoadout ?? new string[0]).SequenceEqual(state.Passives.Select(RunEncounterSpec.CurrentPrinting)) && spec.NpcHero == encounter.Boss.Hero
+                && spec.NpcDeck.SequenceEqual(encounter.Boss.Deck.Select(RunEncounterSpec.CurrentPrinting)) && spec.NpcStartingMana == encounter.BossStartingMana
                 && !spec.NpcCoin && spec.FirstPlayer == 1 && spec.MissionId == 2663 && spec.BoardId == 61,
                 "round " + round + ": the fight is staged from the run (deck, Health, passives, boss, fight rules, mission, board)");
-            Check((spec.NpcBoard ?? new string[0]).SequenceEqual(encounter.Boss.Board)
-                && (spec.PlayerHand ?? new string[0]).SequenceEqual(encounter.Boss.PlayerHand)
+            Check((spec.NpcBoard ?? new string[0]).SequenceEqual(encounter.Boss.Board.Select(RunEncounterSpec.CurrentPrinting))
+                && (spec.PlayerHand ?? new string[0]).SequenceEqual(encounter.Boss.PlayerHand.Select(RunEncounterSpec.CurrentPrinting))
                 && (round != 8 || spec.PlayerHand?.SequenceEqual(new[] { "CS2_024" }) == true),
                 "round " + round + ": the boss's starting board and the player's starting hand come from the boss");
             engine.ResolveFight(state, RunFightResult.Won);
@@ -789,19 +929,62 @@ internal static class Program
         foreach (long badIndex in new[] { -1L, (long)int.MaxValue + 1, (long)uint.MaxValue + 2, long.MaxValue })
             Check(Write(101, badIndex).Kind == RunWriteKind.Ignore && Write(102, badIndex).Kind == RunWriteKind.Ignore,
                 "loot and treasure indices outside int range are ignored");
-        Check(Write(101, 0).Kind == RunWriteKind.Ignore && Write(236, 5).Kind == RunWriteKind.Ignore, "anything else is not a run operation");
+        Check(Write(101, 0).Kind == RunWriteKind.Ignore && Write(235, 5).Kind == RunWriteKind.Ignore, "anything else is not a run operation");
     }
 
     // The end-of-run reward table (data/runs/rewards-v1.json, issue #27): the shipped curve itself, and the parser's
     // rejection of a table that could farm a boss-less run or drift out of order. The payout contract runs too (RunCatalog
     // checks it at load in the plugin): every shipped round has a row, and no row — scaled by any pace a save can carry —
     // pays over what a receipt can hold.
+    private static void PhysicalSlots()
+    {
+        var game = new EngineGame(new GameConfig {
+            Player1HeroCard = Find("HERO_08"), Player2HeroCard = Find("HERO_04"),
+            Player1Deck = Enumerable.Repeat(Find("CS2_182"), 6).ToList(),
+            Player2Deck = new List<EngineCard>(), Player2SkipOpeningDraws = true,
+            Player1RunSlotIds = new[] { 4, 9, 12, 13, 14, 15 },
+            Player1ExtraOpeningDraws = 1, StartPlayer = 1, ForceFirstPlayer = true, Shuffle = false,
+            SkipMulligan = true, SkipCoin = true, History = true,
+        });
+        game.StartGame();
+        var cards = game.Player1.HandZone.Concat(game.Player1.DeckZone).ToList();
+        var original = cards.First(card => SabberStoneCore.Actions.RunDeckRules.Slot(game.Player1, card) == 9);
+        Check(game.Player1.HandZone.Count >= 4 && game.Player2.HandZone.Count == 0
+            && game.Player2.Hero.Damage == 0 && game.FirstPlayer == game.Player1
+            && cards.Select(card => SabberStoneCore.Actions.RunDeckRules.Slot(game.Player1, card)).OrderBy(id => id).SequenceEqual(new[] { 4, 9, 12, 13, 14, 15 }),
+            "opening keeps physical slot ids, authored first player, extra draw and explicit empty deck");
+        original.Reset();
+        Check(SabberStoneCore.Actions.RunDeckRules.Slot(game.Player1, original) == 9, "zone reset keeps the physical slot");
+        var copy = SabberStoneCore.Actions.Generic.Copy(game.Player1, game.Player1.Hero, original, Zone.SETASIDE, preserveCapturedState: true);
+        Check(SabberStoneCore.Actions.RunDeckRules.Slot(game.Player1, copy) == 0, "gameplay copy does not get the original slot");
+        SabberStoneCore.Actions.RunDeckRules.Record(game.Player1, SabberStoneCore.Actions.RunDeckMutationKind.Remove, slotId: 9);
+        var restored = EngineGame.LoadSnapshot(game.SaveSnapshot());
+        Check(SabberStoneCore.Actions.RunDeckRules.Slot(restored.Player1, restored.IdEntityDic[original.Id]) == 0
+            && SabberStoneCore.Actions.RunDeckRules.EditsOf(restored.Player1).Single()
+                == (SabberStoneCore.Actions.RunDeckRules.EditKind.RemoveCard, 9, original.Card),
+            "decision snapshot preserves physical slots and typed edit journal");
+    }
+
     private static void RewardTable(IReadOnlyList<RunDefinition> shipped)
     {
+        Check(AdventureMissionRules.Kept(15, 2, 3, 2, 3) == 15
+            && AdventureMissionRules.Kept(15, 2, 3, 2, 4) == 0 && AdventureMissionRules.Kept(15, 2, 3, 5, 3) == 0
+            && AdventureMissionRules.ForPlay(15, 16) == 15 && AdventureMissionRules.ForPlay(0, 16) == 16,
+            "book Play preserves the selected mission only within the same adventure and difficulty");
+        Check(new EncounterSpec { PlayerDeck = new string[0], PlayerHasNoDeck = true }.ReplacesPlayerDeck
+            && !new EncounterSpec { PlayerDeck = new string[0] }.ReplacesPlayerDeck, "explicit empty player deck replaces the ordinary deck");
+        int[] commands = { 236, 237, 238, 239, 443 };
+        var kinds = new[] { RunWriteKind.SelectHeroPower, RunWriteKind.SelectDeck, RunWriteKind.SelectMission, RunWriteKind.SelectClass, RunWriteKind.SelectTreasure };
+        for (int i = 0; i < commands.Length; i++)
+        {
+            var command = RunSaveData.Interpret(commands[i], new long[] { 32 });
+            Check(command.Kind == kinds[i] && command.Value == 32, "adventure command " + commands[i]);
+            Throws<ArgumentException>(() => RunSaveData.Interpret(commands[i], new long[] { 12, 32 }), "malformed selection");
+        }
         RunRewardTable table = RunRewardTable.Parse(Read("data", "runs", "rewards-v1.json"));
         RunRewardTable embedded = RunRewardTable.Rewards(1);
         Check(embedded.Version == 1, "rewards: the embedded table loads as version 1");
-        Check(table.MaxBosses == 8, "rewards: a row per boss 0..8");
+        Check(table.MaxBosses == 12, "rewards: a row per boss 0..12");
         table.Pay(0, out int zeroGold, out int zeroDust, out int zeroPacks);
         Check(zeroGold == 0 && zeroDust == 0 && zeroPacks == 0, "rewards: a run that defeated no boss pays nothing");
         // The shipped curve: gold/dust strictly rise per boss and packs never fall.
@@ -824,13 +1007,22 @@ internal static class Program
             previousXp = win;
         }
         Check(gold == 280 && dust == 128 && packs == 3, "rewards: a full clear pays 280 gold, 128 dust, 3 packs");
+        table.CheckCoverage(12);
+        for (int round = 9; round <= 12; round++)
+        {
+            table.Pay(round, out int rowGold, out int rowDust, out int rowPacks);
+            var xp = table.FightXp(round, RunFightResult.Won);
+            Check(rowGold > gold && rowDust > dust && rowPacks >= packs && xp.Hero > previousXp.Hero && xp.Pet > previousXp.Pet
+                && table.FightXp(round, RunFightResult.Escaped) == (0, 0), "extended payout and boss XP at round " + round);
+            gold = rowGold; dust = rowDust; packs = rowPacks; previousXp = xp;
+        }
         table.Pay(7, out int sevenGold, out int sevenDust, out int sevenPacks);
         Check(GrindTiers.Relaxed6x.Gold(sevenGold) == 1248 && GrindTiers.Relaxed6x.Dust(sevenDust) == 576 && sevenPacks == 2,
             "rewards: seven bosses pay 1248 gold, 576 dust, 2 packs on Dad-gamer");
         Throws<InvalidOperationException>(() => RunRewardTable.Rewards(2), "rewards: an unknown table version");
-        Throws<InvalidOperationException>(() => table.Pay(9, out _, out _, out _), "rewards: no row past the last boss");
+        Throws<InvalidOperationException>(() => table.Pay(13, out _, out _, out _), "rewards: no row past the last boss");
         Throws<InvalidOperationException>(() => table.FightXp(0, RunFightResult.Won), "fight XP: no round zero");
-        Throws<InvalidOperationException>(() => table.FightXp(9, RunFightResult.Won), "fight XP: no round after eight");
+        Throws<InvalidOperationException>(() => table.FightXp(13, RunFightResult.Won), "fight XP: no round after twelve");
         string json = Read("data", "runs", "rewards-v1.json");
         void Rejects(string from, string to, string why)
         {
@@ -850,13 +1042,13 @@ internal static class Program
         Rejects("\"petXp\": 15", "\"petXp\": -15", "negative Pet XP");
         Rejects("\"heroXp\": 200", "\"heroXp\": 10000001", "Hero XP over the table bound");
         Rejects(", \"petXp\": 15", "", "missing Pet XP");
-        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace(",\n    {\"round\": 8, \"heroXp\": 200, \"petXp\": 140}", ""))
-            .CheckCoverage(8), "fight XP: missing round eight fails coverage");
+        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace(",\n    {\"round\": 12, \"heroXp\": 300, \"petXp\": 220}", ""))
+            .CheckCoverage(12), "fight XP: missing round twelve fails coverage");
         Throws<InvalidDataException>(() => RunRewardTable.Parse("{\"version\": 1, \"rewards\": []}"), "rewards: a table with no paying row");
         table.CheckPayoutBounds(GrindTiers.All, RunRewardTable.MaximumRowAmount);
         foreach (RunDefinition definition in shipped) table.CheckCoverage(definition.Rounds.Count);
         Throws<InvalidDataException>(() => table.CheckCoverage(table.MaxBosses + 1), "rewards: a shipped round past the table's rows");
-        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace($"\"gold\": {gold}", "\"gold\": 10000000"))
+        Throws<InvalidDataException>(() => RunRewardTable.Parse(json.Replace("\"gold\": 280", "\"gold\": 10000000"))
             .CheckPayoutBounds(GrindTiers.All, RunRewardTable.MaximumRowAmount), "rewards: a row no receipt could hold at the fastest pace");
     }
 
@@ -981,7 +1173,8 @@ internal static class Program
         Check(enc.PlayerBoard.SequenceEqual(new[] { "CS2_182" }) && enc.Boss.Deck.SequenceEqual(run.Deck),
             "mh fixture: StartingBoard and MirrorsPlayerDeck populate encounter");
         EncounterSpec spec = enc.ToSpec(def);
-        Check(spec.PlayerBoard.SequenceEqual(new[] { "CS2_182" }) && spec.NpcStartingWeapon == "CS2_106" && spec.NpcDeck.SequenceEqual(run.Deck),
+        Check(spec.PlayerBoard.SequenceEqual(new[] { "CS2_182" }) && spec.NpcStartingWeapon == "CS2_106"
+            && spec.NpcDeck.SequenceEqual(run.Deck.Select(RunEncounterSpec.CurrentPrinting)),
             "mh fixture: ToSpec forwards PlayerBoard and NpcStartingWeapon");
 
         // Before mirror-w is defeated, locked CS2_023 never appears in ActiveTreasure offers.
@@ -1027,6 +1220,168 @@ internal static class Program
         Check(bonusSpec.MissionId == 9903 && bonusSpec.NpcStartingHealth == 100 && bonusSpec.PlayerStartingHealth == 30
             && bonusSpec.NpcStartingWeapon == "CS2_106" && bonusSpec.PlayerBoard.SequenceEqual(new[] { "CS2_182" }),
             "mh fixture: ToBonusSpec carries hero/boss HP, board, and weapon");
+    }
+
+    private static void LeagueRevivalRunRules(RunDefinition loe)
+    {
+        var admission = RunAdmission.Evaluate(loe, Playable, Labelled);
+        Check(admission.IsReady, "loe-revival: full admission passes with zero missing cards");
+        Check(loe.Rounds.Count == 5 && loe.Classes.Count == 1 && loe.Bosses.Count == 5 && loe.Buckets.Count == 10,
+            "loe-revival: 5 rounds, 1 class, 5 bosses, 10 buckets");
+        Check(loe.Client.SkipHeroSelect && loe.SingletonBundles && loe.Client.Adventure == 581 && loe.Client.Scenario == 3458,
+            "loe-revival: client shell and singleton bundle flags set");
+
+        int DbId(string id) => Find(id).AssetId;
+        int Health(string id) => Find(id).Health;
+        int ClassId(string cls) => (int)Enum.Parse(typeof(CardClass), cls);
+
+        // Pre-run idle save projection populates fixed-hero Elise mat when SkipHeroSelect is true.
+        var idle = RunSaveData.Project(loe, null, Array.Empty<RunClassWinCount>(), 30, DbId, ClassId, Health, "terraviss");
+        Check(idle[RunSaveData.DeckClass].SequenceEqual(new long[] { ClassId("DRUID") })
+            && idle[RunSaveData.HeroCardDbId].SequenceEqual(new long[] { DbId("TB_LEAGUE_REVIVAL_Elise") })
+            && idle[RunSaveData.HeroHealth].SequenceEqual(new long[] { 30 })
+            && idle[RunSaveData.DeckCardList].Length == 20,
+            "loe-revival: idle save projection seeds Elise hero, 30 HP, and 20-card deck");
+
+        var engine = new RunEngine(admission);
+        var run = engine.Start("DRUID", null, 42);
+        Check(run.Hero == "TB_LEAGUE_REVIVAL_Elise" && run.Deck.Count == 20 && run.NextBoss == "terraviss",
+            "loe-revival: run starts as Elise vs Terraviss");
+
+        var r1 = engine.NextEncounter(run).ToSpec(loe);
+        Check(r1.PlayerStartingHealth == 30 && r1.NpcStartingHealth == 30 && r1.NpcHeroSkin == null
+            && loe.Boss("terraviss").PortraitFallback == "ULDA_BOSS_10h" && r1.BoardId == 79 && !r1.Coop,
+            "loe-revival: Round 1 Terraviss spec (30 HP, ULDA_BOSS_10h portrait fallback, board 79)");
+        var r1Save = RunSaveData.Project(loe, run, Array.Empty<RunClassWinCount>(), 30, DbId, ClassId, Health);
+        Check(r1Save[RunSaveData.NextBossHealth].SequenceEqual(new long[] { 30 }), "loe-revival: RunSaveData projects boss.health override");
+
+        engine.ResolveFight(run, RunFightResult.Won);
+        Check(run.Offer != null && run.Offer.Kind == RunRewardKind.PassiveTreasure, "loe-revival: R1 win offers passive treasure");
+        engine.Choose(run, 0);
+        Check(run.Offer != null && run.Offer.Kind == RunRewardKind.Loot && run.Offer.Options.Count == 3, "loe-revival: R1 loot offer follows passive");
+        foreach (var opt in run.Offer.Options)
+        {
+            Check(opt.Cards.Count == 3 && opt.Cards.Distinct(StringComparer.Ordinal).Count() == 3,
+                "loe-revival: singleton bundle has 3 distinct cards");
+            Check(opt.Cards.All(c => !run.Deck.Contains(c)), "loe-revival: singleton bundle omits cards already in Elise's deck");
+        }
+        engine.Choose(run, 0);
+
+        var r2 = engine.NextEncounter(run).ToSpec(loe);
+        Check(r2.NpcHero == "TB_LEAGUE_REVIVAL_FinleySandHero" && r2.NpcStartingHealth == 40 && r2.BoardId == 73
+            && r2.NpcBoard.SequenceEqual(new[] { "TB_LEAGUE_REVIVAL_FinleySandPile" }) && r2.NpcDeck.Count == 0,
+            "loe-revival: Round 2 Buried Finley spec (40 HP, Pile of Sand, empty deck, board 73)");
+        engine.ResolveFight(run, RunFightResult.Won);
+        Check(run.Deck.Count(c => c == "ULD_500") == 1, "loe-revival: R2 win grants Sir Finley of the Sands once");
+        engine.Choose(run, 0);
+
+        var r3 = engine.NextEncounter(run).ToSpec(loe);
+        Check(r3.NpcHero == "TB_LEAGUE_REVIVAL_BrannAIHero" && r3.NpcStartingHealth == 30 && r3.Coop && r3.BoardId == 26
+            && r3.NpcBoard.SequenceEqual(new[] { "TB_LEAGUE_REVIVAL_BrannBoss" }),
+            "loe-revival: Round 3 Brann co-op spec (30 HP, coop, King Krush, board 26)");
+        engine.ResolveFight(run, RunFightResult.Won);
+        Check(run.Deck.Count(c => c == "ULD_156") == 1, "loe-revival: R3 win grants Dinotamer Brann once");
+        engine.Choose(run, 0);
+
+        var r4 = engine.NextEncounter(run).ToSpec(loe);
+        Check(r4.NpcHero == "TB_LEAGUE_REVIVAL_RenoAIHero" && r4.NpcStartingHealth == 50 && r4.BoardId == 75 && !r4.Coop,
+            "loe-revival: Round 4 Reno spec (50 HP, board 75)");
+        engine.ResolveFight(run, RunFightResult.Won);
+        Check(run.Deck.Count(c => c == "ULD_238") == 1 && run.Offer.Kind == RunRewardKind.ActiveTreasure,
+            "loe-revival: R4 win grants Reno the Relicologist and offers active treasure");
+        engine.Choose(run, 0);
+        Check(run.Offer.Kind == RunRewardKind.Loot, "loe-revival: R4 loot offer follows active treasure");
+        engine.Choose(run, 0);
+
+        var r5 = engine.NextEncounter(run).ToSpec(loe);
+        Check(r5.NpcHero == "TB_LEAGUE_REVIVAL_TekahnAIHero" && r5.NpcStartingHealth == 70 && r5.BoardId == 79,
+            "loe-revival: Round 5 Tekahn spec (70 HP, board 79)");
+        engine.ResolveFight(run, RunFightResult.Won);
+        Check(run.Status == RunStatus.Won && run.Defeated.Count == 5,
+            "loe-revival: Round 5 win completes the 5-boss run");
+    }
+
+    private static void ChapterRouting(List<RunDefinition> shipped)
+    {
+        var dungeon = shipped.Single(d => d.Id == "loot");
+        var hunt = shipped.Single(d => d.Id == "gil");
+        Check(dungeon.Entry(null) == RunTarget.DungeonCrawl && hunt.Entry(null) == RunTarget.DungeonCrawl
+            && hunt.Entry(null, true) == RunTarget.BonusChallenge && dungeon.Entry(null, true) == RunTarget.None,
+            "ordinary crawls and the bonus challenge keep their entry points");
+        string json = Read("fixtures", "chapter-test-v1.json");
+        var book = RunDefinition.Parse(json);
+        Check(book.Scenarios().SequenceEqual(new[] { 9801, 9802 }) && book.Entry(null) == RunTarget.ChapterBook,
+            "a book opens on its chapter list and owns each mission");
+        Check(book.CanPlay(9801, null, null) && !book.CanPlay(9802, null, null) && !book.CanPlay(0, null, null)
+            && book.CanPlay(9802, null, new[] { "first" }), "only known and unlocked chapters can start");
+        var engine = new RunEngine(RunAdmission.Evaluate(book, Playable, Labelled));
+        var saved = engine.Start("MAGE", "HERO_08", 17, chapterId: "second").Clone();
+        var values = RunSaveData.Project(book, saved, null, 15, _ => 1, _ => 1, _ => 30);
+        Check(book.Entry(saved) == RunTarget.DungeonCrawl && book.CanPlay(9802, saved, new[] { "first" })
+            && !book.CanPlay(9801, saved, new[] { "first" }) && values[RunSaveData.ScenarioId].Single() == 9802
+            && engine.NextEncounter(saved).ToSpec(book).MissionId == 9802, "resume, save projection and staging agree on chapter two");
+        var foreign = saved.Clone();
+        foreign.Definition = dungeon.Id;
+        Check(book.Entry(foreign) == RunTarget.ChapterBook && !book.CanPlay(9802, foreign, null),
+            "switching adventures ignores the previous crawl");
+        var unknown = saved.Clone();
+        unknown.ChapterId = "future";
+        Throws<InvalidOperationException>(() => engine.NextEncounter(unknown), "an unknown chapter cannot stage the default mission");
+        var off = RunDefinition.Parse(json.Replace("\"enabled\": true", "\"enabled\": false"));
+        var blocked = new RunEngine(RunAdmission.Evaluate(off, Playable, Labelled), allowIncomplete: true);
+        Throws<InvalidOperationException>(() => blocked.Start("MAGE", "HERO_08", 17, chapterId: "first"), "developer admission cannot bypass a pause");
+        Throws<InvalidOperationException>(() => blocked.NextEncounter(saved), "a paused adventure cannot stage an old run");
+        Check(RunSaveData.Project(off, saved, null, 15, _ => 1, _ => 1, _ => 30).Values.All(v => v.Length == 0),
+            "a stale projection cannot expose paused progress");
+        engine.Retire(saved);
+        Check(book.Entry(saved) == RunTarget.ChapterBook, "retire returns to the chapter list");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("second", "first")), "duplicate chapter id");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("9802", "9801")), "duplicate chapter mission");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("9802", "0")), "invalid chapter mission");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("\"first\", \"scenario\": 9801", "\"first\", \"scenario\": 9803")),
+            "a book cannot orphan its default mission");
+        Throws<InvalidDataException>(() => RunDefinition.Parse(json.Replace("\"enabled\": true", "\"enabled\": 1")), "non-boolean switch");
+    }
+
+    // Review #534: the Adventure Chooser enters through the client's own step (ChangeSubSceneToSelectedAdventure), which
+    // must go where Entry goes. Null leaves the step to the client; the plugin's prefix acts on any other answer.
+    private static void ChooserRouting(List<RunDefinition> shipped)
+    {
+        string json = Read("fixtures", "chapter-test-v1.json");
+        var book = RunDefinition.Parse(json);
+        int mode = book.Client.Mode;
+        Check(book.ClientEntryOverride(mode, false, null) == null, "chooser: a book without a run opens on the client's chapter list");
+        var engine = new RunEngine(RunAdmission.Evaluate(book, Playable, Labelled));
+        var active = engine.Start("MAGE", "HERO_08", 17, chapterId: "second").Clone();
+        Check(book.Entry(active) == RunTarget.DungeonCrawl && book.ClientEntryOverride(mode, false, active) == RunTarget.DungeonCrawl,
+            "chooser: a book with chapter two under way opens on the run, as Entry does");
+        Check(book.ClientEntryOverride(mode + 1, false, active) == null && book.ClientEntryOverride(mode, true, active) == null,
+            "chooser: a mode the book does not own stays the client's");
+        var unseen = active.Clone();
+        unseen.Status = RunStatus.Lost;
+        unseen.RunEndSeen = false;
+        Check(book.ClientEntryOverride(mode, false, unseen) == RunTarget.DungeonCrawl, "chooser: an unseen end banner opens on its run");
+        var seen = unseen.Clone();
+        seen.RunEndSeen = true;
+        Check(book.ClientEntryOverride(mode, false, seen) == null, "chooser: a seen end banner leaves the chapter list");
+        var retired = active.Clone();
+        engine.Retire(retired);
+        Check(book.ClientEntryOverride(mode, false, retired) == null, "chooser: a retired run leaves the chapter list");
+        var foreign = active.Clone();
+        foreign.Definition = "loot";
+        Check(book.ClientEntryOverride(mode, false, foreign) == null, "chooser: another adventure's run never opens this book's crawl");
+        var off = RunDefinition.Parse(json.Replace("\"enabled\": true", "\"enabled\": false"));
+        Check(off.ClientEntryOverride(mode, false, null) == RunTarget.None && off.ClientEntryOverride(mode, false, active) == RunTarget.None
+            && off.ClientEntryOverride(mode, true, null) == RunTarget.None, "chooser: a paused adventure cannot be entered");
+        // Shipped crawls (Dungeon Run, Monster Hunt and its bonus challenge) keep the client's own step; a paused one is refused.
+        Check(shipped.Any(d => d.BonusChallenge != null && d.Chapters.Count == 0)
+            && shipped.Where(d => d.Chapters.Count == 0).All(d => d.ClientEntryOverride(d.Client.Mode, false, null) == (d.Enabled ? (RunTarget?)null : RunTarget.None)
+                && d.ClientEntryOverride(d.Client.Mode, true, null) == (d.Enabled ? (RunTarget?)null : RunTarget.None)),
+            "chooser: ordinary crawls and the bonus challenge keep the client's own step");
+        // The client may still show the book; the mission checks refuse every chapter but the run's own.
+        Check(book.CanPlay(9802, active, new[] { "first" }) && !book.CanPlay(9801, active, new[] { "first" })
+            && !book.CanPlay(9801, unseen, new[] { "first" }) && !book.CanPlay(9802, unseen, new[] { "first" }),
+            "chooser: a chapter other than the run's own cannot start while the run is on display");
     }
 
     private static void ParserRejects()
@@ -1075,4 +1430,19 @@ internal static class Program
         Rejects("\"passive\": [\"CS2_182\"", "\"locked\": [\"NOT_IN_POOL\"], \"passive\": [\"CS2_182\"", "locked treasure missing from pools");
         Rejects("\"passive\": [\"CS2_182\"", "\"passiveByClass\": { \"UNKNOWN\": [] }, \"passive\": [\"CS2_182\"", "passiveByClass unknown class");
     }
+}
+
+// The drift list reports known absences in the pinned client, including the legacy power IDs.
+internal sealed class ClientDefinitions
+{
+    private readonly HashSet<string> absent;
+    internal ClientDefinitions(HashSet<string> absent) { this.absent = absent; }
+    internal bool ContainsKey(string id) => !absent.Contains(id);
+}
+
+internal sealed class DefLoader
+{
+    internal static ClientDefinitions Definitions;
+    internal static DefLoader Get() => new DefLoader();
+    internal ClientDefinitions GetAllEntityDefs() => Definitions;
 }

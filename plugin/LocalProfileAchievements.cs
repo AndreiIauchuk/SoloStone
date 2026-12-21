@@ -280,16 +280,42 @@ public sealed partial class LocalProfile
         }
     }
 
+    // A paused run mode (its definition says enabled: false) is hidden and inert: its slot and feat rows stay in the save
+    // unchanged, but nothing backfills, counts, shows, notices or claims its feats until it is on again. The plugin answers
+    // from RunCatalog (LocalProfileRuns.cs); a build that compiles no run modes pauses none.
+    static partial void QueryRunModePaused(string mode, ref bool paused);
+
+    internal static bool RunModePaused(string mode)
+    {
+        bool paused = false;
+        QueryRunModePaused(mode, ref paused);
+        return paused;
+    }
+
+    internal static bool RunFeatHidden(string id)
+    {
+        if (DungeonRunAchievements.IsFeat(id)) return RunModePaused(DungeonRunAchievements.Mode);
+        if (MonsterHuntAchievements.IsFeat(id)) return RunModePaused(MonsterHuntAchievements.Mode);
+        if (!SoloBrawlAchievements.IsFeat(id)) return false;
+        foreach (var brawl in SoloBrawlAchievements.Brawls)
+            if (string.Equals(brawl.FeatId, id, StringComparison.Ordinal)) return RunModePaused(brawl.Mode);
+        return SoloBrawlAchievements.Brawls.All(brawl => RunModePaused(brawl.Mode));
+    }
+
     private void BackfillRunFeats()
     {
-        var dungeon = data.Runs.FirstOrDefault(row => row.Definition == DungeonRunAchievements.Mode);
-        var hunt = data.Runs.FirstOrDefault(row => row.Definition == MonsterHuntAchievements.Mode);
+        LocalRunSlot FeatSlot(string mode) =>
+            data.Runs.FirstOrDefault(row => row.Definition == mode) is LocalRunSlot slot && !RunModePaused(mode) ? slot : null;
+        var dungeon = FeatSlot(DungeonRunAchievements.Mode);
+        var hunt = FeatSlot(MonsterHuntAchievements.Mode);
         var dungeonIds = UnclaimedDungeonRunFeats(data, dungeon);
         var huntIds = UnclaimedMonsterHuntFeats(data, hunt);
-        if (dungeonIds.Count == 0 && huntIds.Count == 0) return;
+        var brawlIds = UnclaimedSoloBrawlFeats(data);
+        if (dungeonIds.Count == 0 && huntIds.Count == 0 && brawlIds.Count == 0) return;
         var next = Snapshot();
         GrantDungeonRunFeats(next, dungeonIds);
         GrantMonsterHuntFeats(next, huntIds);
+        GrantSoloBrawlFeats(next, brawlIds);
         Commit(next);
     }
 
@@ -361,24 +387,69 @@ public sealed partial class LocalProfile
         if (ids.Count == 0) return;
         string utc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
         foreach (string id in ids)
+        {
             next.MonsterHuntFeatUnlocks.Add(new LocalMonsterHuntFeatUnlock { Id = id, UnlockedUtc = utc, Unclaimed = true });
+            string skin = MonsterHuntAchievements.HunterHeroSkin(id);
+            if (skin != null) GrantHeroSkin(next, skin);
+        }
+    }
+
+    private static List<string> UnclaimedSoloBrawlFeats(LocalProfileData profile)
+    {
+        var ids = new List<string>();
+        if (profile?.Runs == null) return ids;
+        var earned = new HashSet<string>(profile.SoloBrawlFeatUnlocks.Select(row => row.Id), StringComparer.Ordinal);
+        void Add(string id) { if (earned.Add(id)) ids.Add(id); }
+
+        foreach (var brawl in SoloBrawlAchievements.Brawls)
+        {
+            if (RunModePaused(brawl.Mode)) continue;
+            var slot = profile.Runs.FirstOrDefault(row => row.Definition == brawl.Mode);
+            if (slot == null) continue;
+            int clears = SoloBrawlAchievements.Clears(slot);
+            if (clears > 0) Add(brawl.FeatId);
+            if (clears >= 3) Add(SoloBrawlAchievements.ThreeClears);
+            var run = slot.Run;
+            if (run == null || run.DebugRun || run.Status != "Won" || run.DefinitionVersion != 1
+                || run.Defeated.Count != brawl.Rounds || clears == 0) continue;
+            int wins = 0;
+            foreach (string fought in run.BossesFought)
+                if (wins < run.Defeated.Count && fought == run.Defeated[wins]) wins++;
+            if (wins == run.Defeated.Count && run.BossesFought.Count > wins) Add(SoloBrawlAchievements.AfterTie);
+        }
+        return ids;
+    }
+
+    private static void GrantSoloBrawlFeats(LocalProfileData next, List<string> ids)
+    {
+        if (ids.Count == 0) return;
+        string utc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+        foreach (string id in ids)
+        {
+            next.SoloBrawlFeatUnlocks.Add(new LocalSoloBrawlFeatUnlock { Id = id, UnlockedUtc = utc, Unclaimed = true });
+            string skin = SoloBrawlAchievements.BrawlHeroSkin(id);
+            if (skin != null) GrantHeroSkin(next, skin);
+        }
     }
 
     internal int UnclaimedFeatCount => data.Achievements.Unlocks.Count(row => row.Unclaimed)
-        + data.DungeonRunFeatUnlocks.Count(row => row.Unclaimed)
-        + data.MonsterHuntFeatUnlocks.Count(row => row.Unclaimed);
+        + data.DungeonRunFeatUnlocks.Count(row => row.Unclaimed && !RunFeatHidden(row.Id))
+        + data.MonsterHuntFeatUnlocks.Count(row => row.Unclaimed && !RunFeatHidden(row.Id))
+        + data.SoloBrawlFeatUnlocks.Count(row => row.Unclaimed && !RunFeatHidden(row.Id));
 
     // Rewards belong to settlement. Only dismissing the reveal consumes the marker.
     internal bool ClaimFeat(string id)
     {
-        if (data.PackRevealPending || data.Pending != null) return false;
+        if (data.PackRevealPending || data.Pending != null || RunFeatHidden(id)) return false;
         var next = Snapshot();
         var regular = next.Achievements.Unlocks.SingleOrDefault(row => row.Id == id);
         var dungeon = next.DungeonRunFeatUnlocks.SingleOrDefault(row => row.Id == id);
         var hunt = next.MonsterHuntFeatUnlocks.SingleOrDefault(row => row.Id == id);
+        var brawl = next.SoloBrawlFeatUnlocks.SingleOrDefault(row => row.Id == id);
         if (regular?.Unclaimed == true) regular.Unclaimed = false;
         else if (dungeon?.Unclaimed == true) dungeon.Unclaimed = false;
         else if (hunt?.Unclaimed == true) hunt.Unclaimed = false;
+        else if (brawl?.Unclaimed == true) brawl.Unclaimed = false;
         else return false;
         Commit(next);
         return true;
@@ -443,9 +514,10 @@ public sealed partial class LocalProfile
         bool collection = id == "the-complete-works" && data.Achievements.Unlocks.Any(row => row.Id == id && row.Provenance == "Collection");
         var unlock = data.DungeonRunFeatUnlocks.SingleOrDefault(row => row.Id == id);
         var huntUnlock = data.MonsterHuntFeatUnlocks.SingleOrDefault(row => row.Id == id);
-        if (!collection && unlock == null && huntUnlock == null)
+        var brawlUnlock = data.SoloBrawlFeatUnlocks.SingleOrDefault(row => row.Id == id);
+        if (!collection && unlock == null && huntUnlock == null && brawlUnlock == null)
             throw new InvalidOperationException("Unknown non-match achievement acknowledgement.");
-        if (collection ? data.PendingNonMatchAchievementNoticeId == null : (unlock?.Shown ?? huntUnlock.Shown)) return false;
+        if (collection ? data.PendingNonMatchAchievementNoticeId == null : (unlock?.Shown ?? huntUnlock?.Shown ?? brawlUnlock.Shown)) return false;
         if (PendingNonMatchAchievementNoticeId != id)
             throw new InvalidOperationException("Non-match achievement acknowledgement does not match.");
         if (data.PackRevealPending)
@@ -453,7 +525,8 @@ public sealed partial class LocalProfile
         var next = Snapshot();
         if (collection) next.PendingNonMatchAchievementNoticeId = null;
         else if (unlock != null) next.DungeonRunFeatUnlocks.Single(row => row.Id == id).Shown = true;
-        else next.MonsterHuntFeatUnlocks.Single(row => row.Id == id).Shown = true;
+        else if (huntUnlock != null) next.MonsterHuntFeatUnlocks.Single(row => row.Id == id).Shown = true;
+        else next.SoloBrawlFeatUnlocks.Single(row => row.Id == id).Shown = true;
         Commit(next);
         return true;
     }
@@ -478,7 +551,7 @@ public sealed partial class LocalProfile
 #if ENGINE_SOURCE
         var all = LocalShop.StandardCollectionCards.Where(card => card != null && !LocalCardCatalog.IsCore(card.Id)).ToArray();
         var result = new SortedDictionary<string, EngineCard[]>(StringComparer.Ordinal);
-        foreach (string type in FairPackRules.PackTypes.Where(type => type != FairPackRules.Classic && type != FairPackRules.Wild && type != FairPackRules.Standard && type != FairPackRules.Legacy))
+        foreach (string type in FairPackRules.PackTypes.Where(type => type != FairPackRules.Classic && !FairPackRules.IsWildPackType(type) && type != FairPackRules.Standard && type != FairPackRules.Legacy))
         {
             var sets = new HashSet<CardSet>(FairPackRules.Eligible(type, FairPackRules.RuleVersion).Select(card => card.Set));
             var roster = all.Where(card => sets.Contains(card.Set))
@@ -535,6 +608,12 @@ public sealed partial class LocalProfile
                 || LocalAchievementCatalog.Get(row.Id) == null || !ValidAchievementDate(row.UnlockedUtc))
             || huntFeats.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count() != huntFeats.Count)
             throw new InvalidOperationException("Invalid Monster Hunt feat ledger.");
+        var brawlFeats = profile.SoloBrawlFeatUnlocks;
+        if (brawlFeats == null || brawlFeats.Count > SoloBrawlAchievements.Feats().Count()
+            || brawlFeats.Any(row => row == null || !SoloBrawlAchievements.IsFeat(row.Id)
+                || LocalAchievementCatalog.Get(row.Id) == null || !ValidAchievementDate(row.UnlockedUtc))
+            || brawlFeats.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count() != brawlFeats.Count)
+            throw new InvalidOperationException("Invalid Solo Brawl feat ledger.");
         if (state.Unlocks.Any(row => row == null || !known.Contains(row.Id) || row.CatalogVersion != LocalAchievementCatalog.Version
                 || !ValidAchievementDate(row.UnlockedUtc) || !ValidAchievementWitness(row.Id, row.Witness))
             || state.Unlocks.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count() != state.Unlocks.Count

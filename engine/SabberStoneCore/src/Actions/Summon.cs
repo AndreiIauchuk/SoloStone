@@ -94,19 +94,13 @@ namespace SabberStoneCore.Actions
             var copies = new List<Minion>(extras);
             for (int i = 0; i < extras && !minion.Controller.BoardZone.IsFull && minion.Zone == minion.Controller.BoardZone; i++)
                 copies.Add((Minion)Copy(minion.Controller, providers[0], minion, Zone.PLAY,
-                    initialize: RestoreKhadgarReborn, zonePosition: Math.Min(minion.ZonePosition + 1 + i, minion.Controller.BoardZone.SlotCount),
+                    zonePosition: Math.Min(minion.ZonePosition + 1 + i, minion.Controller.BoardZone.SlotCount),
                     preserveBoardMinionState: true, deferSummonAfter: true));
             AdvanceRetiredLocationSlot(minion, summoner, 1 + copies.Count);
             AfterSummonTrigger(game, minion, summoner);
             foreach (var copy in copies)
                 if (copy.Zone == copy.Controller.BoardZone) AfterSummonTrigger(game, copy, providers[0]);
         };
-
-        private static void RestoreKhadgarReborn(IPlayable copy)
-        {
-            if (copy[GameTag.SILENCED] == 0 && copy[GameTag.HAS_BEEN_REBORN] == 1)
-            { copy[GameTag.REBORN] = copy.Card[GameTag.REBORN]; copy[GameTag.HAS_BEEN_REBORN] = 0; }
-        }
 
         internal static void SummonEntry(Game game, Minion minion, int position, IEntity summoner)
         {

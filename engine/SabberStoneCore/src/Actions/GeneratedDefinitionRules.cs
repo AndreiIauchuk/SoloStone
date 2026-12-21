@@ -55,13 +55,25 @@ namespace SabberStoneCore.Actions
             return ComposeMinion(template, tags, first, second);
         }
 
+        // A replayed identity must use its frozen components, never a later actor's buffs or discounts.
+        public static (int Cost, int Attack, int Health)? ZombeastStats(IDictionary<GameTag, int> snapshot)
+        {
+            if (snapshot == null || !snapshot.TryGetValue(GameTag.MODULAR_ENTITY_PART_1, out int a)
+                || !snapshot.TryGetValue(GameTag.MODULAR_ENTITY_PART_2, out int b)) return null;
+            var first = Cards.FromAssetId(a);
+            var second = Cards.FromAssetId(b);
+            if (first?.Type != CardType.MINION || second?.Type != CardType.MINION) return null;
+            return CombinedStats(first, second);
+        }
+
+        private static (int Cost, int Attack, int Health) CombinedStats(Card first, Card second) =>
+            (checked(first.Cost + second.Cost), checked(first.ATK + second.ATK), checked(first.Health + second.Health));
+
         private static Card ComposeMinion(Card template, Dictionary<GameTag, int> tags, Card first, Card second)
         {
             if (first == null || second == null || first.Type != CardType.MINION || second.Type != CardType.MINION)
                 throw new ArgumentException("Composition requires two minion definitions.");
-            tags[GameTag.COST] = checked(first.Cost + second.Cost);
-            tags[GameTag.ATK] = checked(first.ATK + second.ATK);
-            tags[GameTag.HEALTH] = checked(first.Health + second.Health);
+            (tags[GameTag.COST], tags[GameTag.ATK], tags[GameTag.HEALTH]) = CombinedStats(first, second);
             foreach (var tag in Keywords)
                 if (Math.Max(first[tag], second[tag]) is int value && value != 0) tags[tag] = value;
                 else tags.Remove(tag); // Card's keyword parser tests presence, not value.
@@ -121,6 +133,9 @@ namespace SabberStoneCore.Actions
             foreach (var tag in new[] { GameTag.MODULAR_ENTITY_PART_1, GameTag.MODULAR_ENTITY_PART_2,
                 AssembleRules.FirstHalf, AssembleRules.SecondHalf })
                 if (source.Card[tag] != 0 && !tags.ContainsKey(tag)) tags[tag] = source[tag];
+            if (source.Card.Id is "CFM_621t" or "CFM_621t14" or "CFM_621t15" &&
+                source.Card[GameTag.AFFECTED_BY_SPELL_POWER] != 0)
+                tags[GameTag.AFFECTED_BY_SPELL_POWER] = source[GameTag.AFFECTED_BY_SPELL_POWER];
             bool watfin = source.Game.IdEntityDic.TryGetValue(source[GameTag.CREATOR],out var creator) && creator.Card.Id == "JAIL_EVENT_100";
             if (!watfin && source.Card.Id != "CATA_470t1" && source.Card.Id != "JAIL_504t3p" && source.Card.Id != "LOOTA_BOSS_50t" && source.Card.Id != "ICC_828t" && source.Card.Id != "JAIL_EVENT_100t") return;
             if (!watfin && source.Card[GameTag.MODULAR_ENTITY_PART_1] == 0) return;

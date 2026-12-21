@@ -79,9 +79,12 @@ namespace SabberStoneCore.CardSets.Client.Sets
                         int b=t.Card[GameTag.COST_BLOOD],f=t.Card[GameTag.COST_FROST],u=t.Card[GameTag.COST_UNHOLY];
                         var target=Forms.Select(Cards.FromId).SingleOrDefault(x=>x[GameTag.COST_BLOOD]==b && x[GameTag.COST_FROST]==f && x[GameTag.COST_UNHOLY]==u);
                         if(target==null)return;
-                        // Unpinned transition policy: keep identity/slot, discard outside attachments and reset live costs/stats.
+                        // Keep identity/slot, outside hand buffs/enchantments (removeEnchantments:false),
+                        // and any active Acolyte of Infinity link generation across Rune form changes.
+                        int infinityGeneration=InfinityRules.SnapshotDefinitionGeneration(minion);
                         using var handBuff=g.History?g.PowerHistory.HandBuff(minion):null;
-                        Generic.ChangeEntityBlock(c,minion,target,true);
+                        Generic.ChangeEntityBlock(c,minion,target,false);
+                        InfinityRules.RestoreDefinitionGeneration(minion,infinityGeneration);
                     }) }
             };
         }

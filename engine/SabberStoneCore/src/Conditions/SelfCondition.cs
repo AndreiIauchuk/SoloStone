@@ -75,7 +75,7 @@ namespace SabberStoneCore.Conditions
 		public static SelfCondition HasArmorLessThan(int amount) => new SelfCondition(me => me.Controller.Hero.Armor < amount);
 		public static readonly SelfCondition IsAttacking = new SelfCondition(me => me is ICharacter && ((ICharacter)me).IsAttacking);
 		public static readonly SelfCondition IsCthun = new SelfCondition(me => me.Card.Id.Equals("OG_280"));
-		public static readonly SelfCondition IsSilverHandRecruit = new SelfCondition(me => me.Card.Id.Equals("CS2_101t"));
+		public static readonly SelfCondition IsSilverHandRecruit = new SelfCondition(Actions.LifecycleRules.IsRecruit);
 		public static readonly SelfCondition IsTreant = new SelfCondition(me => me.Card.Name == "Treant");
 
 		public static readonly SelfCondition IsControllingTreant =
@@ -144,6 +144,8 @@ namespace SabberStoneCore.Conditions
 		public static readonly SelfCondition IsFrozen = new SelfCondition(me => me is ICharacter character && character.IsFrozen);
 		public static SelfCondition IsHeroPowerCard(string cardId) => new SelfCondition(me => me.Controller.Hero.HeroPower.Card.Id.Equals(cardId));
 		public static readonly SelfCondition IsManaCrystalFull = new SelfCondition(me => me.Controller.BaseMana == 10);
+		internal static bool HasManaCrystals(Controller controller, int count) => controller.BaseMana >= count;
+		public static readonly SelfCondition HasOmegaMana = new SelfCondition(me => HasManaCrystals(me.Controller, 10));
 		public static readonly SelfCondition IsRemaningManaFull = new SelfCondition(me => me.Controller.RemainingMana == 10);
 
 		public static readonly SelfCondition IsNotDead = new SelfCondition(me => me is ICharacter && !me.ToBeDestroyed);
@@ -226,6 +228,10 @@ namespace SabberStoneCore.Conditions
 				   (me.Controller.Opponent.BoardZone.AnyInteractable(p => p[tag] <= amount)
 				    || me.Controller.Opponent.Hero[tag] <= amount));
 
+
+		// CommitPayment snapshots the amount before hand auras and one-use discounts expire.
+		public static SelfCondition IsPaidCost(int value, RelaSign relaSign = RelaSign.EQ)
+			=> IsTagValue(GameTag.TAG_LAST_KNOWN_COST_IN_HAND, value, relaSign);
 
 		public static SelfCondition IsCost(int value, RelaSign relaSign = RelaSign.EQ)
 		{

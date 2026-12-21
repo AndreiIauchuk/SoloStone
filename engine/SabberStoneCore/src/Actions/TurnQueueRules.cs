@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Runtime.Serialization;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
@@ -27,6 +28,14 @@ namespace SabberStoneCore.Actions
             actor[LastTick] = atEnd ? -1 : actor.Game.Turn;
         }
 
+        internal static void CopyClock(IEntity source, IEntity copy)
+        {
+            copy[ClockOwner] = source[ClockOwner];
+            copy[Remaining] = source[Remaining];
+            copy[LastTick] = source[LastTick];
+            copy[EndPhase] = source[EndPhase];
+        }
+
         public static bool Tick(IEntity actor, bool atEnd = false)
         {
             if (actor[Remaining] <= 0 || actor[ClockOwner] != actor.Game.CurrentPlayer.Id ||
@@ -36,7 +45,43 @@ namespace SabberStoneCore.Actions
         }
 
         // Store definitions on controllers: no extra entities, triggers, RNG or snapshot schema.
-        private const GameTag OpeningCount = (GameTag)32804;
+        private const GameTag OpeningCount = (GameTag)32804, MulliganHandCount = (GameTag)32806;
+        private const int MulliganHandStart = 60016;
+
+        internal static void CaptureMulliganHand(Game game)
+        {
+            const string malacrass = "TRL_318";
+            var players = new[] { game.Player1, game.Player2 };
+            // Do not change archived replay state for matches that cannot produce Malacrass.
+            var malacrassCard = Cards.FromId(malacrass);
+            bool hasDirect = malacrassCard != null && players.Any(p => p.DeckCards.Any(card => card.IsSameCardAs(malacrassCard)) || p.HandZone.Any(card => card.Card.IsSameCardAs(malacrassCard)));
+            bool hasGenerator = players.Any(p => p.DeckCards.Any(card => card.Power != null));
+            if (!hasDirect
+                && (game.LegacyPoolReplay
+                    || game.UnversionedRandomPoolReplay
+                    || !hasGenerator
+                    || !(game.PoolFormat == Config.GenerationFormat.Wild
+                        && Loader.WildCatalog.PoolMembers(game.OfflinePools).Any(member => member.CardId == malacrass))))
+                return;
+
+            foreach (var owner in players)
+            {
+                // The engine adds a generated Coin before the mulligan. Even a short deck must exclude it.
+                var coin = PayloadRules.CoinDefinition(owner, Cards.FromId("GAME_005"));
+                var hand = owner.HandZone.Where(card => card.Card != coin || card[GameTag.CREATOR] != owner.PlayerId).ToArray();
+                owner.NativeTags[MulliganHandCount] = hand.Length;
+                for (int i = 0; i < hand.Length; i++)
+                    owner.NativeTags[(GameTag)(MulliganHandStart + i)] = hand[i].Card.AssetId;
+            }
+        }
+
+        internal static Card[] MulliganHand(Controller owner)
+        {
+            var result = new Card[owner[MulliganHandCount]];
+            for (int i = 0; i < result.Length; i++)
+                result[i] = Cards.FromAssetId(owner[(GameTag)(MulliganHandStart + i)]);
+            return result;
+        }
         private static GameTag OpeningSlot(int index) => (GameTag)(60000 + index);
         internal static void CaptureOpening(Game game)
         {
@@ -57,6 +102,9 @@ namespace SabberStoneCore.Actions
         {
             for (int i = 0; i < owner[OpeningCount]; i++) owner.NativeTags.Remove(OpeningSlot(i));
             owner.NativeTags.Remove(OpeningCount);
+            for (int i = 0; i < owner[MulliganHandCount]; i++)
+                owner.NativeTags.Remove((GameTag)(MulliganHandStart + i));
+            owner.NativeTags.Remove(MulliganHandCount);
         }
 
         public static void Prepend(Game game, params Controller[] owners)

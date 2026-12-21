@@ -98,12 +98,20 @@ internal static class MonsterHuntAchievements
     internal const string AfterTie = "monster-hunt-after-tie";
     internal const string ThreeClears = "monster-hunt-three-clears";
 
-    internal static readonly (string Class, string Name)[] Hunters = {
-        ("HUNTER", "Houndmaster Shaw"), ("ROGUE", "Tess Greymane"),
-        ("WARRIOR", "Darius Crowley"), ("MAGE", "Toki Time-Tinker")
+    internal static readonly (string Class, string Name, string HeroSkin)[] Hunters = {
+        ("HUNTER", "Houndmaster Shaw", "GILA_400h"), ("ROGUE", "Tess Greymane", "GILA_500h3"),
+        ("WARRIOR", "Darius Crowley", "GILA_600h"), ("MAGE", "Toki Time-Tinker", "GILA_900h")
     };
 
+    internal const string HagathaHeroSkin = "TB_EVILBRM_HagathaH";
+
     internal static string HunterFeat(string cls) => "monster-hunt-clear-" + cls.ToLowerInvariant();
+    internal static string HunterHeroSkin(string featId) =>
+        string.Equals(featId, Hagatha, StringComparison.Ordinal) ? HagathaHeroSkin
+        : Hunters.FirstOrDefault(hunter => string.Equals(HunterFeat(hunter.Class), featId, StringComparison.Ordinal)).HeroSkin;
+    internal static bool IsHeroSkin(string cardId) =>
+        cardId != null && (string.Equals(cardId, HagathaHeroSkin, StringComparison.Ordinal)
+            || Hunters.Any(hunter => string.Equals(hunter.HeroSkin, cardId, StringComparison.Ordinal)));
     internal static bool IsFeat(string id) => id != null && id.StartsWith("monster-hunt-", StringComparison.Ordinal);
 
     internal static IEnumerable<(string Id, string Name, string Condition, int Points)> Feats()
@@ -117,6 +125,34 @@ internal static class MonsterHuntAchievements
     }
 
     internal static int Clears(LocalRunSlot slot, string cls) => DungeonRunAchievements.Clears(slot, cls);
+}
+
+internal static class SoloBrawlAchievements
+{
+    internal const string LeagueRevived = "solo-brawls-league-revived";
+    internal const string AfterTie = "solo-brawls-after-tie";
+    internal const string ThreeClears = "solo-brawls-three-clears";
+
+    internal static readonly (string Mode, string FeatId, string Name, string Condition, int Points, int Rounds, string HeroSkin)[] Brawls = {
+        ("loe-revival", LeagueRevived, "Solo Brawls: The League of Explorers: Revived!", "Clear The League of Explorers: Revived!", 25, 5, "TB_LEAGUE_REVIVAL_Elise")
+    };
+
+    internal static bool IsMode(string mode) => Brawls.Any(brawl => brawl.Mode == mode);
+    internal static string BrawlHeroSkin(string featId) =>
+        Brawls.FirstOrDefault(brawl => string.Equals(brawl.FeatId, featId, StringComparison.Ordinal)).HeroSkin;
+    internal static bool IsHeroSkin(string cardId) =>
+        cardId != null && Brawls.Any(brawl => string.Equals(brawl.HeroSkin, cardId, StringComparison.Ordinal));
+    internal static bool IsFeat(string id) => id != null && id.StartsWith("solo-brawls-", StringComparison.Ordinal);
+
+    internal static IEnumerable<(string Id, string Name, string Condition, int Points)> Feats()
+    {
+        foreach (var brawl in Brawls)
+            yield return (brawl.FeatId, brawl.Name, brawl.Condition, brawl.Points);
+        yield return (AfterTie, "Solo Brawls: Second Chance", "Clear a Solo Brawl run after tying a boss fight in that run.", 25);
+        yield return (ThreeClears, "Solo Brawls: Back for More", "Clear the same Solo Brawl run three times.", 25);
+    }
+
+    internal static int Clears(LocalRunSlot slot) => slot?.Wins.Sum(wins => wins.Runs - wins.DebugRuns) ?? 0;
 }
 
 internal static class LocalAchievementCatalog
@@ -187,8 +223,9 @@ internal static class LocalAchievementCatalog
         A("first-diamond-mastery", "Diamond Standard", "Unlock your first Diamond card through card mastery."),
         A("fifty-golden-masteries", "Golden Library", "Unlock 50 Golden cards through card mastery."),
         A("all-premium-deck", "All That Glitters", "Win an eligible match of at least four turns with a personal deck whose every card is premium.")
-    }.Concat(DungeonRunAchievements.Feats().Concat(MonsterHuntAchievements.Feats())
-        .Select(feat => A(feat.Id, feat.Name, feat.Condition))).Concat(new[] {
+    }.Concat(DungeonRunAchievements.Feats().Select(feat => A(feat.Id, feat.Name, feat.Condition)))
+        .Concat(MonsterHuntAchievements.Feats().Select(feat => A(feat.Id, feat.Name, feat.Condition,
+            heroSkinId: MonsterHuntAchievements.HunterHeroSkin(feat.Id)))).Concat(new[] {
         A("arena-regular-three-of-a-kind", "Three of a Kind", "Reach 3 wins in Regular Arena with three copies of the same card.", standardPacks: 1),
         A("arena-regular-house-money", "House Money", "Win a Regular Arena run.", gold: 150),
         A("arena-regular-big-game-hunter", "Big Game Hunter", "Finish a Regular Arena run at 5–0.", heroSkinId: "HERO_05k"),
@@ -198,11 +235,12 @@ internal static class LocalAchievementCatalog
         A("arena-underground-second-wind", "Second Wind", "Win an Underground game with a card from a redraft in your deck.", gold: 100),
         A("arena-underground-into-the-deep", "Into the Deep", "Win an Underground Arena run.", heroSkinId: "HERO_10cb"),
         A("arena-underground-out-of-reach", "Out of Reach", "Finish an Underground Arena run at 12–0.", gold: 600),
-    }).ToArray();
+    }).Concat(SoloBrawlAchievements.Feats().Select(feat => A(feat.Id, feat.Name, feat.Condition,
+        heroSkinId: SoloBrawlAchievements.BrawlHeroSkin(feat.Id)))).ToArray();
 
     internal static bool IsArenaFeat(string id) => id != null && id.StartsWith("arena-", StringComparison.Ordinal);
 
-    internal static bool IsRunFeat(string id) => DungeonRunAchievements.IsFeat(id) || MonsterHuntAchievements.IsFeat(id);
+    internal static bool IsRunFeat(string id) => DungeonRunAchievements.IsFeat(id) || MonsterHuntAchievements.IsFeat(id) || SoloBrawlAchievements.IsFeat(id);
 
     internal static IReadOnlyList<LocalAchievementDefinition> All => Definitions.Select(x => x.Copy()).ToArray();
 
@@ -229,6 +267,16 @@ public sealed class LocalDungeonRunFeatUnlock
 }
 
 public sealed class LocalMonsterHuntFeatUnlock
+{
+    public string Id;
+    public string UnlockedUtc;
+    // Absent on older saves. Only new unlocks need a reward reveal.
+    public bool Unclaimed;
+    public bool ShouldSerializeUnclaimed() => Unclaimed;
+    public bool Shown;
+}
+
+public sealed class LocalSoloBrawlFeatUnlock
 {
     public string Id;
     public string UnlockedUtc;

@@ -311,11 +311,15 @@ foreach (var (label, scale) in new[] { ("1280x720", 1f), ("1280x800", 800f / 720
     var menu = Box(1140, -24, 191, 104);
     var help = PhoneHubButtonLayout.BelowMenu(menu, 1280, 720, 0);
     var stats = PhoneHubButtonLayout.BelowMenu(menu, 1280, 720, 1);
+    var credits = PhoneHubButtonLayout.BelowMenu(menu, 1280, 720, 2);
     Check(PhonePickerLayout.Contains(screen, help) && PhonePickerLayout.Contains(screen, stats)
-        && help.Y + help.Height < menu.Y && stats.Y + stats.Height < help.Y && help.X == stats.X,
+        && PhonePickerLayout.Contains(screen, credits)
+        && help.Y + help.Height < menu.Y && stats.Y + stats.Height < help.Y
+        && credits.Y + credits.Height < stats.Y && help.X == stats.X && credits.X == help.X,
         "Phone HUB buttons stay below the partly offscreen gear and inside the right edge");
     Check(help.Height * .94f is >= 35 and <= 37 &&
-        PhoneHubButtonLayout.BelowMenu(Double(menu), 2560, 1440, 1).Equals(Double(stats)),
+        PhoneHubButtonLayout.BelowMenu(Double(menu), 2560, 1440, 1).Equals(Double(stats)) &&
+        PhoneHubButtonLayout.BelowMenu(Double(menu), 2560, 1440, 2).Equals(Double(credits)),
         "HUB slots reserve about 36px for the fitted planks at 720p and scale at 1440p");
 }
 
@@ -405,5 +409,6 @@ PhonePlacementHarness.Run(Check);
 }
 
 DeckRecordLayoutChecks.Run((value, label) => Check(value, label));
+MatchRuntimeChecks.Run(Check);
 
 Console.WriteLine($"Handheld UI: {checks} checks passed");

@@ -46,7 +46,8 @@ internal static class ReprintIdentitySourceCheck
         ("Actions/BasicHeroPowerRules.cs", "p.Card.Id == id", "hero power lookup by id"),
         ("Actions/DiscoverRealRules.cs", "original.Card.AssetId == offer[WatchedDefinition]", "witness tag: pairs a retained entity with its offer"),
         ("Actions/DiscoverRealRules.cs", "p.Card.Id == offer.Card.Id", "pairs an offer with the exact retained entity it came from; offers are distinct by identity"),
-        ("Actions/ColossalRules.cs", "RefillDeclarations.Contains(body.Card.Id)", "catalog of ids, a lookup by id"),
+        ("Actions/ColossalRules.cs", "m.Card.Id == ids[segment]", "missing segment is chosen by exact art ID"),
+        ("Actions/ColossalRules.cs", "ids.Take(segment).Contains(limb.Card.Id)", "refill insertion follows the exact art order"),
         ("Actions/ColossalRules.cs", "ColossalAppendageIds?.Contains(appendage.Card.Id)", "appendage tokens of one exact body"),
         ("Actions/HandProgressRules.cs", "e.Card.Id == enchantmentId", "enchantment id"),
         ("CardSets/Client/Sets/CORE/DeathKnight/HarbingerOfWinter.cs", "LegacyFrostSpells.Contains(p.Card.AssetId)", "legacy school list: a reprint carries its SPELL_SCHOOL tag"),
@@ -103,6 +104,7 @@ internal static class ReprintIdentitySourceCheck
         ("Tasks/SpecificTask.cs", "id == m.Card.Id", "legacy entourage token ids"),
         ("Tasks/SpecificTask.cs", "nextId == currentPower.Card.Id", "hero power id, Dr. Boom"),
         ("Actions/BossRules.cs", "NoDraws.Contains(controller.Hero.Card.AssetId)", "catalog of boss hero dbfs, a lookup by id"),
+        ("Actions/BossRules.cs", "AvoidHeroDamage.Contains(controller.Hero.Card.AssetId)", "only the registered encounter hero dbf uses Reno's targeting policy"),
         ("Actions/PermanentStealthRules.cs", "PlayerEnchantments.Contains(e.Card.AssetId)", "catalog of player enchantment dbfs"),
         ("CardSets/IcecrownCardsGen.cs", "m.Card.Id == id", "the four exact Horseman summon tokens"),
         ("CardSets/LootapaloozaCardsGen.cs", "m.Card.Id == id", "the four exact basic Totem summon tokens"),
@@ -121,6 +123,9 @@ internal static class ReprintIdentitySourceCheck
         ("CardSets/Client/Adventures/NefarianRises/NefarianBoss.cs", "m.Card.Id == RuneMinion", "literal id of a boss token with no reprint"),
         ("CardSets/Client/Adventures/NefarianRises/NefarianBoss.cs", "m.Card.Id != RuneMinion", "literal id of a boss token with no reprint"),
         ("CardSets/Client/Adventures/NefarianRisesCards.cs", "e.Card.Id == TeamPlayer", "enchantment id"),
+        ("CardSets/Client/Adventures/TombsOfTerror/TombsFinale.cs", "game.Player2?.Hero?.Card.Id != BossId", "exact Sanctum of the Sun finale boss"),
+        ("CardSets/Client/Adventures/TombsOfTerror/TombsRules.cs", "hero.Card.Id == TombsFinale.BossId", "exact Sanctum of the Sun finale boss"),
+        ("CardSets/Client/Adventures/TombsOfTerror/TombsSanctum.cs", "e.Card.Id == watcherId", "exact Sanctum Lackey watcher enchantment id"),
     };
 
     internal static void Run()

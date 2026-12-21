@@ -824,5 +824,15 @@ namespace SabberStoneCore.Auras
 
 		// For debugging
 		public IReadOnlyList<IPlayable> AppliedEntities => AppliedEntityIdCollection.Select(i => Game.IdEntityDic[i]).ToArray();
+
+		internal int SetAuraContribution(int entityId, GameTag tag)
+		{
+			if (AppliedEntityIdCollection == null || !AppliedEntityIdCollection.Contains(entityId)) return 0;
+			int sum = 0;
+			for (int i = 0; i < Effects.Length; i++)
+				if (Effects[i].Tag == tag && Effects[i].Operator == EffectOperator.SET)
+					sum += Effects[i].Value;
+			return sum;
+		}
 	}
 }
