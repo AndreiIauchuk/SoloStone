@@ -193,6 +193,11 @@ namespace SabberStoneCore.Model.Entities
 					case GameTag.DAMAGE:
 						Damage = value;
 						return;
+                    case GameTag.DIVINE_SHIELD:
+                        if (value == 0 && this is Minion && Zone == Controller.BoardZone && HasDivineShield)
+                            Game.Facts.HeistProgress(Controller, HeistProgressKind.DivineShieldLost);
+                        base[t] = value;
+                        return;
                     case GameTag.ARMOR:
                         int armorBefore=Armor;
                         base[t]=value;
@@ -567,7 +572,7 @@ namespace SabberStoneCore.Model.Entities
 				hero.DamageTakenThisTurn = Actions.DamageArithmetic.Add(hero.DamageTakenThisTurn, amount);
 
 			if (source.Card.Type == CardType.HERO_POWER)
-				source.Controller.NumHeroPowerDamageThisGame = Actions.DamageArithmetic.Add(source.Controller.NumHeroPowerDamageThisGame, amount);
+				source.Controller.NumHeroPowerDamageThisGame = Actions.DamageArithmetic.Add(source.Controller.NumHeroPowerDamageThisGame, dealt);
 
 			return combat ? dealt : amount;
 		}
@@ -623,6 +628,7 @@ namespace SabberStoneCore.Model.Entities
 				Game.Log(LogLevel.INFO, BlockType.ACTION, "Character", $"{this} took healing for {amount}.");
 			int healthBefore = Health;
             using (Game.Facts.SuppressHealth()) Damage -= amount;
+            Game.Facts.HeistProgress(source?.Controller, HeistProgressKind.HealthRestored, amount);
             Game.Facts.HealthChanged(this,healthBefore,HistoryHealthChangeReason.Heal);
             visual?.Dispose();
 
@@ -823,6 +829,8 @@ namespace SabberStoneCore.Model.Entities
 			}
 			set
 			{
+                var hero = this as Hero;
+                int previousHeroAttack = hero?.AttackWithoutWeapon ?? 0;
 				if (_logging)
 					Game.Log(LogLevel.DEBUG, BlockType.TRIGGER, "Entity", !Game.Logging ? "" : $"{this} set data {GameTag.ATK} to {value}");
 				if (_history && (long)value + (AuraEffects?.ATK ?? 0) != AttackDamage)
@@ -832,6 +840,7 @@ namespace SabberStoneCore.Model.Entities
 				}
 
 				_modifiedATK = value;
+                hero?.RecordHeistAttackGain(previousHeroAttack);
 			}
 		}
 

@@ -374,7 +374,9 @@ public sealed class NativeMatch
         new Dictionary<string, (int, int)>(StringComparer.Ordinal) {
             ["JAIL_800"] = (10, 0), ["JAIL_384"] = (3, 1), ["EDR_000"] = (4, 0),
             ["EDR_845"] = (3, 1), ["JAIL_860"] = (2, 0), ["JAIL_509"] = (-1, -1),
-            ["TIME_020"] = (2, 1), ["TIME_875t"] = (1, 0), ["CS3_035"] = (2, 0)
+            ["TIME_020"] = (2, 1), ["TIME_875t"] = (1, 0), ["CS3_035"] = (2, 0),
+            ["GIL_692"] = (2, 0), ["GIL_826"] = (2, 0),
+            ["KAR_096"] = (2, 0) // Both trigger slots use Malchezaar_CardSummons_FX (pinned CardDef census).
         };
 #endif
     private readonly Dictionary<int, (int Used, int Locked)> historicalMana = new Dictionary<int, (int Used, int Locked)>();
@@ -1346,7 +1348,7 @@ public sealed class NativeMatch
 #endif
         humanChoices = null;
 #if ENGINE_SOURCE
-        NoteGuessResult(choices, choices.Entities, ChoiceEngineId, picks);
+        guessResult = GetGuessResult(choices, choices.Entities, ChoiceEngineId, picks);
 #endif
         SendChosen(choices, acknowledged);
 
@@ -1456,7 +1458,7 @@ public sealed class NativeMatch
     // EntitiesChosen waiting for the client to process its EntityChoices. GameState processes an EntitiesChosen at once
     // when no choice of that player is mapped; arriving before its EntityChoices it would leave that choice mapped
     // forever and queue every later choice (the human's too) behind it. Each entry also retires its choice backs, and
-    // carries a guess's result row (NoteGuessResult), which must not reach the client before its EntitiesChosen.
+    // carries a custom guess's result row, which must not reach the client before its EntitiesChosen.
     private readonly List<(PowerEntityChoices Choices, List<int> Picks, (int Source, int Target)? Guess)> deferredOpposing =
         new List<(PowerEntityChoices Choices, List<int> Picks, (int Source, int Target)? Guess)>();
     // Native ChoiceCardMgr has dealt (revealed) the opposing choice with this id. Null headless: shown counts as dealt.
@@ -1501,7 +1503,8 @@ public sealed class NativeMatch
         var toClient = opposingProxies.GroupBy(pair => pair.Value).ToDictionary(group => group.Key, group => group.First().Key);
         var picks = (opposingPicks ?? new List<int>())
             .Select(id => toClient.TryGetValue(id, out int proxy) ? proxy : id).Where(shown.Entities.Contains).Distinct().ToList();
-        NoteGuessResult(shown, shown.Entities, id => opposingProxies.TryGetValue(id, out int engine) ? engine : id, (opposingPicks ?? new List<int>()));
+        var result = UsesDefaultOpposingConceal(shown) ? null
+            : GetGuessResult(shown, shown.Entities, id => opposingProxies.TryGetValue(id, out int engine) ? engine : id, opposingPicks);
         LogOpposingHold(true);
         opposingChoices = null; opposingChoiceSource = null; opposingChoiceOriginals = null; opposingPicks = null;
         opposingProxies.Clear(); opposingShownAt = opposingRevealedAt = -1; opposingPacing = null;
@@ -1512,11 +1515,11 @@ public sealed class NativeMatch
             // A slow client (the Steam Deck) may not have this EntityChoices yet when the NPC answers. Client code reading, not seen
             // live: a choice queued behind an earlier opponent choice does not hold the power queue, so a result row sent with the
             // answer's history could be replayed before the conceal spell exists. The row follows the released EntitiesChosen instead.
-            deferredOpposing.Add((shown, picks, guessResult));
-            guessResult = null;
+            deferredOpposing.Add((shown, picks, result));
             return null;
         }
         SendChosen(shown, picks);
+        if (result.HasValue) guessResult = result;
         return shown;
     }
 
@@ -1593,8 +1596,16 @@ public sealed class NativeMatch
         opposingPicks = null;
         opposingShownAt = NpcClock(); opposingPacing = new OpposingChoicePacing();
         opposingRevealedAt = NativeOpposingChoiceRevealed == null ? opposingShownAt : -1;
-        send(17, ToNativeChoice(shown));
+        var packet = ToNativeChoice(shown);
+        // Forefather's custom conceal spell can hold the power queue indefinitely while settling the
+        // anonymous NPC offer (#300). The public controller gives these backs the native default
+        // conceal path, which finishes on EntitiesChosen. Keep the real source for rules and pacing.
+        if (UsesDefaultOpposingConceal(shown)) packet.Source = Game.Player2.Id;
+        send(17, packet);
     }
+
+    private bool UsesDefaultOpposingConceal(PowerEntityChoices choices) =>
+        Game.IdEntityDic.TryGetValue(choices.SourceId, out var source) && source.Card.Id == "TIME_041";
 
     // Native reveal of the opposing backs, polled once per NPC frame while one is pending.
     private void ObserveOpposingChoiceReveal()
@@ -6016,6 +6027,12 @@ public sealed class NativeMatch
         int sourceId = segment.Sub?.Start.SourceEntityId is > 0 ? segment.Sub.Start.SourceEntityId : start.Source;
         if (segment.Sub == null && (int)start.Type != (int)BlockType.POWER && (int)start.Type != (int)BlockType.TRIGGER
             || !wireEntities.TryGetValue(sourceId, out var source) || source.CardType is 1 or 2) return null;
+        // Hand spawns must infer their targets from the new HAND FULL_ENTITYs, even if a copy
+        // receives tags such as PREMIUM while it is still anonymous on the opponent's wire.
+        string effectCard = string.IsNullOrEmpty(start.EffectCardId) ? source.Card : start.EffectCardId;
+        if (segment.Sub == null && start.Type == HistoryBlock.Type.POWER
+            && SabberStoneCore.Kettle.PowerHistory.IsHandSpawnPower(effectCard, start.EffectIndex, start.SubOption))
+            return null;
         bool Typed(int id) => wireEntities.TryGetValue(id, out var entity) && entity.CardType is not (0 or 1 or 2 or 6)
             && entity.Zone != (int)EngineZone.REMOVEDFROMGAME
             && (segment.Sub == null || !retiring.Contains(id));
@@ -7956,11 +7973,10 @@ public sealed class NativeMatch
     // Offers are client ids; toEngine maps one to its engine entity; picks are engine ids. With no correct offer (the enemy hand was
     // empty, so every offer is a decoy) the client still needs a card to reveal: name an unchosen one, which plays the wrong-guess
     // reveal and matches the engine (no bonus).
-    private void NoteGuessResult(PowerEntityChoices choices, IReadOnlyList<int> offers, Func<int, int> toEngine, IEnumerable<int> picks)
+    private (int Source, int Target)? GetGuessResult(PowerEntityChoices choices, IReadOnlyList<int> offers, Func<int, int> toEngine, IEnumerable<int> picks)
     {
-        guessResult = null;
         if (choices == null || choices.ChoiceType != ChoiceType.GENERAL || offers == null || offers.Count == 0
-            || !Game.IdEntityDic.TryGetValue(choices.SourceId, out var source) || !GuessChoiceSources.Contains(source.Card.Id)) return;
+            || !Game.IdEntityDic.TryGetValue(choices.SourceId, out var source) || !GuessChoiceSources.Contains(source.Card.Id)) return null;
         var chosen = new HashSet<int>(picks ?? Enumerable.Empty<int>());
         // Curious Glimmerroot (legacy ChoiceAction.GLIMMERROOT, same client conceal spell, lane 1 2026-11-15): the correct offer is the
         // card that started in the opponent's deck; Forefather marks it with CorrectAnswer.
@@ -7969,7 +7985,7 @@ public sealed class NativeMatch
         int target = offers.FirstOrDefault(id => Game.IdEntityDic.TryGetValue(toEngine(id), out var offer)
             && (glimmerroot ? opponentDeck.Contains(offer.Card.Id) : offer[SabberStoneCore.Actions.DiscoverRealRules.CorrectAnswer] == 1));
         if (target == 0) target = offers.FirstOrDefault(id => !chosen.Contains(toEngine(id)));
-        if (target != 0) guessResult = (choices.SourceId, target);
+        return target != 0 ? (choices.SourceId, target) : ((int, int)?)null;
     }
 
     // Inside the answer's resumed Battlecry block of that source, first: a TARGET row sits at the start of a block in retail traces,
@@ -8446,6 +8462,13 @@ public sealed class NativeMatch
                 ? new[] { GameTag.ATK, GameTag.HEALTH, GameTag.COST }.Select(tag => new NativeTag { Name = (int)tag,
                     Value = tags.FirstOrDefault(shown => shown.Name == (int)tag)?.Value ?? 0 }).ToList()
 #if ENGINE_SOURCE
+                // The brawl changes printed stats, not enchantments. Give each visible
+                // copy its match definition so only actual buffs change the number color.
+                : !hidden && raceDefinition != null && name == raceDefinition.Id && ActiveEncounter?.Coop == true
+                    && Game.MatchCard(raceDefinition) is { } printing && !ReferenceEquals(printing, raceDefinition)
+                ? new[] { GameTag.COST, GameTag.ATK, GameTag.HEALTH }
+                    .Where(tag => printing[tag] != raceDefinition[tag])
+                    .Select(tag => new NativeTag { Name = (int)tag, Value = printing[tag] }).ToList()
                 // #581: the client reloads ICC_828t's 0-mana 1/1 definition independently of effective entity tags.
                 : !hidden && name == "ICC_828t" && SabberStoneCore.Actions.GeneratedDefinitionRules.ZombeastStats(entity.Tags) is { } beast
                 ? new List<NativeTag> {
@@ -8722,6 +8745,14 @@ public sealed class NativeMatch
             (zone == EngineZone.INVALID || zone == EngineZone.SETASIDE || zone == EngineZone.REMOVEDFROMGAME)) return true;
 #endif
         if (zone == EngineZone.DECK || controller == BotPlayerId && zone == EngineZone.HAND) return true;
+#if ENGINE_SOURCE
+        // A hidden card stays anonymous in SETASIDE. Fresh snapshots staging a card for a hidden zone
+        // are private too. Public display actors and explicit reveal snapshots still carry their names.
+        if (resetEntities == null && controller == BotPlayerId && zone == EngineZone.SETASIDE
+            && (clientTransportCards.TryGetValue(id, out string known) && known.Length == 0
+                || tags != null && TagValue(tags, GameTag.REVEALED) != 1 && IsStagedForHiddenZone(id)))
+            return true;
+#endif
         if (controller != BotPlayerId || zone != EngineZone.SECRET) return false;
         // Resolve a definition only for Secret-zone policy; other zones need no identity lookup.
         if (tags != null && tags.TryGetValue(GameTag.SECRET, out int secret)) return secret == 1;
@@ -8734,6 +8765,22 @@ public sealed class NativeMatch
         return Game.IdEntityDic.TryGetValue(id, out var secretEntity) && secretEntity.Card.IsSecret;
 #endif
     }
+
+#if ENGINE_SOURCE
+    private bool IsStagedForHiddenZone(int id)
+    {
+        if (identityBatch == null) return false;
+        for (int at = identityPosition + 1; at < identityBatch.Count; at++)
+        {
+            if (identityBatch[at] is SabberStoneCore.Kettle.PowerHistoryResetGame
+                || identityBatch[at] is PowerHistoryFullEntity replacement && replacement.Entity.Id == id) return false;
+            if (identityBatch[at] is SabberStoneCore.Kettle.PowerHistoryTagChange move
+                && move.EntityId == id && move.Tag == GameTag.ZONE && move.Value != (int)EngineZone.SETASIDE)
+                return (EngineZone)move.Value is EngineZone.HAND or EngineZone.DECK or EngineZone.SECRET;
+        }
+        return false;
+    }
+#endif
 
     private void TrackHistoricalState(IPowerHistoryEntry entry)
     {

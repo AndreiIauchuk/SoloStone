@@ -103,6 +103,7 @@ internal static class Program
             if (args is ["--hand-card-state-only"]) { TransportHooks.Install(); HandCardStateChecks.Run(); return 0; }
             if (args is ["--quest-only"]) { TransportHooks.Install(); QuestProof.Run(); return 0; }
             if (args is ["--godfrey-only"]) { TransportHooks.Install(); GodfreyHistoryProof.Run(); return 0; }
+            if (args is ["--transform-status-only"]) { TransportHooks.Install(); TransformStatusProof.Run(); return 0; }
             if (args is ["--burned-card-only"]) { TransportHooks.Install(); HistoryShapeProof.BurnedCards(); return 0; }
             if (args is ["--rewind-transport-only"]) { TransportHooks.Install(); RewindTransportProof.Run(); return 0; }
             if (args is ["--poisonous-only"]) { TransportHooks.Install(); HistoryShapeProof.PoisonousOnly(); return 0; }
@@ -154,6 +155,7 @@ internal static class Program
             if (args is ["--location-only"]) { TransportHooks.Install(); LocationProof.Run(); return 0; }
             if (args is ["--draw-reveal-only"]) { TransportHooks.Install(); DrawRevealProof.Run(); return 0; }
             if (args is ["--metadata-full-entity-only"]) { HistoryShapeProof.FutureFullMetadata(); return 0; }
+            if (args is ["--hand-spawn-only"]) { HistoryShapeProof.HandSpawn(); return 0; }
             bool strict = false, focused = false, selfTest = false, rewindOnly = false, overloadOnly = false, poolEvidenceOnly = false;
             string replayPath = null;
             var seen = new HashSet<string>();
@@ -206,6 +208,7 @@ internal static class Program
                 CopyInitializationProof.Run();
                 SummonCopyReadinessProof.Run();
                 SilenceValueProof.Run();
+                TransformStatusProof.Run();
                 SecretPositionProof.Run();
                 BoardPositionProof.Run();
                 KeywordsCfaProof.Run();

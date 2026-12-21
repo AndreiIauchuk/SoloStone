@@ -23,6 +23,7 @@ internal static partial class Program
             foreach (int seat in new[] { 1, 2 }) BolanAdmission("DALA_BOSS_75e" + quest, seat);
         HeistTavernAdmission("DALA_BOSS_99h");
         HeistTavernAdmission("DALA_BOSS_98h");
+        HeistTavernDiscountRoundTrip();
         HeistFinalistAdmission();
         var fixtures = admissionResults.Skip(before).ToArray();
         Check(fixtures.Any(fixture => fixture.Seat == 1) && fixtures.Any(fixture => fixture.Seat == 2),
@@ -290,6 +291,101 @@ internal static partial class Program
         FlushFieldHistory(match);
         Check(human.PlayState == PlayState.WON && match.Game[GameTag.MISSION_EVENT] == 102, "express departure and win without fighting the host");
         AdmitHeist("dalaran-tavern", id, 1, capture, match);
+    }
+
+    private static void HeistTavernDiscountRoundTrip()
+    {
+        const string spell = "DALA_903", upgrade = "DALA_903e", target = "CS2_029";
+        var definition = HeistFixtureEngine().Definition;
+        bool Known(string id) => PinnedClientIds.Value.Contains(NativeMatch.TransportCardId(id));
+        var admission = RunAdmission.Evaluate(definition,
+            id => Known(id) && Cards.TryFromId(id, out var card) && card.Implemented, Known, RunClassCards.ClassCards);
+        foreach (string id in new[] { upgrade, "DALA_905e", "DALA_906e", "DALA_908e", "DALA_913e", "DALA_914e", "DALA_907" })
+            Check(admission.CanPlay(id), id + " passes the engine and pinned-client admission predicates");
+        var engine = new RunEngine(admission);
+        var deck = Enumerable.Repeat("CS2_231", 10).ToArray();
+        deck[5] = target;
+        var loadout = new RunLoadout { HeroId = "DALA_Rakanishu", Deck = deck };
+        var run = engine.Start("MAGE", loadout.HeroId, 42, chapterId: definition.Chapters[0].Id, loadout: loadout);
+        for (int level = 1; level <= 3; level++)
+        {
+            engine.ResolveFight(run, RunFightResult.Won);
+            while (run.Offer != null) engine.Choose(run, 0);
+        }
+        // Isolate one eligible card and make its stable slot differ from its position in the deck tray.
+        run.DeckSlots.RemoveAll(slot => slot.SlotId == 1 || slot.SlotId > deck.Length);
+        var tavern = engine.NextEncounter(run);
+        Check(tavern.Kind == RunEncounterKind.Tavern && tavern.Boss.Hero == "DALA_BOSS_99h", "enter Bob's Tavern");
+        var (match, capture) = StartHeistUntil(tavern.ToSpec(definition),
+            game => game.Player1.HandZone.Any(card => card.Card.Id == spell));
+        var owner = match.Game.Player1;
+        var card = owner.DeckZone.Single(card => card.Card.Id == target);
+        int slotId = RunDeckRules.Slot(owner, card);
+        var offer = owner.HandZone.Single(card => card.Card.Id == spell);
+        int cursor = capture.Packets.Count;
+        SendCardOption(match, capture, offer.Id, 0);
+        var edit = RunDeckRules.EditsOf(owner).Single();
+        Check(edit == (RunDeckRules.EditKind.AddEnchantment, slotId, Cards.FromId(upgrade)) && card.Cost == 0,
+            "Take a Chance upgrades the positive-cost deck card instead of a Wisp");
+        var reveal = History(capture, cursor);
+        Check(reveal.Any(row => row.HasPowerStart && row.PowerStart.Source == offer.Id
+                && row.PowerStart.Target == card.Id && (int)row.PowerStart.Type == (int)BlockType.REVEAL_CARD)
+            && reveal.Any(row => SnapshotEntity(row) == card.Id && SnapshotName(row) == target
+                && row.HasShowEntity && row.ShowEntity.Tags.Any(tag => tag.Name == (int)GameTag.COST && tag.Value == 0))
+            && reveal.Any(row => row.HasHideEntity && row.HideEntity.Entity == card.Id),
+            "the tavern play reveals the discounted card, then hides it again");
+        Check(match.Game.Process(EndTurnTask.Any(owner)) && owner.PlayState == PlayState.WON, "leave Bob's Tavern");
+        FlushFieldHistory(match);
+        AdmitHeist("dalaran-tavern-upgrade", spell, 1, capture, match);
+
+        engine.ResolveFight(run, RunFightResult.Won, edits: new[] {
+            new RunDeckEdit { Kind = RunDeckEditKind.Enchant, SlotId = edit.Slot, CardId = edit.Card.Id }
+        });
+        var slots = run.VisibleSlots.ToList();
+        int position = slots.FindIndex(slot => slot.SlotId == slotId) + 1;
+        var save = RunSaveData.Project(definition, run, null, tavern.PlayerHealth, id => Cards.FromId(id).AssetId,
+            _ => (int)CardClass.MAGE, id => Cards.FromId(id).Health);
+        Check(position != slotId && slots[position - 1].EnchantmentIds.SequenceEqual(new[] { upgrade })
+            && save[RunSaveData.EnchantSlots].SequenceEqual(new long[] { position })
+            && save[RunSaveData.Enchantments].SequenceEqual(new long[] { Cards.FromId(upgrade).AssetId }),
+            "settlement stores the upgrade by slot and projects its one-based deck position");
+
+        var boss = engine.NextEncounter(run);
+        Check(boss.Kind != RunEncounterKind.Tavern, "the next run encounter is a boss fight");
+        var (next, nextCapture) = StartHeistUntil(boss.ToSpec(definition), game =>
+            game.Player1.Choice != null && game.Player1.HandZone.Any(c => RunDeckRules.Slot(game.Player1, c) == slotId));
+        var nextOwner = next.Game.Player1;
+        var upgraded = nextOwner.HandZone.Single(c => RunDeckRules.Slot(nextOwner, c) == slotId);
+        Check(upgraded.Card.Id == RunEncounterSpec.CurrentPrinting(target) && upgraded.Cost == 0,
+            "boss setup attaches the upgrade to the correct opening card after shuffle");
+        var opening = nextCapture.Last<PegasusGame.EntityChoices>(17);
+        cursor = nextCapture.Packets.Count;
+        next.SendChoices(opening.Id, opening.Entities.Where(id => id != upgraded.Id).ToList());
+        if (upgraded.Zone == nextOwner.DeckZone)
+        {
+            Check(Generic.Draw(nextOwner, upgraded) == upgraded, "redraw the same physical run card after mulligan");
+            FlushFieldHistory(next);
+        }
+        Check(upgraded.Zone == nextOwner.HandZone && upgraded.Cost == 0
+            && upgraded.AppliedEnchantments.Any(attachment => attachment.Card.Id == upgrade),
+            "the discounted card and its enchantment survive mulligan and redraw");
+        Check(History(nextCapture, cursor).Any(row => row.HasShowEntity && SnapshotEntity(row) == upgraded.Id
+                && SnapshotName(row) == NativeMatch.TransportCardId(upgraded.Card.Id)
+                && row.ShowEntity.Tags.Any(tag => tag.Name == (int)GameTag.COST && tag.Value == 0)),
+            "the drawn card's native SHOW_ENTITY carries COST=0");
+        nextCapture.SerializeAll();
+    }
+
+    private static (NativeMatch, Capture) StartHeistUntil(EncounterSpec spec, Func<EngineGame, bool> condition)
+    {
+        for (int seed = 1; seed <= 32; seed++)
+        {
+            var capture = new Capture();
+            var match = new NativeMatch(capture.Send, "mage", "warrior", seed) { Encounter = spec };
+            match.Start();
+            if (condition(match.Game)) return (match, capture);
+        }
+        throw new InvalidOperationException("No seeded Heist opening matched the fixture.");
     }
 
     private static void HeistFinalistAdmission()

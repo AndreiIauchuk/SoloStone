@@ -206,7 +206,7 @@ namespace SabberStoneCore.Model.Entities
 				// that the client's card-text builder reads.
 				if (_history && ((int)t < 1000 || t == Actions.HeraldRules.Progress || t == Actions.HeraldRules.Profile || t == GameTag.IMBUE ||
 					t == GameTag.CORPSES || t == GameTag.CORPSES_SPENT_THIS_GAME || t == (GameTag)4806 || t == Actions.BasicHeroPowerRules.SecondaryEntity ||
-					t == GameTag.PROXY_GALAKROND))
+					t == GameTag.PROXY_GALAKROND || t == GameTag.NUM_HERO_POWER_DAMAGE_THIS_GAME))
 					if (value + ControllerAuraEffects[t] != this[t])
 						Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(Id, t, value));
 

@@ -51,6 +51,36 @@ public static class KnowledgeTests
             "a boss with Secrets on both sides searches and plays: " + boss.Task + " trace=" + PlannerTests.Trace(boss.Trace));
     }
 
+    // An opponent hand aura (e.g. Stargazer Luna's Restless LUNAHIGHLIGHTHINT) must not crash
+    // fair-view simulation when opponent hand cards are masked as Unknown (CardType.INVALID).
+    public static void TestOpponentHandAuraOnUnknownCards()
+    {
+        var g = Fixture(CardClass.WARLOCK, CardClass.MAGE);
+        Check(g.Process(EndTurnTask.Any(g.Player1)), "pass to opponent");
+        g.Player2.BaseMana = 10; g.Player2.UsedMana = 0;
+        var luna = Entity.FromCard(g.Player2, Cards.FromId("BOT_103"), zone: g.Player2.HandZone);
+        Entity.FromCard(g.Player2, Cards.FromId("CS2_182"), zone: g.Player2.HandZone);
+        Entity.FromCard(g.Player2, Cards.FromId("CS2_029"), zone: g.Player2.HandZone);
+        Check(g.Process(PlayCardTask.Minion(g.Player2, luna, 0)), "opponent plays Stargazer Luna");
+        Check(g.Process(EndTurnTask.Any(g.Player2)), "return to boss turn");
+        g.Player1.BaseMana = 10; g.Player1.UsedMana = 0;
+        var yeti = Entity.FromCard(g.Player1, Cards.FromId("CS2_182"), zone: g.Player1.HandZone);
+        var attacker = (Minion)Entity.FromCard(g.Player1, Cards.FromId("CS2_182"), zone: g.Player1.BoardZone);
+        attacker.IsExhausted = false;
+        var view = FairBotState.Create(g, 1, 71, DeckStyle.Tempo, new FairOptions { RemoveOpponentSecrets = true });
+        var play = view.Actions.First(a => a.Type == PlayerTaskType.PLAY_CARD && a.Source == yeti.Id);
+        var afterPlay = view.Apply(play);
+        Check(afterPlay.Facts.Own.Board.Any(m => m.EntityId == yeti.Id), "playing a minion under opponent Luna succeeds in fair view");
+        var killLuna = view.Actions.First(a => a.Type == PlayerTaskType.MINION_ATTACK && a.Source == attacker.Id && a.Target == luna.Id);
+        var afterKill = view.Apply(killLuna);
+        Check(!afterKill.Facts.Opponent.Board.Any(m => m.EntityId == luna.Id), "killing opponent Luna removes her hand aura without faulting on Unknown");
+        var budget = BotBudget.ForStars(0).WithoutClock();
+        int index = 0;
+        var boss = BotDriver.Decide(g, 1, DeckStyle.Tempo, s => PilotDecision.From(BotSearch.Choose(s, budget)), ref index, BotDriver.ForBoss());
+        Check(boss.Trace.Kind == "search" && boss.Task.PlayerTaskType != PlayerTaskType.END_TURN,
+            "boss facing Stargazer Luna searches and plays instead of skipping turn: " + boss.Task);
+    }
+
     public static void TestHiddenSecretIdentityCannotChangeLethalOrDecision()
     {
         var original = SecretBoard(CardClass.MAGE, "CORE_EX1_287");

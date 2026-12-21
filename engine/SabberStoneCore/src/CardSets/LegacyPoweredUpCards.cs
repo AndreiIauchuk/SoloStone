@@ -28,7 +28,7 @@ namespace SabberStoneCore.CardSets
             cards["EX1_539"].PoweredUpWhen(ControlsBeast);
             cards["GVG_080"].PoweredUpWhen(ControlsBeast);
             cards["AT_010"].PoweredUpWhen(ControlsBeast);
-            cards["LOE_073"].PoweredUpWhen(ControlsBeast);
+            cards["LOE_073"].PoweredUpWhen(AnotherBeast);
             foreach (string id in new[] { "OG_096", "OG_131", "OG_188", "OG_301" })
                 cards[id].PoweredUpWhen(CthunEmpowered);
             foreach (string id in new[] { "UNG_021", "UNG_070", "UNG_082", "UNG_208", "UNG_211", "UNG_816", "UNG_847",

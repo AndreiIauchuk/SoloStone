@@ -18,5 +18,17 @@ internal static class UltragigasaurProof
         Core2026Proof.Check(minion.AttackDamage == 14 && minion.Health == 28, "Silence preserves vanilla stats");
         var enemy = Summon(p.Opponent, "CS2_182"); Attack(g, minion, enemy);
         Core2026Proof.Check(enemy.Zone == p.Opponent.GraveyardZone && minion.Health == 24, "vanilla combat uses printed Attack and Health");
+
+        var shortClaws = Cards.FromId("EDR_100t2e");
+        foreach (var (cardId, expectedCost) in new[] { (id, 9), ("CS2_182", 2), ("CS2_200", 4) })
+        {
+            var gifted = (Minion)Add(p, cardId);
+            Generic.AddEnchantmentBlock(g, shortClaws, p.Hero, gifted);
+            Core2026Proof.Check(gifted.Card.Cost - 2 == expectedCost && gifted.Cost == expectedCost &&
+                gifted[GameTag.COST] == expectedCost && gifted.AttackDamage == gifted.Card.ATK - 2,
+                $"Short Claws alone gives {cardId} Cost {expectedCost} and -2 Attack");
+            PlayEntity(g, p, gifted);
+            Core2026Proof.Check(p.UsedMana == expectedCost, $"{cardId} pays {expectedCost} Mana");
+        }
     });
 }

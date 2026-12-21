@@ -166,7 +166,7 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild.Dragons
 
         private static void FreezeTarget(Game game, Controller c, IEntity source, IPlayable target, TaskStack stack)
         {
-            if (target is ICharacter ch) ch.IsFrozen = true;
+            if (target is ICharacter ch) game.Facts.Freeze(ch, source);
         }
 
         private static void InvokeTwice(Game game, Controller c, IEntity source, IPlayable target, TaskStack stack) =>

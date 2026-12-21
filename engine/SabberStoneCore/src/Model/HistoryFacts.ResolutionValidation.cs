@@ -25,6 +25,10 @@ namespace SabberStoneCore.Model
             if(fact is HeroHealthChangedFact h)
                 return Entity(h.HeroId) && h.OldHealth!=h.NewHealth && Enum.IsDefined(typeof(HistoryHealthChangeReason),h.Reason);
             if(fact is ArmorGainedFact armor) return Entity(armor.EntityId) && armor.Amount>0;
+            if (fact is HeistProgressFact heist)
+                return game.IsHeistEncounter && heist.ControllerId == game.Player1.Id
+                    && Enum.IsDefined(typeof(HeistProgressKind), heist.Kind) && heist.Amount > 0
+                    && (heist.Kind is HeistProgressKind.HeroAttack or HeistProgressKind.HealthRestored || heist.Amount == 1);
             if(fact is AttackHistoryFact attack)
                 return attack.AttackId>0 && attack.AttackId<=attack.Sequence && Entity(attack.AttackerId) && Character(attack.AttackerType)
                     && Entity(attack.TargetId) && Owner(attack.TargetControllerId) && Character(attack.TargetType)

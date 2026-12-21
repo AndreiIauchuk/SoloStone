@@ -562,10 +562,10 @@ namespace SabberStoneCore.CardSets
 			}));
 
 			// ---------------------------------------- MINION - HUNTER
-			// [AT_063] Acidmaw - COST:7 [ATK:4/HP:2]
+			// [AT_063] Acidmaw - COST:3 [ATK:4/HP:2]
 			// - Race: beast, Set: tgt, Rarity: legendary
 			// --------------------------------------------------------
-			// Text: Whenever another minion takes damage, destroy it.
+			// Text: Whenever an enemy minion takes damage, destroy it.
 			// --------------------------------------------------------
 			// GameTag:
 			// - ELITE = 1
@@ -575,7 +575,7 @@ namespace SabberStoneCore.CardSets
 				Trigger = TriggerBuilder
 					.Type(TriggerType.TAKE_DAMAGE)
 					.SetTask(new DestroyTask(EntityType.TARGET))
-					.SetSource(TriggerSource.ALL_MINIONS_EXCEPT_SELF)
+					.SetSource(TriggerSource.OP_MINIONS)
 					.GetTrigger()
 			}));
 

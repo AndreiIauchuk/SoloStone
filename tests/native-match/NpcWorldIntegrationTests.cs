@@ -25,6 +25,8 @@ internal static class NpcWorldIntegrationTests
             var classic = NpcDeckLibrary.Parse(Data("classic-decks-v1.json"));
             var arena = ArenaDeckCatalog.Parse(Data("arena-classic-decks-v1.json"));
             NpcWorldRuntime.InstallClassic(classic, arena);
+            Check(NpcWorldRuntime.ClassicRanked.World.All.All(npc => npc.HeroSkins.Count == 0 && npc.HeroSkinPowers.Count == 0),
+                "Classic identities stay base-hero");
             Check(NpcWorldRuntime.ClassicArena?.Catalog.Decks.Count == 200 && arena.Decks.All(deck => deck.IsClassic
                 && !deck.Admitted && deck.Cards.All(card => LocalDecks.IsLegalClassicCard(card.Id))), "Classic Arena catalog");
             var seen = new List<string>();

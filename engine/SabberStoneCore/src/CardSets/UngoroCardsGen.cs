@@ -903,7 +903,7 @@ namespace SabberStoneCore.CardSets
 			// [UNG_011] Hydrologist - COST:2 [ATK:2/HP:2]
 			// - Race: murloc, Set: ungoro, Rarity: common
 			// --------------------------------------------------------
-			// Text: <b>Battlecry:</b> <b>Discover</b> a <b>Secret</b>.
+			// Text: <b>Battlecry:</b> <b>Discover</b> and cast a <b>Secret</b>.
 			// --------------------------------------------------------
 			// GameTag:
 			// - BATTLECRY = 1
@@ -914,7 +914,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("UNG_011", new CardDef(new Power
 			{
-				PowerTask = new DiscoverTask(DiscoverType.SECRET)
+				PowerTask = new DiscoverTask(DiscoverType.SECRET_CAST)
 			}));
 
 			// --------------------------------------- MINION - PALADIN

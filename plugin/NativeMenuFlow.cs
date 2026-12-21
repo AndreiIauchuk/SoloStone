@@ -35,6 +35,11 @@ internal static class NativeMenuFlow
         return NativeMenuTarget.None;
     }
 
+    // The picker requests Collection with reloadMode=true. Another request can restart the switch
+    // after SceneMgr has assigned the destination mode, leaving two unload paths for Tournament.
+    internal static bool PickerCollectionAllowed(bool collectionRequested, bool tournamentTransitionPending) =>
+        !collectionRequested && !tournamentTransitionPending;
+
     internal static bool CollectionExitAllowed(bool loggedIn, bool localActive, bool pickerOrigin) =>
         loggedIn || (localActive && pickerOrigin);
 

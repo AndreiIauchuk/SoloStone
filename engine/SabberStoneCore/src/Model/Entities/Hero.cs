@@ -90,6 +90,15 @@ namespace SabberStoneCore.Model.Entities
 
 		public override int AttackDamage => Actions.DamageArithmetic.Add(base.AttackDamage, Game.CurrentPlayer != Controller ? 0 : Weapon?.AttackDamage ?? 0);
 
+        internal int AttackWithoutWeapon =>
+            Actions.DamageArithmetic.Cap((long)(_modifiedATK ?? Card.ATK) + (AuraEffects?.ATK ?? 0));
+
+        internal void RecordHeistAttackGain(int previous)
+        {
+            if (ReferenceEquals(Controller.Hero, this))
+                Game.Facts.HeistProgress(Controller, HeistProgressKind.HeroAttack, AttackWithoutWeapon - previous);
+        }
+
 		public int TotalAttackDamage => AttackDamage/* + (Weapon?.AttackDamage ?? 0)*/;
 
 		public override bool CanAttack
@@ -164,6 +173,7 @@ namespace SabberStoneCore.Model.Entities
 				UpdateAttackReadinessAfterAttackLimitChange(previousLimit);
 			}
 
+            Game.Facts.HeistProgress(Controller, HeistProgressKind.WeaponEquipped);
 			Game.TriggerManager.OnEquipWeaponTrigger(weapon);
 		}
 

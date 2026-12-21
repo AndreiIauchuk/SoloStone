@@ -33,7 +33,12 @@ internal static class StandardSetsProof
                     && card.ATK == data.GetProperty("atk").GetInt32() && card.Health == data.GetProperty("health").GetInt32()
                     && card.Text == data.GetProperty("text").GetString(), "exact pinned identity/stats/text");
                 foreach (var tag in data.GetProperty("tags").EnumerateObject())
-                    Core2026Proof.Check(card.Tags.GetValueOrDefault((GameTag)int.Parse(tag.Name)) == tag.Value.GetInt32(), "pinned tag " + tag.Name);
+                {
+                    var gameTag = (GameTag)int.Parse(tag.Name);
+                    // #698 corrects the pinned export's obsolete Hellraiser Taunt in the live definition.
+                    int expected = id == "JAIL_734" && gameTag == GameTag.TAUNT ? 0 : tag.Value.GetInt32();
+                    Core2026Proof.Check(card[gameTag] == expected, "pinned tag " + tag.Name);
+                }
             }
             else ClientExport.Skip("Standard card identity, stats, text and tags against the client export");
             for (int seed = 1; seed <= 3; seed++)

@@ -616,14 +616,14 @@ internal static class KrakenOgProof
         Core2026Proof.Check(p.Choice != null && p.Choice.Choices.Count == 3,
             "A Light in the Darkness offers 3 Discover choices");
         var offers = p.Choice.Choices.Select(i => g.IdEntityDic[i].Card).ToArray();
-        Core2026Proof.Check(offers.All(c => c.Type == CardType.MINION) && offers.Select(c => c.Id).Distinct().Count() == 3,
-            "Discover offers 3 distinct minions");
+        Core2026Proof.Check(offers.All(c => c.Type == CardType.MINION && c.Class == CardClass.PALADIN)
+            && offers.Select(c => c.Identity).Distinct().Count() == 3, "Discover offers 3 distinct Paladin minions");
         var pickedCard = offers[0];
         CoreCostProof.Answer(g, p.Choice.Choices[0]);
         var added = (Minion)p.HandZone.Single();
         Core2026Proof.Check(added.Card.Id == pickedCard.Id &&
-            added.AttackDamage == pickedCard.ATK + 1 && added.Health == pickedCard.Health + 1,
-            "discovered minion receives +1/+1");
+            added.AttackDamage == pickedCard.ATK + 2 && added.Health == pickedCard.Health + 2,
+            "discovered minion receives +2/+2");
     }
 
     private static void CrazedWorshipper(Game g, Controller p, string id)

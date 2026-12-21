@@ -117,7 +117,7 @@ internal static class NativeDeckCodeImport
         var perGroup = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string id in legal)
         {
-            string group = LocalCardCatalog.CopyGroup(id);
+            string group = LocalCardCatalog.DeckCopyGroup(id);
             perGroup.TryGetValue(group, out int copies);
             if (copies + 1 > CopyLimit(id) || !RunesFit(kept, id, heroClass)) { plan.OverLimit++; continue; }
             perGroup[group] = copies + 1;

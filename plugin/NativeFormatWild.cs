@@ -65,20 +65,14 @@ internal static partial class NativeUIProbe
         result = answer(wild.Value); return false;
     }
 
-    // Postfix: an INVALID answer is replaced, so a card with a real set (and every non-SoloStone card) is untouched —
-    // except #517: an owned admitted grant of an unreleased meta set (M.O.T.H.E.R. in BE) presents as EVENT, so its set
-    // never exposes the unreleased expansion. Both answers ride the client's own set-resolution method, as a timed
-    // CardSetTiming row would online.
+    // Present retired Hall of Fame and set-less Wild cards under Legacy. Owned grants from an unreleased set
+    // present as EVENT (#517), so they do not expose the rest of the set.
     private static void LocalFallbackCardSet(EntityBase __instance, ref TAG_CARD_SET __result)
     {
-        if (__result != TAG_CARD_SET.INVALID)
-        {
-            int? grant = NativeUIProjection.NativeGrantOnlyCardSet(active, Profile, __instance?.GetCardId(), (int)__result);
-            if (grant.HasValue) __result = (TAG_CARD_SET)grant.Value;
-            return;
-        }
         if (!active) return;
-        int? set = NativeUIProjection.NativeFallbackSet(active, __instance?.GetCardId());
+        string id = __instance?.GetCardId();
+        int? set = NativeUIProjection.NativeFallbackSet(active, id, (int)__result)
+            ?? NativeUIProjection.NativeGrantOnlyCardSet(active, Profile, id, (int)__result);
         if (set.HasValue) __result = (TAG_CARD_SET)set.Value;
     }
 }

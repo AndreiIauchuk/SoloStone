@@ -32,27 +32,34 @@ internal static class NativeCreditsText
         new CreditsPage("stonesmiths", "STONESMITHS",
             "Code, modes, tools, and fixes.\n\n" +
             "KeyStarr - Creator: offline engine, plugin, launcher, ladder, Wild, Arena, AI\n" +
-            "Slayer - Dungeon Run, Monster Hunt, Classic, macOS, Zephrys, Phone UI, CI\n" +
+            "Slayer - Dungeon Run, Monster Hunt, Classic, co-op, LoE, macOS, Wild sets, CI\n" +
             "bubbl3 - Deck Tracker and Stats, Linux/Wine, Options, languages, Demon Hunter\n" +
-            "Molter - Arena NPC difficulty scaling, Classic Arena 200-deck pool\n" +
-            "AndreiIauchuk - Classic card text, Houndmaster, powered-up glows\n" +
-            "kaister1231 - Simplified Chinese save picker and Sandbox options"),
+            "blamefire - The Dalaran Heist, Tombs of Terror, chapter-based run framework\n" +
+            "AyLmao - Resizable Deck Tracker, Classic glows/UI, Feats icon, backup/Sylvanas\n" +
+            "CR.OVER.9.8 & Tom - Catrina Muerte, Floop, buff thumbnails, weapon/hand fixes\n" +
+            "Mryicode - Turn-90 draw rule, retail mulligan order, hero-replacement triggers\n" +
+            "Molter - Arena NPC difficulty scaling, Classic/Underground Arena, 200-deck pool\n" +
+            "kaister1231 - Simplified Chinese save picker and Sandbox options\n" +
+            "youlingse - Persistent free/anti-scam notice in launchers and in-game Help"),
         new CreditsPage("lorekeepers", "LOREKEEPERS",
             "Retail rules checks and Wild animation logs.\n\n" +
-            "Zephyrus00 - Retail rules across 12+ threads, 37.2 logs, 5 engine bug catches\n" +
-            "Zercrow - 6 build 37.2 Wild log drops, 7 rules verified, 26 card animations"),
+            "Zephyrus00 - Retail rules across 16+ threads, 37.2 logs, 8 engine bug catches\n" +
+            "Evan - 874 scrubbed retail replays (5,578 cards) powering +56 retail animations\n" +
+            "Zercrow - 6 build 37.2 Wild log drops, 7 rules verified, 26 card animations\n" +
+            "krushkavodu - Build 37.2 Acolyte of Infinity logs and Azalina empty-deck proof"),
         new CreditsPage("bugbanes", "BUGBANES",
             "Bug reports, logs, and playtesting.\n\n" +
-            "SteamPoweredBot (28) - Rafaam portal, Watfin, -1 HP heal, Herald Soldiers\n" +
-            "krushkavodu (17) - Dungeon Run heroes, Jaraxxus freeze, Deathwing Hero Powers\n" +
-            "tsukii (11) - Jin'zo + Barnes softlock, Zombeasts, Fabled drafts, Stone Sentinel\n" +
+            "SteamPoweredBot (36) - Rafaam portal, Watfin, -1 HP heal, Aldrachi fatigue heal\n" +
+            "From Lions (23) - Lethal-blow lag, Classic crashes, Sylvanas AoE, Phone rewards\n" +
+            "tsukii (22) - Jin'zo + Barnes softlock, Cultist S'thara, Renounce Darkness\n" +
+            "krushkavodu (21) - Dungeon Run heroes, Jaraxxus/Murmuring freezes, Deathwing\n" +
             "Blaidd (11) - Death Knight turn-end locks, Amirdrassil, Dormant Rush\n" +
-            "johnny tightlips (6) - Dungeon Run secrets, C'Thun, Twin Emperor, Fatespinner\n" +
-            "voodoodeer (6) - Missing animations thread, Wild cards in Standard\n" +
-            "yakikorosu (5) - Time Warp and Forefather softlocks, newbie tooltips\n" +
-            "Zephyrus00 (4+) - Recipe picker cap, Classic loaners, Mirror Entity, Arena\n\n" +
-            "Also helped test: xiebian, stevenc, fiambre, Zercrow, Bergium, From Lions,\n" +
-            "Arn, bodelaier, Circular, Sheikah, Flandre, TheBathMan"),
+            "Zephyrus00 (9) - Wild Legacy cards, Morchie Rewind, Stormbrewer, Arena groups\n" +
+            "johnny tightlips (8) - Dungeon Run secrets, C'Thun, Legend card back, Fatespinner\n" +
+            "yakikorosu (7) - Time Warp and Forefather softlocks, Classic in Wild, tooltips\n" +
+            "voodoodeer (6) - Missing animations thread, Wild cards in Standard\n\n" +
+            "Also helped test: wegg, xiebian, stevenc, fiambre, Zercrow, Queen Chrysalis,\n" +
+            "Bergium, Arn, bodelaier, Circular, Sheikah, Flandre, TheBathMan"),
         new CreditsPage("hearthkeepers", "HEARTHKEEPERS",
             "Player support and bug triage.\n\n" +
             "Zephyrus00 - 19 bug threads triaged, card IDs, retail vs. mod rule checks\n" +
@@ -66,11 +73,12 @@ internal static class NativeCreditsText
             "Ideas that shaped SoloStone.\n\n" +
             "Grayenjoyer50 - Crowdsourced Wild animation logs, offline HSReplay scrubber\n" +
             "Fanny Chmelar - Classic mode (2014 Hearthstone)\n" +
-            "Jennifer - Wave-by-wave Wild rollout\n" +
+            "Jennifer - Wave-by-wave Wild rollout (2,332 cards across 14 expansions)\n" +
             "mallery - Experimental custom cards collab (Kael'thas)\n" +
-            "LetGaming - Selectable NPC difficulty tiers\n\n" +
-            "More ideas: xiebian (deck export), Liukupukki (multi-pack buying),\n" +
-            "Sheikah (Arena NPC difficulty), Slayer (concede rewards), From Lions (Arena skip)")
+            "LetGaming - Selectable NPC difficulty tiers\n" +
+            "From Lions - Random post-game drops, Phone tracker side, Arena wheel and skip\n\n" +
+            "More ideas: tsukii (Ranked chest), Blaidd (AI concedes), fiambre (tracker UI),\n" +
+            "xiebian (deck export), Liukupukki (multi-pack), Sheikah (Arena), Slayer (concede)")
     };
 
     internal static int PageCount => Pages.Length;

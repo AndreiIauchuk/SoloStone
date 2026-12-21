@@ -83,26 +83,29 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
         internal static int TavernRunDeckCost(Controller owner, IPlayable card)
         {
             int cost = RunDeckRules.OriginalDefinition(owner, card).Cost;
-            foreach (var upgrade in RunDeckRules.EnchantmentsOf(owner, card))
-            {
-                var enchant = upgrade.Power?.Enchant;
-                if (enchant == null || enchant.IsOneTurnEffect) continue;
-                foreach (var effect in enchant.Effects)
-                    if (effect.Tag == GameTag.COST)
-                        cost = AttributeArithmetic.Apply(cost, effect.Operator, effect.Value);
-            }
+            foreach (var effect in RunDeckRules.CostUpgradesOf(owner, card))
+                cost = AttributeArithmetic.Apply(cost, effect.Operator, effect.Value);
             return Math.Max(0, cost);
         }
 
-        internal static void TavernRunBuff(Controller owner, IEntity source, IPlayable card, string enchantment)
+        internal static void TavernRunBuff(Controller owner, IEntity source, IPlayable card, string enchantment, bool revealTarget = false)
         {
-            ApplyUpgrade(owner, source, card, Cards.FromId(enchantment));
+            if (!TryApplyUpgrade(owner, source, card, Cards.FromId(enchantment), fromSetup: false) || !revealTarget || !owner.Game.History)
+                return;
+            if (card.Zone == owner.DeckZone)
+                Generic.RevealCardBlock((IPlayable)source, card);
+            else if (card.Zone == owner.BoardZone)
+                owner.Game.PowerHistory.TargetRange(new[] { card.Id });
         }
 
-        public static void ApplyUpgrade(Controller owner, IEntity source, IPlayable card, Card upgrade, bool fromSetup = false)
+        public static void ApplyUpgrade(Controller owner, IEntity source, IPlayable card, Card upgrade, bool fromSetup = false) =>
+            TryApplyUpgrade(owner, source, card, upgrade, fromSetup);
+
+        private static bool TryApplyUpgrade(Controller owner, IEntity source, IPlayable card, Card upgrade, bool fromSetup)
         {
-            if (RunDeckRules.AddEnchantment(owner, card, upgrade, fromSetup))
-                AttachUpgrade(source, card, upgrade);
+            if (!RunDeckRules.AddEnchantment(owner, card, upgrade, fromSetup)) return false;
+            AttachUpgrade(source, card, upgrade);
+            return true;
         }
 
         private static void AttachUpgrade(IEntity source, IPlayable card, Card upgrade)

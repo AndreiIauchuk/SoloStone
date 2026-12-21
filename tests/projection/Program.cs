@@ -801,7 +801,7 @@ Definition(true,true,true,"EX1_366",45,true,5); // Sword of Justice durability u
 Definition(true,true,true,"CS2_088",45,true,6); // Guardian of Kings original health.
 Definition(true,true,true,"CS1_112",48,true,5); // Holy Nova original mana.
 Definition(true,true,true,"CS2_093",48,true,4); // Consecration original mana.
-Definition(true,true,true,"EX1_005",48,true,5); // Leeroy pinned engine mana.
+Definition(true,true,true,"EX1_005",48,true,4); // Big Game Hunter current Wild mana (#728).
 Definition(true,true,true,"EX1_362",47,true,2); // Argent Protector pinned engine attack.
 Definition(true,true,true,"EX1_007",45,true,4); // Acolyte of Pain's Wild buff.
 Definition(true,true,true,"EX1_398t",47,true,2); // Generated Battle Axe attack.
@@ -809,37 +809,37 @@ Definition(true,true,true,"EX1_398t",45,true,2); // Generated Battle Axe durabil
 
 var directDifferences = new (string Id, SabberStoneCore.Enums.GameTag Tag, int Expected)[] {
     ("CS2_088", SabberStoneCore.Enums.GameTag.TAUNT, 0),
-    ("CS2_221", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("CS2_231", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
+    ("CS2_221", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
+    ("CS2_231", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
     ("CS2_235", SabberStoneCore.Enums.GameTag.RARITY, 2),
     ("CS2_236", SabberStoneCore.Enums.GameTag.RARITY, 2),
     ("DREAM_01", SabberStoneCore.Enums.GameTag.CANT_BE_TARGETED_BY_SPELLS, 1),
     ("DREAM_01", SabberStoneCore.Enums.GameTag.CANT_BE_TARGETED_BY_HERO_POWERS, 1),
     ("DS1_055", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("EX1_001", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("EX1_002", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("EX1_012", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("EX1_016", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
+    ("EX1_001", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.DRAENEI),
+    ("EX1_002", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
+    ("EX1_012", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
+    ("EX1_016", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
     ("EX1_025t", SabberStoneCore.Enums.GameTag.RARITY, 1),
     ("EX1_045", SabberStoneCore.Enums.GameTag.CANT_ATTACK, 1),
-    ("EX1_059", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
+    ("EX1_059", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
     ("EX1_084", SabberStoneCore.Enums.GameTag.AURA, 1),
     ("EX1_089", SabberStoneCore.Enums.GameTag.CHARGE, 0),
     ("EX1_093", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.DRAENEI),
-    ("EX1_097", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
+    ("EX1_097", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
     ("EX1_110", SabberStoneCore.Enums.GameTag.TAUNT, 0),
     ("EX1_130a", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
     ("EX1_298", SabberStoneCore.Enums.GameTag.CANT_ATTACK, 1),
-    ("EX1_350", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("EX1_382", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("EX1_405", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
+    ("EX1_350", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.DRAENEI),
+    ("EX1_382", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.DRAENEI),
+    ("EX1_405", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.DRAENEI),
     ("EX1_563", SabberStoneCore.Enums.GameTag.SPELLPOWER, 5),
-    ("EX1_591", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("EX1_595", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
-    ("NEW1_020", SabberStoneCore.Enums.GameTag.CARDRACE, 0),
+    ("EX1_591", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.DRAENEI),
+    ("EX1_595", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
+    ("NEW1_020", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD),
     ("NEW1_023", SabberStoneCore.Enums.GameTag.CANT_BE_TARGETED_BY_SPELLS, 1),
     ("NEW1_023", SabberStoneCore.Enums.GameTag.CANT_BE_TARGETED_BY_HERO_POWERS, 1),
-    ("tt_004", SabberStoneCore.Enums.GameTag.CARDRACE, 0)
+    ("tt_004", SabberStoneCore.Enums.GameTag.CARDRACE, (int)SabberStoneCore.Enums.Race.UNDEAD)
 };
 foreach (var difference in directDifferences)
 {

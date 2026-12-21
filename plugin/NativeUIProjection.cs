@@ -194,10 +194,11 @@ internal static class NativeUIProjection
         if (!active || setId == 0 || LocalCardCatalog.IsUnreleasedMetaSet(setId) || !engineCardSets.Value.Contains(setId)) return null;
         return !(setId == NativeEventSet || LocalCardCatalog.IsStandardSet(setId));
     }
-    // The set the client shows for a card it has no set for (INVALID): Legacy for a Wild Basic/Classic card, so set
-    // filters, which work by set, treat it as Wild like the Classic (EXPERT1) cards that keep their own set. Null keeps it.
-    internal static int? NativeFallbackSet(bool active, string cardId) =>
-        NativeCardIsWild(active, cardId) == true ? NativeLegacySet : (int?)null;
+    // The client's Wild set filter lists the modern Legacy set. It can omit the retired Hall of Fame set even
+    // when an original like Ragnaros is legal. Map those originals and set-less Wild cards to Legacy.
+    internal static int? NativeFallbackSet(bool active, string cardId, int nativeSet = 0) =>
+        (nativeSet == 0 || nativeSet == (int)SabberStoneCore.Enums.CardSet.HOF) && NativeCardIsWild(active, cardId) == true
+            ? NativeLegacySet : (int?)null;
 
     // This bypasses unavailable native event timing; collection ownership is checked separately.
     private static readonly Lazy<HashSet<string>> testStandardIds = new Lazy<HashSet<string>>(() =>
@@ -235,8 +236,11 @@ internal static class NativeUIProjection
         return acknowledged;
     }
 
-    internal static int DeckCopyCount(IEnumerable<string> ids, string cardId) =>
-        ids.Count(id => LocalCardCatalog.CopyGroup(id) == LocalCardCatalog.CopyGroup(cardId));
+    internal static int DeckCopyCount(IEnumerable<string> ids, string cardId)
+    {
+        string group = LocalCardCatalog.DeckCopyGroup(cardId);
+        return ids.Count(id => LocalCardCatalog.DeckCopyGroup(id) == group);
+    }
 
     internal static bool DeckCopyLimitReached(IEnumerable<string> ids, string cardId) =>
         DeckCopyCount(ids, cardId) >= LocalCrafting.Playset(cardId);

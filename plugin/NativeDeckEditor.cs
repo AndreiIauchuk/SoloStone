@@ -30,7 +30,7 @@ internal static partial class NativeUIProbe
     // Use the same counterpart groups for the native editor and its invalid-deck UI.
     private static bool LocalDeckCopyCount(string __0, CollectionDeck __1, ref int __result)
     {
-        if (!active || __1 == null || __1.HasSideboardCards || !NativeUIProjection.IsPersonalId(__1.ID)
+        if (!active || __1 == null || __1 is SideboardDeck || __1.HasSideboardCards || !NativeUIProjection.IsPersonalId(__1.ID)
             || Profile.GetDraft(__1.ID) == null
             || !(LocalDecks.CustomCards.Any(card => card.Id == __0) || LocalDecks.IsLegalWildCard(__0))) return true;
         __result = NativeUIProjection.DeckCopyCount(__1.GetCardsWithCardID(), __0);

@@ -431,6 +431,9 @@ namespace SabberStoneCore.Model
         internal void SetPrintedClass(CardClass cardClass)
         { Class = cardClass; Tags[GameTag.CLASS] = (int)cardClass; }
 
+        internal void SetPrintedTaunt()
+        { Taunt = true; Tags[GameTag.TAUNT] = 1; }
+
         internal void SetPrintedCharge(bool charge)
         { Charge = charge; if (charge) Tags[GameTag.CHARGE] = 1; else Tags.Remove(GameTag.CHARGE); }
 

@@ -12,6 +12,7 @@ using SabberStoneCore.Model.Decisions;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using EngineEntity = SabberStoneCore.Model.Entities.Entity;
+using EngineShowEntity = SabberStoneCore.Kettle.PowerHistoryShowEntity;
 using EngineZone = SabberStoneCore.Enums.Zone;
 
 internal static partial class Program
@@ -257,6 +258,8 @@ internal static partial class Program
         match.SendOption(options.Id, play, 0, -1, 0);
         HandDeliveredChoiceWire(capture, match, owner, label,
             owner.Choice.Choices.Select(id => game.IdEntityDic[id]).ToArray(), pick: 0, fullHand, playStart);
+        var faults = NativeAdmission.ValidatePackets(capture.HistorySnapshots().Select(packet => packet.List));
+        Check(faults.All(fault => fault.Rule != "R7"), label + ": human play passes R7");
     }
 
     // The wire contract shared by every hand-delivered SETASIDE choice. Mirrors DeckDiscoverHandActor's own
@@ -347,14 +350,15 @@ internal static partial class Program
             var root = new XElement("ClassicCatalog", new XAttribute("schema", "2"));
             for (int i = 0; i < 503; i++)
             {
-                bool tracking = i == 0;
-                string id = tracking ? "VAN_DS1_184" : i == 502 ? "VAN_EX1_tk9" : $"VAN_fixture_{i}";
+                bool hunterSpell = i < 2;
+                string id = i == 0 ? "VAN_DS1_184" : i == 1 ? "VAN_EX1_611" : i == 502 ? "VAN_EX1_tk9" : $"VAN_fixture_{i}";
                 root.Add(new XElement("Entity", new XAttribute("CardID", id), new XAttribute("ID", 990000 + i),
                     CatalogTag(GameTag.CARD_SET, 1646),
-                    CatalogTag(GameTag.CARDTYPE, tracking ? (int)CardType.SPELL : (int)CardType.MINION),
-                    CatalogTag(GameTag.CLASS, tracking ? (int)CardClass.HUNTER : (int)CardClass.NEUTRAL),
-                    tracking ? CatalogTag(GameTag.COST, 1) : CatalogTag(GameTag.ATK, 1),
-                    tracking ? CatalogTag(GameTag.HEALTH, 0) : CatalogTag(GameTag.HEALTH, 3),
+                    CatalogTag(GameTag.CARDTYPE, hunterSpell ? (int)CardType.SPELL : (int)CardType.MINION),
+                    CatalogTag(GameTag.CLASS, hunterSpell ? (int)CardClass.HUNTER : (int)CardClass.NEUTRAL),
+                    hunterSpell ? CatalogTag(GameTag.COST, i + 1) : CatalogTag(GameTag.ATK, 1),
+                    hunterSpell ? null : CatalogTag(GameTag.HEALTH, 3),
+                    i == 1 ? CatalogTag(GameTag.SECRET, 1) : null,
                     CatalogTag(GameTag.COLLECTIBLE, i < 382 ? 1 : 0)));
             }
             root.Save(path);
@@ -367,9 +371,81 @@ internal static partial class Program
             HandDeliveredSetasideScenario("classic VAN Tracking one-card deck", "VAN_DS1_184", pool.Take(1).ToArray(), fullHand: false);
             HandDeliveredSetasideScenario("classic VAN Tracking two-card deck", "VAN_DS1_184", pool.Take(2).ToArray(), fullHand: false);
             HandDeliveredSetasideScenario("classic VAN Tracking full hand", "VAN_DS1_184", pool, fullHand: true);
+            VanTrackingSecret();
             Console.WriteLine("PASS classic VAN_DS1_184 Tracking presents named choices through proxies (3, 2, 1 cards and full hand)");
         }
         finally { File.Delete(path); }
+    }
+
+    private static void VanTrackingSecret()
+    {
+        var (match, capture) = AnimationMatch(botTurn: true, deck: "player-core-hunter");
+        var game = match.Game;
+        var bot = game.Player2;
+        var human = game.Player1;
+        var attacker = (Minion)EngineEntity.FromCard(human, Cards.FromId("CS2_182"), zone: human.BoardZone);
+        foreach (var card in bot.DeckZone.ToArray()) bot.SetasideZone.Add(bot.DeckZone.Remove(card));
+        var bottom = EngineEntity.FromCard(bot, Cards.FromId("CS2_118"), zone: bot.DeckZone);
+        var rejected = EngineEntity.FromCard(bot, Cards.FromId("CS2_200"), zone: bot.DeckZone);
+        var trap = EngineEntity.FromCard(bot, Cards.FromId("VAN_EX1_611"), zone: bot.DeckZone);
+        var top = EngineEntity.FromCard(bot, Cards.FromId("CS2_231"), zone: bot.DeckZone);
+        var tracking = EngineEntity.FromCard(bot, Cards.FromId("VAN_DS1_184"), zone: bot.HandZone);
+        FlushFieldHistory(match);
+
+        void Act(PlayerTask task)
+        {
+            InvokeProcess(match, task);
+            FlushFieldHistory(match);
+        }
+
+        int draws = bot.NumCardsDrawnThisTurn;
+        Act(bot.Options().Single(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == tracking.Id));
+        Check(bot.Choice.Choices.SequenceEqual(new[] { top.Id, trap.Id, rejected.Id }), "Classic Tracking offers the top three in order");
+        InvokeProcess(match, ChooseTask.Pick(bot, trap.Id));
+        Check(bot.HandZone.Contains(trap) && bot.NumCardsDrawnThisTurn == draws + 1 && bot.LastCardDrawn == trap.Id
+            && bot.DeckZone.Single() == bottom && top.Zone == bot.SetasideZone && rejected.Zone == bot.SetasideZone,
+            "Classic Tracking draws the original and removes the unpicked cards from the deck");
+        Check(game.PowerHistory.Last.OfType<EngineShowEntity>().Any(row => row.Entity.Id == trap.Id
+            && row.Entity.Tags[GameTag.ZONE] == (int)EngineZone.HAND), "Tracking's draw SHOW names the hand destination in engine history");
+        FlushFieldHistory(match);
+        Act(bot.Options().Single(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == trap.Id));
+        Check(bot.SecretZone.Contains(trap) && trap.Cost == 2, "Freezing Trap entered SECRET with its original cost");
+        Act(bot.Options().Single(t => t.PlayerTaskType == PlayerTaskType.END_TURN));
+
+        // Independently exercise transport with an unmarked SETASIDE FULL/SHOW and subsequent opponent hand admission.
+        var staged = EngineEntity.FromCard(bot, Cards.FromId("CS2_200"), zone: bot.SetasideZone);
+        Generic.RemoveFromZone(bot, staged);
+        Generic.AddHandPhase(bot, staged);
+        FlushFieldHistory(match);
+        int activation = capture.Packets.Count;
+        var before = capture.HistorySnapshots(0, activation).SelectMany(packet => packet.List).ToArray();
+        Check(!EmittedIds(before).Contains(trap.Card.Id), "no packet names Classic Freezing Trap before activation");
+        foreach (var card in new[] { trap, staged })
+        {
+            var snapshots = before.Where(row => SnapshotEntity(row) == card.Id)
+                .Select(row => row.HasFullEntity ? row.FullEntity : row.HasShowEntity ? row.ShowEntity : row.ChangeEntity).ToArray();
+            Check(snapshots.Length > 0 && snapshots.All(snapshot => snapshot.Name.Length == 0),
+                card.Card.Id + " stays anonymous in FULL, SHOW and CHANGE");
+            Check(snapshots.All(snapshot => snapshot.Tags.All(tag => tag.Name != (int)GameTag.COST))
+                && !before.Any(row => row.HasTagChange && row.TagChange.Entity == card.Id && row.TagChange.Tag == (int)GameTag.COST),
+                card.Card.Id + " sends no private cost");
+        }
+        Check(before.Any(row => row.HasFullEntity && SnapshotEntity(row) == staged.Id)
+            && before.Any(row => row.HasShowEntity && SnapshotEntity(row) == staged.Id
+                && SnapshotTag(row, GameTag.ZONE) == (int)EngineZone.SETASIDE),
+            "independent transport fixture sent both kinds of SETASIDE snapshots");
+
+        Act(human.Options().Single(t => t.PlayerTaskType == PlayerTaskType.MINION_ATTACK
+            && t.Source?.Id == attacker.Id && t.Target?.Id == bot.Hero.Id));
+        var after = capture.HistorySnapshots(activation).SelectMany(packet => packet.List).ToList();
+        int reveal = after.FindIndex(row => row.HasShowEntity && SnapshotEntity(row) == trap.Id && SnapshotName(row) == trap.Card.Id);
+        int trigger = after.FindIndex(row => row.HasPowerStart && row.PowerStart.Source == trap.Id
+            && (int)row.PowerStart.Type == (int)BlockType.TRIGGER);
+        Check(!bot.SecretZone.Contains(trap) && human.HandZone.Contains(attacker) && reveal >= 0 && trigger > reveal,
+            "Freezing Trap reveals for its real trigger and returns the attacker");
+        var faults = NativeAdmission.ValidatePackets(capture.HistorySnapshots().Select(packet => packet.List));
+        Check(faults.All(fault => fault.Rule != "R7"), "Classic Tracking and Freezing Trap pass R7");
+        Console.WriteLine("PASS #461 Classic Tracking draw and anonymous Freezing Trap until activation");
     }
 
     private static XElement CatalogTag(GameTag tag, int value) =>

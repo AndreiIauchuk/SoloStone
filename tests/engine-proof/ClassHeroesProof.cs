@@ -437,7 +437,8 @@ internal static class ClassHeroesProof
     {
         player.Choice = null;
         var state = task.Process(game, player, player.Hero, null);
-        var offered = player.Choice?.Choices.Select(id => game.IdEntityDic[id].Card).ToArray() ?? Array.Empty<Card>();
+        // Historical replay clones changed printings on Entity.Create; normalize back to canonical Card definitions.
+        var offered = player.Choice?.Choices.Select(id => Cards.FromId(game.IdEntityDic[id].Card.Id)).ToArray() ?? Array.Empty<Card>();
         Check(state == (expected.Length == 0 ? TaskState.STOP : TaskState.COMPLETE)
             && offered.Length == Math.Min(3, expected.Length)
             && offered.Distinct().Count() == offered.Length && offered.All(expected.Contains), message);

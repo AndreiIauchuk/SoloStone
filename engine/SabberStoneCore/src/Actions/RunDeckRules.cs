@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
 using System.Runtime.CompilerServices;
 using SabberStoneCore.Model;
@@ -158,6 +159,18 @@ namespace SabberStoneCore.Actions
             return PayloadRules.Entries(owner, SavedUpgradeKey)
                 .Concat(PayloadRules.Entries(owner, SlotEditKey).Where(row => row[PayloadRules.Generation] == (int)EditKind.AddEnchantment))
                 .Where(row => row[PayloadRules.Link] == slot).Select(row => Cards.FromAssetId(row[PayloadRules.Value])).ToArray();
+        }
+
+        internal static IEnumerable<IEffect> CostUpgradesOf(Controller owner, IPlayable card)
+        {
+            foreach (var upgrade in EnchantmentsOf(owner, card))
+            {
+                var enchant = upgrade.Power?.Enchant;
+                if (enchant == null || enchant.IsOneTurnEffect || upgrade[GameTag.TAG_ONE_TURN_EFFECT] != 0) continue;
+                foreach (var effect in enchant.Effects)
+                    if (effect.Tag == GameTag.COST)
+                        yield return effect;
+            }
         }
 
         // Run-wide rewards and passive grants have no physical deck actor.

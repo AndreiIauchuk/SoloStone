@@ -6,6 +6,7 @@ using PegasusGame;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
+using SabberStoneCore.Model.Decisions;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using EngineZone = SabberStoneCore.Enums.Zone;
@@ -307,42 +308,94 @@ internal static partial class Program
         Check(metaAt > 0 && list[metaAt - 1].HasPowerStart && list[metaAt - 1].PowerStart.Source == forefather.Id, name + ": the row opens the resumed Battlecry block");
     }
 
-    // The same for a Forefather the NPC plays: its guess is shown to the human as card backs and ends with the same conceal spell.
     private static void ForefatherNpcGuessNative()
     {
-        int found = 0;
-        for (int seed = 1; seed <= 60 && found < 4; seed++)
+        foreach (bool delayReceipt in new[] { false, true })
         {
             var capture = new Capture();
-            var scenario = DebugScenario.Parse("npcHand=TIME_041\nnpcMana=10\nhumanSeat=second");
-            var match = new NativeMatch(capture.Send, "mage", "mage", seed) { DebugScenario = scenario, StartingPlayer = scenario.FirstPlayer, BotTrace = _ => { } };
+            var client = new ClientChoiceQueue(requireEntities: true);
+            client.LoadScene();
+            double now = 0;
+            var npc = NpcCatalog.All[2];
+            var scenario = DebugScenario.Parse("npcHand=TIME_041\nnpcPlayNext=TIME_041\nnpcMana=4\nhumanSeat=first");
+            var match = new NativeMatch(capture.Send, npc.DeckId, npc.DeckId, 8427) {
+                DebugScenario = scenario, StartingPlayer = scenario.FirstPlayer, NativeNpcStartingTaunt = () => false,
+                NpcClock = () => now, NativeNpcIdle = () => client.Mapped(2) == -1,
+                NativeOpposingChoiceRevealed = id => client.Mapped(2) == id,
+                NativeOpposingChoiceReceived = id => client.Mapped(2) == id
+            };
             match.Start();
+            int cursor = client.Deliver(capture, 0);
+            match.TickNpc();
+            cursor = client.Deliver(capture, cursor);
+            client.EndFrame();
+            match.SendChoices(capture.Last<EntityChoices>(17).Id, new List<int>());
+            var options = capture.Last<AllOptions>(14);
+            match.SendOption(options.Id, options.Options.FindIndex(o => o.Type_ == PegasusGame.Option.Type.END_TURN), 0, -1, 0);
             var game = match.Game;
-            int at = capture.Packets.FindIndex(p => p.Id == 17 && ((EntityChoices)p.Message).PlayerId == 2 && ((EntityChoices)p.Message).ChoiceType == 2);
-            try { if (at < 0) match.SendChoices(capture.Last<EntityChoices>(17).Id, new List<int>()); } catch (Exception) { }
-            at = capture.Packets.FindIndex(p => p.Id == 17 && ((EntityChoices)p.Message).PlayerId == 2 && ((EntityChoices)p.Message).ChoiceType == 2);
-            if (at < 0) continue;
-            var shown = (EntityChoices)capture.Packets[at].Message;
-            if (!game.IdEntityDic.TryGetValue(shown.Source, out var src) || src.Card.Id != "TIME_041") continue;
-            found++;
-            string name = "NPC Forefather guess (seed " + seed + ")";
-            Check(!capture.Packets.Take(at + 1).Any(p => p.Id == 19 && ((PowerHistory)p.Message).List.Any(r => r.HasMetaData && r.MetaData.Type == HistoryMeta.Type.TARGET && shown.Entities.Contains(r.MetaData.Info.FirstOrDefault()))),
-                name + ": no guess result before the pick");
-            int chosenAt = capture.Packets.FindIndex(at, p => p.Id == 13 && ((EntitiesChosen)p.Message).PlayerId == 2);
-            Check(chosenAt > at, name + ": the NPC's answer is sent");
-            var after = DeckDiscoverWireHistory(capture, chosenAt);
-            var targets = after.Where(r => r.HasMetaData && r.MetaData.Type == HistoryMeta.Type.TARGET && r.MetaData.Info.Count == 1 && shown.Entities.Contains(r.MetaData.Info[0])).ToList();
-            Check(targets.Count == 1, name + ": one TARGET row names a shown offer after the NPC's pick, found " + targets.Count);
+            var bot = game.Player2;
+            Check(match.NpcRunner != null && game.CurrentPlayer == bot, "Forefather fixture starts real NPC turn runner");
+
+            int turnStart = cursor;
+            EntityChoices shown = null;
+            int correctBack = 0;
+            bool deferred = false;
+            for (int frame = 0; frame < 600; frame++)
+            {
+                now += 100;
+                match.TickNpc();
+                if (shown == null)
+                {
+                    shown = capture.Packets.Skip(turnStart).Select(p => p.Message).OfType<EntityChoices>()
+                        .SingleOrDefault(p => p.PlayerId == bot.PlayerId && p.ChoiceType == (int)ChoiceType.GENERAL);
+                    if (shown != null)
+                    {
+                        int correct = bot.Choice.Choices.FindIndex(id => game.IdEntityDic[id][DiscoverRealRules.CorrectAnswer] == 1);
+                        Check(correct >= 0, "#300: the human starts with a card in hand");
+                        correctBack = shown.Entities[correct];
+                    }
+                }
+                deferred |= match.DeferredOpposingChosen > 0;
+                if (!delayReceipt || shown == null || deferred)
+                    cursor = client.Deliver(capture, cursor);
+                client.EndFrame();
+                if (game.CurrentPlayer == game.Player1 && client.Mapped(bot.PlayerId) == -1 && match.DeferredOpposingChosen == 0) break;
+            }
+
+            var source = bot.BoardZone.Single(m => m.Card.Id == "TIME_041");
+            Check(shown != null && shown.Entities.Count == 3 && shown.HideChosen && shown.Source == bot.Id,
+                "#300: even though the NPC played TIME_041, the client uses default conceal for its three backs");
+            Check(deferred == delayReceipt, "#300: delayed receipt holds the answer until the client maps the prompt");
+            var answers = capture.Packets.Skip(turnStart).Select(p => p.Message).OfType<EntitiesChosen>()
+                .Where(p => p.ChooseEntities.Id == shown.Id).ToArray();
+            Check(answers.Length == 1 && answers[0].PlayerId == bot.PlayerId && answers[0].ChooseEntities.Entities.Count == 1
+                && shown.Entities.Contains(answers[0].ChooseEntities.Entities[0]), "#300: runner picks one of the three backs");
+            var rows = capture.HistorySnapshots(turnStart).SelectMany(p => p.List).ToArray();
+            foreach (int id in shown.Entities)
+            {
+                Check(rows.Single(r => r.HasFullEntity && r.FullEntity.Entity == id).FullEntity.Name == ""
+                    && !rows.Any(r => r.HasShowEntity && r.ShowEntity.Entity == id), "#300: each offer stays anonymous");
+                Check(rows.Count(r => IsZone(r, id, EngineZone.REMOVEDFROMGAME)) == 1, "#300: each choice actor retires once");
+            }
+            Check(!rows.Any(r => r.HasMetaData && r.MetaData.Type == HistoryMeta.Type.TARGET && r.MetaData.Info.Any(shown.Entities.Contains)),
+                "#300: default conceal needs no private guess result");
+            Check(source.Health == (answers[0].ChooseEntities.Entities[0] == correctBack ? 8 : 4)
+                && bot.Choice == null && game.GetPendingDecisions().Single().Kind == DecisionKind.Options,
+                "#300: engine choice settles and applies the health bonus only on a correct pick");
+            Check(game.CurrentPlayer == game.Player1 && game.State == State.RUNNING && match.HumanChoiceId == -1
+                && client.Mapped(bot.PlayerId) == -1 && client.QueuedCount == 0 && match.DeferredOpposingChosen == 0
+                && capture.Packets.Skip(turnStart).Any(p => p.Id == 14), "#300: backs clear and human turn has options");
+            Check(AdmitFixture("forefather-npc", source.Card.Id, bot.PlayerId, capture.HistorySnapshots(), game).Count == 0,
+                "#300: real runner packets pass native admission");
+            capture.SerializeAll();
         }
-        Check(found > 0, "the NPC played a Forefather in the seed search");
-        Console.WriteLine($"PASS NPC Forefather guess: {found} games, the guess result follows the pick only (#115)");
+        Console.WriteLine("PASS #300: NPC runner plays Forefather, clears three private backs and ends its turn, with prompt and delayed receipt");
     }
 
     // Steam Deck, match d5b8e205 (Arena build without the guess row): the NPC's Forefather picked, the client kept its three
     // card backs and Curious Glimmerroot's conceal spell in ACTION (mustWaitForChoices) and the human's turn never started.
-    // Every NPC guess source, every pick (so right and wrong guesses both), an empty human hand (no correct offer), and the
-    // EntitiesChosen sent at once or held until the client has the EntityChoices: the offers stay card backs, nothing names
-    // an offer before the pick, one TARGET row names the result after the pick, and the NPC's turn hands back to the human.
+    // Check every pick and receipt path. Forefather uses default conceal, while Glimmerroot still gets its
+    // custom result row after EntitiesChosen.
     private static void NpcGuessForcedPicksNative()
     {
         int cases = 0;
@@ -364,7 +417,7 @@ internal static partial class Program
             FlushFieldHistory(match);
             Check(bot.Choice != null && match.OpposingChoiceId >= 0, name + ": the NPC's guess is shown to the human");
             var shown = capture.Packets.Where(p => p.Id == 17).Select(p => (EntityChoices)p.Message).Last(c => c.PlayerId == bot.PlayerId);
-            Check(shown.Id == match.OpposingChoiceId && shown.Source == source.Id && shown.Entities.Count == 3, name + ": three offers from the source");
+            Check(shown.Id == match.OpposingChoiceId && shown.Source == (card == "TIME_041" ? bot.Id : source.Id) && shown.Entities.Count == 3, name + ": three offers from the presentation source");
             Check(!GuessTargets(capture, 0).Any(), name + ": no guess result before the pick");
             var offers = bot.Choice.Choices.ToArray();
             int engineOffer = offers[pick];
@@ -385,20 +438,19 @@ internal static partial class Program
             int chosenAt = capture.Packets.FindIndex(cursor, p => p.Id == 13);
             var targets = DeckDiscoverWireHistory(capture, cursor)
                 .Where(r => r.HasMetaData && r.MetaData.Type == HistoryMeta.Type.TARGET && r.MetaData.Info.Count == 1 && shown.Entities.Contains(r.MetaData.Info[0])).ToList();
-            Check(targets.Count == 1 && targets[0].MetaData.Data == source.Id, name + ": one TARGET row from the source names an offer, found " + targets.Count);
-            int rowPacket = capture.Packets.FindIndex(cursor, p => p.Id == 19 && ((PowerHistory)p.Message).List.Any(r => r.HasMetaData && r.MetaData.Type == HistoryMeta.Type.TARGET
-                && r.MetaData.Info.Count == 1 && shown.Entities.Contains(r.MetaData.Info[0])));
-            Check(rowPacket > chosenAt, name + ": the row follows EntitiesChosen (row packet " + rowPacket + ", EntitiesChosen " + chosenAt + ")");
-            int named = offers[shown.Entities.IndexOf(targets[0].MetaData.Info[0])];
             if (card == "TIME_041")
             {
-                int correct = offers.FirstOrDefault(id => game.IdEntityDic[id][DiscoverRealRules.CorrectAnswer] == 1);
-                if (emptyHumanHand) Check(correct == 0 && named != engineOffer, name + ": with no correct offer the row names an unchosen offer");
-                else Check(correct != 0 && named == correct, name + ": the row names the correct offer " + correct + ", not " + named);
-                Check((named == engineOffer) == (((Minion)source).Health == 8), name + ": the row agrees with the engine's guess result");
+                Check(targets.Count == 0, name + ": default conceal needs no TARGET metadata");
+                bool correct = game.IdEntityDic[engineOffer][DiscoverRealRules.CorrectAnswer] == 1;
+                Check((correct ? 8 : 4) == ((Minion)source).Health, name + ": engine applies the saved guess result");
             }
             else
             {
+                Check(targets.Count == 1 && targets[0].MetaData.Data == source.Id, name + ": one TARGET row from the source names an offer");
+                int rowPacket = capture.Packets.FindIndex(cursor, p => p.Id == 19 && ((PowerHistory)p.Message).List.Any(r => r.HasMetaData && r.MetaData.Type == HistoryMeta.Type.TARGET
+                    && r.MetaData.Info.SequenceEqual(targets[0].MetaData.Info)));
+                Check(rowPacket > chosenAt, name + ": the row follows EntitiesChosen");
+                int named = offers[shown.Entities.IndexOf(targets[0].MetaData.Info[0])];
                 var deck = game.Player1.DeckCards.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
                 Check(deck.Contains(game.IdEntityDic[named].Card.Id), name + ": the row names the offer from the human's deck");
             }
@@ -412,11 +464,11 @@ internal static partial class Program
             FlushFieldHistory(match);
             Check(game.CurrentPlayer == game.Player1 && game.State == State.RUNNING, name + ": the NPC's turn hands back to the human");
             Check(DeckDiscoverWireHistory(capture, cursor).Count(r => r.HasMetaData && r.MetaData.Type == HistoryMeta.Type.TARGET && r.MetaData.Info.Count == 1
-                && shown.Entities.Contains(r.MetaData.Info[0])) == 1, name + ": no second result row in the end-turn history");
+                && shown.Entities.Contains(r.MetaData.Info[0])) == targets.Count, name + ": no result row added in the end-turn history");
             capture.SerializeAll();
             cases++;
         }
-        Console.WriteLine($"PASS NPC guess sources: {cases} forced picks, held and prompt EntitiesChosen, the result row follows the pick (Deck d5b8e205)");
+        Console.WriteLine($"PASS NPC guess sources: {cases} forced picks, held and prompt EntitiesChosen, each prompt conceals and the turn passes");
     }
 
     // Two NPC guesses held at once (the second received but queued behind the first, still unreceived): each EntitiesChosen is
@@ -429,13 +481,13 @@ internal static partial class Program
         var game = match.Game; var bot = game.Player2;
         var shownChoices = new List<EntityChoices>(); var sources = new List<int>();
         int cursor = capture.Packets.Count;
-        foreach (string card in new[] { "TIME_041", "UNG_035" })
+        for (int i = 0; i < 2; i++)
         {
-            var source = Generic.DrawCard(bot, Cards.FromId(card));
+            var source = Generic.DrawCard(bot, Cards.FromId("UNG_035"));
             FlushFieldHistory(match);
             InvokeProcess(match, bot.Options().First(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == source.Id));
             FlushFieldHistory(match);
-            Check(bot.Choice != null, "two held guesses: " + card + " opens its choice");
+            Check(bot.Choice != null, "two held guesses: Glimmerroot opens choice " + i);
             var shown = capture.Packets.Where(p => p.Id == 17).Select(p => (EntityChoices)p.Message).Last(c => c.PlayerId == bot.PlayerId && c.Source == source.Id);
             // The second choice is already received: only the first one, still unreceived, can hold it.
             if (shownChoices.Count == 1) received.Add(shown.Id);
@@ -472,7 +524,7 @@ internal static partial class Program
         var received = new HashSet<int>();
         match.NativeOpposingChoiceReceived = id => received.Contains(id);
         var game = match.Game; var bot = game.Player2; var player = game.Player1;
-        var npcSource = Generic.DrawCard(bot, Cards.FromId("TIME_041"));
+        var npcSource = Generic.DrawCard(bot, Cards.FromId("UNG_035"));
         FlushFieldHistory(match);
         InvokeProcess(match, bot.Options().First(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == npcSource.Id));
         FlushFieldHistory(match);

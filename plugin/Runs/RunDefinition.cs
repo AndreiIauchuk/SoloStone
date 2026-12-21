@@ -54,6 +54,11 @@ public sealed class RunClientIds
     // The client's own ids for the adventure: its Dungeon Crawl display reads the run from the server save key.
     public int Adventure, Mode, Scenario, Wing, ServerKey, ClientKey, Board, BossCardBack;
     public int HeroicMode, HeroicScenario, HeroicServerKey, HeroicClientKey;
+    // 0 falls back to BossCardBack (most runs show the same card back on both difficulties).
+    public int HeroicBossCardBack;
+
+    internal int BossCardBackFor(RunDifficulty difficulty) =>
+        difficulty == RunDifficulty.Heroic && HeroicBossCardBack > 0 ? HeroicBossCardBack : BossCardBack;
     public IReadOnlyList<int> ExtraWings = Array.Empty<int>();
     // Solo-brawl chooser shell & fixed-hero options (issue #5 / #3): optional, default off/0 for Dungeon Run & Monster Hunt.
     public bool SkipHeroSelect, ScenarioWings;
@@ -476,7 +481,7 @@ public sealed class RunDefinition
             Source = NonEmpty(NpcWorldJson.Text(root, "source"), "source"),
         };
 #if ENGINE_SOURCE
-        if (definition.Id == HeistCatalog.Id) HeistCatalog.Populate(root);
+        if (definition.Id == HeistCatalog.Id) HeistCatalog.Populate(definition, root);
 #endif
         var client = NpcWorldJson.Object(root.TryGetValue("client", out object clientValue) ? clientValue : null);
         var extraWings = NpcWorldJson.List(client, "extraWings", false).Cast<object>()
@@ -500,6 +505,7 @@ public sealed class RunDefinition
             ClientKey = Positive(NpcWorldJson.Integer(client, "clientKey"), "client.clientKey"),
             Board = Positive(NpcWorldJson.Integer(client, "board"), "client.board"),
             BossCardBack = NonNegative(client.ContainsKey("bossCardBack") ? NpcWorldJson.Integer(client, "bossCardBack") : 0, "client.bossCardBack"),
+            HeroicBossCardBack = NonNegative(client.ContainsKey("heroicBossCardBack") ? NpcWorldJson.Integer(client, "heroicBossCardBack") : 0, "client.heroicBossCardBack"),
             SkipHeroSelect = NpcWorldJson.Boolean(client, "skipHeroSelect", false),
             ChooserSortOrder = NonNegative(client.ContainsKey("chooserSortOrder") ? NpcWorldJson.Integer(client, "chooserSortOrder") : 0, "client.chooserSortOrder"),
             ChooserTemplateAdventure = NonNegative(client.ContainsKey("chooserTemplateAdventure") ? NpcWorldJson.Integer(client, "chooserTemplateAdventure") : 0, "client.chooserTemplateAdventure"),
@@ -513,6 +519,8 @@ public sealed class RunDefinition
         int[] heroic = { ids.HeroicMode, ids.HeroicScenario, ids.HeroicServerKey, ids.HeroicClientKey };
         if ((heroic.Any(id => id != 0) && heroic.Any(id => id == 0)) || ids.HeroicMode == ids.Mode)
             throw new InvalidDataException("client: Heroic requires its own mode, mission and save keys.");
+        if (ids.HeroicBossCardBack > 0 && ids.HeroicMode == 0)
+            throw new InvalidDataException("client: heroicBossCardBack requires a heroic mode.");
         var health = NpcWorldJson.Object(root.TryGetValue("playerHealth", out object healthValue) ? healthValue : null);
         definition.BaseHealth = Positive(NpcWorldJson.Integer(health, "base"), "playerHealth.base");
         definition.HealthPerWin = NonNegative(NpcWorldJson.Integer(health, "perWin"), "playerHealth.perWin");

@@ -769,10 +769,13 @@ F	Assembly-CSharp	RewardBoxesDisplay+RewardSet	m_RewardDust	UnityEngine.GameObje
 F	Assembly-CSharp	RewardBoxesDisplay+RewardSet	m_RewardGold	UnityEngine.GameObject
 F	Assembly-CSharp	RewardBoxesDisplay+RewardSet	m_RewardPackage	UnityEngine.GameObject
 F	Assembly-CSharp	RewindGameSpellController	m_RewindHideScreenLoop	*
+F	Assembly-CSharp	RewindGameSpellController	m_RewindHideScreenLoop	Spell
 F	Assembly-CSharp	RewindGameSpellController	m_RewindHideScreenLoopOpponent	*
 F	Assembly-CSharp	RewindGameSpellController	m_RewindSpellScreenWipe	*
+F	Assembly-CSharp	RewindGameSpellController	m_RewindSpellScreenWipe	Spell
 F	Assembly-CSharp	RewindGameSpellController	m_RewindSpellScreenWipeOpponent	*
 F	Assembly-CSharp	RewindGameSpellController	m_screenWipeToLoopTransitionTimer	*
+F	Assembly-CSharp	RewindGameSpellController	m_screenWipeToLoopTransitionTimer	System.Single
 F	Assembly-CSharp	RibbonButtonsUI	m_prtbButtonWidget	*
 F	Assembly-CSharp	RibbonButtonsUI	m_prtbRibbon	*
 F	Assembly-CSharp	SceneMgr	m_scene	*
@@ -997,6 +1000,8 @@ M	Assembly-CSharp	AdventureDungeonCrawlDisplay	OnBackButtonPress	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	OnDestroy	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	OnNavigateBack	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	OnNavigateBack	System.Boolean()
+M	Assembly-CSharp	AdventureDungeonCrawlDisplay	OnNavigateBackFromCurrentLoadoutState	*
+M	Assembly-CSharp	AdventureDungeonCrawlDisplay	OnNavigateBackFromCurrentLoadoutState	System.Boolean()
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	OnRetirePopupResponse	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	OnRewardOptionSelected	*
 M	Assembly-CSharp	AdventureDungeonCrawlDisplay	SetHeroPower	*
@@ -1532,6 +1537,8 @@ M	Assembly-CSharp	DeckOptionsMenu	ShowConvertButton	*
 M	Assembly-CSharp	DeckPickerTrayDisplay	Awake	*
 M	Assembly-CSharp	DeckPickerTrayDisplay	GetFormatPickerEvent	()
 M	Assembly-CSharp	DeckPickerTrayDisplay	GetSelectedCollectionDeck	CollectionDeck()
+M	Assembly-CSharp	DeckPickerTrayDisplay	NavigateToCollectionManager	()
+M	Assembly-CSharp	DeckPickerTrayDisplay	NavigateToCollectionManager	*
 M	Assembly-CSharp	DeckPickerTrayDisplay	OnFormatTypePickerPopupEvent	(System.String)
 M	Assembly-CSharp	DeckPickerTrayDisplay	OverridePlayButtonCallback	System.Void(UIEvent+Handler)
 M	Assembly-CSharp	DeckPickerTrayDisplay	SetReplayableTutorialActive	*
@@ -2963,6 +2970,7 @@ M	Assembly-CSharp	RemoteActionHandler	HandleAction	System.Void(Network+UserUI)
 M	Assembly-CSharp	RenderUtils	EnableColliders	System.Void(UnityEngine.GameObject,System.Boolean)
 M	Assembly-CSharp	ReplayableTutorialPopup	Awake	*
 M	Assembly-CSharp	ReplayableTutorialPopup	HandleEvent	*
+M	Assembly-CSharp	ResetGameSpellController	DoEffectsWithTiming	*
 M	Assembly-CSharp	ResetGameSpellController	IsResetSourceRewind	*
 M	Assembly-CSharp	Reward	EnableClickCatcher	System.Void(System.Boolean)
 M	Assembly-CSharp	Reward	Hide	System.Void(System.Boolean)
@@ -3114,7 +3122,10 @@ M	Assembly-CSharp	SpellController	IsProcessingTaskList	System.Boolean()
 M	Assembly-CSharp	SpellController	OnFinished	()
 M	Assembly-CSharp	SpellController	WaitForCardsThenDoTaskList	()
 M	Assembly-CSharp	SpellManager	CreateSpell	(System.String)
+M	Assembly-CSharp	SpellManager	Get	SpellManager()
+M	Assembly-CSharp	SpellManager	GetSpell	(Spell)
 M	Assembly-CSharp	SpellManager	GetSpell	(System.String)
+M	Assembly-CSharp	SpellManager	ReleaseSpell	System.Boolean(Spell,System.Boolean)
 M	Assembly-CSharp	SpellStateAudioSource	Play	*
 M	Assembly-CSharp	SpellStateAudioSource	PlayNow	*
 M	Assembly-CSharp	SplashScreen	Get	SplashScreen()

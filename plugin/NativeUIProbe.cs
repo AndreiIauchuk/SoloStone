@@ -258,6 +258,7 @@ internal static partial class NativeUIProbe
         Hook(harmony, typeof(Hub), "Start", nameof(LocalHubStart));
         harmony.Patch(Required(typeof(CollectionManagerDisplay), "Exit"),
             transpiler: new HarmonyMethod(typeof(NativeUIProbe), nameof(CollectionExitOnlineCheck)));
+        Hook(harmony, typeof(DeckPickerTrayDisplay), "NavigateToCollectionManager", nameof(AllowPickerCollection), Type.EmptyTypes);
         Hook(harmony, typeof(GameSaveDataManager), "Request", nameof(Preferences), new[] { typeof(List<GameSaveKeyId>), typeof(GameSaveDataManager.OnRequestDataResponseDelegate) });
         Hook(harmony, typeof(GameSaveDataManager), "SaveSubkeys", nameof(SavePreferences));
         NativeModesMenu.Install(harmony, log);
@@ -2785,4 +2786,12 @@ internal static partial class NativeUIProbe
 
     internal static bool SceneSettled => ready && !sceneWaiting && SceneMgr.IsInitialized()
         && SceneMgr.Get().IsSceneLoaded() && !SceneMgr.Get().IsTransitionNowOrPending() && SplashScreen.Get() == null;
+
+    private static bool AllowPickerCollection()
+    {
+        if (!active) return true;
+        var scene = SceneMgr.Get();
+        return NativeMenuFlow.PickerCollectionAllowed(scene.IsModeRequested(SceneMgr.Mode.COLLECTIONMANAGER),
+            scene.GetMode() == SceneMgr.Mode.TOURNAMENT && scene.IsTransitionNowOrPending());
+    }
 }

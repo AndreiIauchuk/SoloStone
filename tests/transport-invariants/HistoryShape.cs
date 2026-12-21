@@ -557,6 +557,9 @@ internal sealed class HistoryShape
                 var b = new Block(start, GroundStart(start), Card(start.Source), Type(start.Source), castActivations.GetValueOrDefault(start.Source)) {
                     GameStep = Entity(1).Get(GameTag.STEP),
                     TargetRequired = (int)start.Type == 3 && start.Target != 0 && TargetSource(Type(start.Source))
+                        && !SabberStoneCore.Kettle.PowerHistory.IsHandSpawnPower(
+                            string.IsNullOrEmpty(start.EffectCardId) ? Card(start.Source) : start.EffectCardId,
+                            start.HasEffectIndex ? start.EffectIndex : -1, start.SubOption)
                         && !(start.Target == start.Source && Entity(start.Source).Get(GameTag.IS_USING_TRADE_OPTION) == 1)
                 };
                 // Compare wire entity sources within the immediate parent, looking through keyword wrappers

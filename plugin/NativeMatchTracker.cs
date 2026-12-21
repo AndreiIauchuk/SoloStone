@@ -231,6 +231,9 @@ internal static class NativeMatchTracker
     private static DeckTrackerRows.Card Describe(string id)
     {
         var card = SabberStoneCore.Model.Cards.FromId(id);
+#if ENGINE_SOURCE
+        if (tracked?.ActiveEncounter?.Coop == true && tracked.Game != null) card = tracked.Game.MatchCard(card);
+#endif
         return new DeckTrackerRows.Card { Name = card?.Name ?? id, Cost = card?.Cost ?? 0, Legendary = card?.Rarity == SabberStoneCore.Enums.Rarity.LEGENDARY };
     }
 

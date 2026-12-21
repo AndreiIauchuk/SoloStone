@@ -175,9 +175,26 @@ public static class LocalCardCatalog
 
     // Client tags 1413 (deck-rule copy identity), then 858 (counterpart DBF ID).
     internal static string CopyGroup(string id) => LocalCoreProgression.ById.TryGetValue(id, out var card) ? card.CopyGroup : id;
+
+    // Deck rules also count rotated Core and expansion reprints whose IDs are absent from the current unlock schedule.
+    // Keep progression keys stable because they are persisted in achievement records.
+#if ENGINE_SOURCE
+    private static readonly Lazy<Dictionary<string, int>> DeckIdentities = new Lazy<Dictionary<string, int>>(() =>
+        Cards.All.Where(card => card.Collectible && !card.Id.StartsWith("VAN_", StringComparison.Ordinal))
+            .ToDictionary(card => card.Id, card => card.Identity, StringComparer.Ordinal));
+#endif
+    internal static string DeckCopyGroup(string id)
+    {
+#if ENGINE_SOURCE
+        if (id != null && DeckIdentities.Value.TryGetValue(id, out int identity))
+            return Cards.FromAssetId(identity).Id;
+#endif
+        return id == null ? null : CopyGroup(id);
+    }
+
     internal static bool IsCore(string id) => id != null && (id.StartsWith("CORE_", StringComparison.OrdinalIgnoreCase)
         || LocalCoreProgression.ById.ContainsKey(id));
-    internal static bool WithinCopyLimits(IEnumerable<string> ids) => ids.GroupBy(CopyGroup, StringComparer.Ordinal)
+    internal static bool WithinCopyLimits(IEnumerable<string> ids) => ids.GroupBy(DeckCopyGroup, StringComparer.Ordinal)
         .All(group => group.Count() <= group.Min(id => LocalCoreProgression.ById.TryGetValue(id, out var core)
             ? core.Copies : (Cards.FromId(id).Rarity == Rarity.LEGENDARY ? 1 : 2)));
 

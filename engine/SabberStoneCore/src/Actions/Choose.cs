@@ -70,8 +70,14 @@ namespace SabberStoneCore.Actions
 				switch (c.Choice.ChoiceAction)
 				{
 					case ChoiceAction.HAND:
-						if (playable.Zone == c.DeckZone && g.IdEntityDic.TryGetValue(c.Choice.SourceId, out var handChoiceSource)
-							&& handChoiceSource.Card.Id == "DS1_184")
+						if (g.IdEntityDic.TryGetValue(c.Choice.SourceId, out var handChoiceSource)
+							&& handChoiceSource.Card.Id == "VAN_DS1_184" && playable.Zone == c.SetasideZone)
+						{
+							// Classic Tracking already removed all the offers from the deck.
+							CompleteDraw(c, c.SetasideZone.Remove(playable));
+							break;
+						}
+						if (playable.Zone == c.DeckZone && handChoiceSource?.Card.Id == "DS1_184")
 						{
 							foreach (int id in c.Choice.Choices)
 							{
@@ -368,6 +374,9 @@ namespace SabberStoneCore.Actions
 
 							// removing old one; it goes back into the deck after the last replacement
 							RemoveFromZone(c, p);
+                            // Hand removal clears numeric cost modifiers. The physical run card keeps its saved costs.
+                            foreach (var effect in RunDeckRules.CostUpgradesOf(c, p))
+                                effect.ApplyTo(p);
 							if (c.Game.LegacyMulliganOrder) ShuffleIntoDeck(c, null, p);
 							else returned.Add(p);
 						}
@@ -407,9 +416,9 @@ namespace SabberStoneCore.Actions
 					Choices = choices,
 					SourceId = source.Id
 				};
-				// Modern Tracking uses real deck entities; its frozen legacy recipe is not Discover.
+				// Modern Tracking (base and Core) uses real deck entities; the Classic and frozen legacy HAND choices are not Discover.
 				if (type == ChoiceType.GENERAL && action == ChoiceAction.STACK &&
-					(source.Card.AssetId == 69545 || source.Card.Id == "DS1_184"))
+					source.Card.Id is "DS1_184" or "CORE_DS1_184")
 					c.Game.Facts.MarkDiscover(c.Choice);
 				return true;
 			};

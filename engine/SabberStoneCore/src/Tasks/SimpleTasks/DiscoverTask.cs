@@ -75,6 +75,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		_wl_WEAPON_ANOTHERCLASS,
 		_wr_WEAPON_ANOTHERCLASS,
 		HEISTBARON_TOGWAGGLE,
+		SECRET_CAST,
 	}
 
 	public class DiscoverTask : SimpleTask
@@ -391,8 +392,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 					return cardSets;
 				}
 				case DiscoverType.SECRET:
+				case DiscoverType.SECRET_CAST:
 				{
-					choiceAction = ChoiceAction.HAND;
+					choiceAction = discoverType == DiscoverType.SECRET_CAST ? ChoiceAction.CAST : ChoiceAction.HAND;
 					CardClass classForSecret =
 						controller.BaseClass == CardClass.PALADIN
 						|| controller.BaseClass == CardClass.MAGE
@@ -664,7 +666,11 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 				: pool.NonClass(heroClass);
 			IEnumerable<Card> nonClassCards = filter.Invoke(nonClassSide);
 			IEnumerable<Card> classCards = filter.Invoke(ClassPart(pool, heroClass));
-			return new[] {nonClassCards.ToArray(), classCards.ToArray()};
+			// Modern pools offer one flat bucket: class and neutral candidates weigh the same (#707). A legacy
+			// pool keeps its frozen 2-bucket split, whose 4x class weighting lives in GetChoices.
+			return pool.Legacy
+				? new[] {nonClassCards.ToArray(), classCards.ToArray()}
+				: new[] {CardIdentity.Distinct(nonClassCards.Concat(classCards).ToArray())};
 		}
 
 		private Card[][] GetAnotherClassWeapons(CardClass myClass, MatchRandomPool pool)
@@ -708,23 +714,32 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			if (criteria.CardClass == CardClass.INVALID || criteria.CardClass == CardClass.OP_CLASS)
 			{ // Use the player's Class
 				IReadOnlyList<Card> allCards = pool.ClassAndNeutral(cls);
-				List<Card> classCards = new List<Card>();
-				List<Card> neutralCards = new List<Card>();
-				foreach (Card card in allCards)
+				// Modern pools offer one flat bucket: class and neutral candidates weigh the same (#707). A legacy
+				// pool keeps its frozen 2-bucket split, whose 4x class weighting lives in GetChoices.
+				if (!pool.Legacy)
 				{
-					if (!criteria.Evaluate(card)) continue;
-
-					if (pool.Legacy ? card.Class == cls || cls == CardClass.DEATHKNIGHT && card[GameTag.MULTIPLE_CLASSES] != 0 : pool.InClass(card, cls))
-						classCards.Add(card);
-					else
-						neutralCards.Add(card);
+					cards = new[] {CardIdentity.Distinct(allCards.Where(criteria.Evaluate).ToArray())};
 				}
-
-				cards = new[]
+				else
 				{
-					neutralCards.ToArray(),
-					classCards.ToArray()
-				};
+					List<Card> classCards = new List<Card>();
+					List<Card> neutralCards = new List<Card>();
+					foreach (Card card in allCards)
+					{
+						if (!criteria.Evaluate(card)) continue;
+
+						if (card.Class == cls || cls == CardClass.DEATHKNIGHT && card[GameTag.MULTIPLE_CLASSES] != 0)
+							classCards.Add(card);
+						else
+							neutralCards.Add(card);
+					}
+
+					cards = new[]
+					{
+						neutralCards.ToArray(),
+						classCards.ToArray()
+					};
+				}
 			}
 			else if
 				(criteria.CardClass == CardClass.ANOTHER_CLASS)
@@ -740,7 +755,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 						matching.Add(card);
 				}
 
-				cards = new[] {matching.ToArray(), new Card[0]};
+				cards = pool.Legacy
+					? new[] {matching.ToArray(), new Card[0]}
+					: new[] {CardIdentity.Distinct(matching.ToArray())};
 			}
 			else
 			{	// Use the given class criterion
@@ -755,7 +772,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 						classCards.Add(card);
 				}
 
-				cards = new[] {classCards.ToArray(), new Card[0]};
+				cards = pool.Legacy
+					? new[] {classCards.ToArray(), new Card[0]}
+					: new[] {CardIdentity.Distinct(classCards.ToArray())};
 			}
 
 			pool.DiscoverMemo.TryAdd((criteria, cls), cards);
@@ -763,7 +782,8 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			return cards;
 		}
 
-		// 2 Sets means Class cards / Neutral cards.
+		// 1 Set is a flat modern pool (class and neutral weigh the same, #707).
+		// 2 Sets means Class cards / Neutral cards (legacy pools keep their 4x class weighting).
 		// 3 Sets means Tri-Class discovers. (Gangs)
 		public static Card[] GetChoices(Card[][] cardsToDiscover, int numberOfChoices, Util.DeepCloneableRandom rnd, bool byIdentity = true)
 		{
@@ -794,15 +814,18 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 					}
 					break;
 				case 2:
-					int classCount = cardsToDiscover[1].Length;
-					int neutralCount = cardsToDiscover[0].Length;
-					numberOfChoices = Math.Min(numberOfChoices, neutralCount + classCount);
-					// Never ask for more choices than there are different cards (a reprint is the same card).
-					numberOfChoices = Math.Min(numberOfChoices, cardsToDiscover[0].Concat(cardsToDiscover[1]).Distinct(sameCard).Count());
-					result = new Card[numberOfChoices];
-					for (int i = 0; i < result.Length; i++)
-					{
-						int roll = rnd.Next(neutralCount + (classCount << 2));
+						// Flat 1x weighting when byIdentity (modern match pools, #707); a legacy pool keeps its
+						// frozen 4x class weighting (classCount << 2).
+						int classWeight = byIdentity ? 1 : 4;
+						int classCount = cardsToDiscover[1].Length;
+						int neutralCount = cardsToDiscover[0].Length;
+						numberOfChoices = Math.Min(numberOfChoices, neutralCount + classCount);
+						// Never ask for more choices than there are different cards (a reprint is the same card).
+						numberOfChoices = Math.Min(numberOfChoices, cardsToDiscover[0].Concat(cardsToDiscover[1]).Distinct(sameCard).Count());
+						result = new Card[numberOfChoices];
+						for (int i = 0; i < result.Length; i++)
+						{
+							int roll = rnd.Next(neutralCount + classCount * classWeight);
 						Card pick;
 						if (roll < neutralCount)
 							pick = cardsToDiscover[0][rnd.Next(cardsToDiscover[0].Length)];

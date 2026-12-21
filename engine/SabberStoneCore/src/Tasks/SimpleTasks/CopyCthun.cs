@@ -20,6 +20,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 {
 	public class CopyCthun : SimpleTask
 	{
+        // A nested trigger here splits Frozen Clone's two hand additions into separate client task lists.
+        internal override bool InlineHistory => true;
+
 		public override TaskState Process(in Game game, in Controller controller, in IEntity source,
 			in IPlayable target,
 			in TaskStack stack = null)

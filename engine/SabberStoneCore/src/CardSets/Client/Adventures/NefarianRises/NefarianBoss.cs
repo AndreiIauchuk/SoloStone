@@ -56,6 +56,39 @@ namespace SabberStoneCore.CardSets.Client.Adventures.NefarianRises
             Immolate4 = "TB_CoOpv3_012", Immolate7 = "TB_CoOpv3_013", RuneMinion = "TB_Coopv3_009t";
         internal const string GettingAngry = "TB_CoOpv3_BOSS2e", WhyWontYouDie = "TB_CoOpv3_BOSSe", Enough = "TB_CoOpv3_BOSS3e";
 
+        // Keep the original deck IDs and use the updated printings only in this brawl.
+        // Copies and Bamboozle must retain any instance-specific changes.
+        internal static Card Printing(Card card)
+        {
+            if (card?.Id is not ("AT_015" or "EX1_339" or "EX1_089" or "EX1_014" or "EX1_110" or "EX1_110t")
+                || !ReferenceEquals(card, Cards.FromId(card.Id))) return card;
+            var result = card.Clone();
+            switch (card.Id)
+            {
+                case "AT_015":
+                    result.SetPrintedCost(3);
+                    result.Power = new Power { PowerTask = new CustomTask((g, c, source, target, stack) =>
+                    {
+                        if (target != null && !c.HandZone.IsFull)
+                            Generic.Copy(c, source, target, Zone.HAND,
+                                initialize: copy => CostRules.AddModifier((Playable)copy, EffectOperator.SET, 1));
+                    }) };
+                    break;
+                case "EX1_339": result.SetPrintedCost(2); break;
+                case "EX1_089":
+                    result.SetPrintedStats(4, 2);
+                    result.SetPrintedCharge(true);
+                    break;
+                case "EX1_014": result.SetPrintedStats(5, 6); break;
+                case "EX1_110":
+                    result.SetPrintedStats(5, 5);
+                    result.SetPrintedTaunt();
+                    break;
+                case "EX1_110t": result.SetPrintedStats(5, 5); break;
+            }
+            return result;
+        }
+
         public static bool IsBoss(IPlayable p) => p != null && Array.IndexOf(BossIds, p.Card.Id) >= 0;
 
         // Nefarian in play, on either side, or null.

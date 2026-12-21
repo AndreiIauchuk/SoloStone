@@ -31,7 +31,7 @@ internal static class B15QuestClosureCardsProof
     {
         Play(g, p, "EX1_506"); StandardSetsProof.ParkBoard(p);
         var q = (Spell)Play(g, p, id);
-        Play(g, p, "CS2_231");
+        Play(g, p, "CS2_182");
         var beast = Summon(p, "CS2_172");
         Play(g, p, "EX1_564", beast);
         Core2026Proof.Check(q.QuestProgress == 0, "untyped Faceless play does not become typed retroactively");

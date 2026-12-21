@@ -117,7 +117,8 @@ internal static class CardFactsProof
         var held = drift.GetProperty("allowlist").EnumerateArray().ToDictionary(
             row => row.GetProperty("id").GetString(),
             row => row.GetProperty("fields").EnumerateArray().Select(field => field.GetString()).ToHashSet());
-        var stats = new[] { GameTag.COST, GameTag.ATK, GameTag.HEALTH };
+        var stats = new[] { GameTag.COST, GameTag.ATK, GameTag.HEALTH, GameTag.CARDRACE }
+            .Concat(Card.AdditionalRaceTags.Keys).ToArray();
         foreach (var row in rows)
         {
             if (!held.TryGetValue(row.Id, out var fields) || !export.TryGetValue(row.Id, out var current)) continue;

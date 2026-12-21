@@ -67,5 +67,5 @@ PlayCardTrigger|0|6:SabberStoneCore.Triggers.Trigger.Process|_owner=38,_sourceId
 PlayCardTrigger|1|7:SabberStoneCore.Triggers.Trigger.Process|_owner=58,_sourceId=58,Game=1
 PlayCardTrigger|0|6:SabberStoneCore.Triggers.Trigger.Process|_owner=38,_sourceId=38,Game=1
 PlayCardTrigger|1|7:SabberStoneCore.Triggers.Trigger.Process|_owner=58,_sourceId=58,Game=1
-history=36a20ab9e6194ff87313273a3296ccc02f6bfe01dd359cc6999873fba4dff159
-clone=470a3e19a4bccc6f4da0ee76999f922a231e20ebb154d2047582489a977c3845
+history=bc4127479549ec7ea3ae77e981c61adf24c14df9043fd540e4ccd81f2593c201
+clone=4b9a90a88ef760349eb30d685df6e1fd7237117fdb29730aafd2435c2e5e7f85

@@ -23,6 +23,7 @@ internal static class NpcPresentationTests
             CapabilityIsolation(profile);
         }
         AppliedKnobs();
+        ReplyDelay();
         foreach (var profile in NpcCatalog.All)
             ReplyGating(profile);
         NpcWorldPresentationTests.Run();
@@ -120,9 +121,10 @@ internal static class NpcPresentationTests
         for (int i = 1; i < 100; i++)
         {
             p.Queue(NpcReaction.ReplyToHumanEmote, i, i % 2 == 0 ? "Greetings" : "WellPlayed");
-            now += 1201;
+            now += 1300;
             Check(!p.Tick(false, true), "emoted while human animation active");
-            p.Tick(true, true); now += 1201; p.Tick(true, true);
+            p.Tick(true, true); now += 1300; p.Tick(true, true);
+            now += 3100; p.Tick(true, true);
             now += 30000;
         }
         int expectedReplies = Math.Min(profile.Personality.Emotes.ReplyCap,
@@ -155,7 +157,7 @@ internal static class NpcPresentationTests
             {
                 var single = new NpcPresentation(profile, settings, "rule-" + seed, 2, () => now, () => false,
                     e => { fired = e.Emote == rule.Emote; return true; });
-                single.Queue(rule.Trigger, 7, rule.HumanEmote ?? "BadTrade"); single.Tick(true, false); now += 1201;
+                single.Queue(rule.Trigger, 7, rule.HumanEmote ?? "BadTrade"); single.Tick(true, false); now += 3100;
                 single.Tick(true, false);
             }
             Check(fired, profile.Id + " unreachable rule " + rule.Trigger + "/" + rule.Emote);
@@ -165,7 +167,7 @@ internal static class NpcPresentationTests
             for (int i = 0; i < 100; i++)
             {
                 limited.Queue(rule.Trigger, i, rule.HumanEmote ?? "BadTrade"); limited.Tick(true, false);
-                now += 1201; limited.Tick(true, false); now += 30001;
+                now += 3100; limited.Tick(true, false); now += 30001;
             }
             Check(repeated.Count(e => e == rule.Emote) <= rule.MaxUses, "per-rule use limit exceeded");
         }
@@ -221,7 +223,7 @@ internal static class NpcPresentationTests
             for (int i = 0; i < 100; i++)
             {
                 talker.Queue(NpcReaction.ReplyToHumanEmote, i, i % 2 == 0 ? "Greetings" : "WellPlayed");
-                talker.Tick(true, false); time += 1201; talker.Tick(true, false); time += 3000;
+                talker.Tick(true, false); time += 3100; talker.Tick(true, false); time += 3000;
             }
             Check(replied.Count > 0 && replied.Count <= profile.Personality.Emotes.ReplyCap, "reply cap not enforced or unreachable");
         }
@@ -365,6 +367,64 @@ internal static class NpcPresentationTests
         foreach (string humanEmote in PersonalityCatalog.HumanEmotes)
             Fire(sq, NpcReaction.ReplyToHumanEmote, 100 + quiet.Count, humanEmote);
         Check(quiet.Count == 0, "silent answered a player emote: " + string.Join(",", quiet));
+    }
+    // A reply to a player emote never fires instantly and lands inside the human-like 1.4-3.0s window,
+    // varied across emotes; one pending reply at a time and Cancel drops it cleanly.
+    private static void ReplyDelay()
+    {
+        var golden = NpcCatalog.All[0];
+        var basePersonality = golden.Personality;
+        var profile = new NpcProfile(golden.Id, golden.Version, golden.DisplayName, golden.DeckId, golden.HeroSkin, golden.CardBack,
+            new Personality(basePersonality.PreTurnMinSeconds, basePersonality.PreTurnMaxSeconds,
+                basePersonality.ActionMinSeconds, basePersonality.ActionMaxSeconds,
+                new EmoteProfile(6, 0, 4, 0,
+                    new EmoteRule(NpcReaction.ReplyToHumanEmote, "Greetings", 1, humanEmote: "Greetings"),
+                    new EmoteRule(NpcReaction.ReplyToHumanEmote, "Thanks", 1, humanEmote: "WellPlayed")),
+                basePersonality.ReplyBlendBeta, basePersonality.ConcessionWillingness, basePersonality.ConcedeFromTurn),
+            golden.Budget, golden.PlanId);
+        var delays = new List<double>();
+        for (int i = 1; i <= 24; i++)
+        {
+            double now = 0;
+            double? firedAt = null;
+            var p = new NpcPresentation(profile, new NpcPresentationSettings { Emotes = true }, "reply-delay-" + i, 2, () => now,
+                () => false, e => { firedAt = now; return true; });
+            p.Queue(NpcReaction.ReplyToHumanEmote, i, i % 2 == 0 ? "Greetings" : "WellPlayed");
+            p.Tick(true, false);
+            Check(!firedAt.HasValue, "reply fired instantly at the queue site");
+            while (!firedAt.HasValue && now < 5000)
+            {
+                now += 1;
+                p.Tick(true, false);
+            }
+            Check(firedAt.HasValue, "queued reply never fired");
+            Check(firedAt.Value >= 1400 && firedAt.Value <= 3000, "reply delay outside the 1.4-3.0s human window: " + firedAt.Value.ToString("F0"));
+            delays.Add(firedAt.Value);
+        }
+        Check(delays.Distinct().Count() >= 4, "reply delay did not vary across player emotes");
+
+        // Rapid spam: a second emote while one reply is pending must not stack a second robotic answer.
+        double spamNow = 0;
+        var stamps = new List<double>();
+        var spam = new NpcPresentation(profile, new NpcPresentationSettings { Emotes = true }, "reply-spam", 2, () => spamNow,
+            () => false, e => { stamps.Add(spamNow); return true; });
+        spam.Queue(NpcReaction.ReplyToHumanEmote, 500, "Greetings");
+        spam.Tick(true, false);
+        spam.Queue(NpcReaction.ReplyToHumanEmote, 501, "WellPlayed");
+        spam.Tick(true, false);
+        spamNow += 4000; spam.Tick(true, false);
+        Check(stamps.Count == 1, "emote burst stacked multiple pending replies: " + stamps.Count);
+
+        // Match end (Cancel) drops the scheduled reply: nothing stale on the next tick.
+        double cancelNow = 0;
+        stamps.Clear();
+        var cancelled = new NpcPresentation(profile, new NpcPresentationSettings { Emotes = true }, "reply-cancel", 2, () => cancelNow,
+            () => false, e => { stamps.Add(cancelNow); return true; });
+        cancelled.Queue(NpcReaction.ReplyToHumanEmote, 600, "Greetings");
+        cancelled.Tick(true, false);
+        cancelled.Cancel();
+        cancelNow += 4000; cancelled.Tick(true, false);
+        Check(stamps.Count == 0, "cancelled match still fired the pending reply");
     }
     private static void MockLimits()
     {
