@@ -110,11 +110,18 @@ internal static class HeistTavernTests
     [CardTest("DALA_903", "DALA_903e")]
     private static void TakeAChanceMakesARunCardFree()
     {
-        Game game = Tavern();
-        H.Play(game, Spell(game, "DALA_903"));
-        var buffed = game.Player1.DeckZone.Concat<IPlayable>(game.Player1.BoardZone).Single(c => Has(c, "DALA_903e"));
-        H.Eq(0, buffed.Cost, "costs (0)");
-        H.Check(HasUpgrade(buffed, "DALA_903e"), "for the run");
+        foreach (string target in new[] { Yeti, Fireball, "JAIL_877" })
+        {
+            Game game = Tavern(runDeck: new[] { Wisp, Moonfire, target });
+            H.Play(game, Spell(game, "DALA_903"));
+            var buffed = game.Player1.DeckZone.Concat<IPlayable>(game.Player1.BoardZone).Single(c => Has(c, "DALA_903e"));
+            H.Eq(target, buffed.Card.Id, "only the positive-cost card is eligible");
+            H.Eq(0, buffed.Cost, "costs (0)");
+            H.Check(HasUpgrade(buffed, "DALA_903e"), "for the run");
+
+            H.Play(game, Spell(game, "DALA_903"));
+            H.Eq(1, RunDeckRules.EditsOf(game.Player1).Count, "every run card already costs zero");
+        }
     }
 
     [CardTest("DALA_904")]

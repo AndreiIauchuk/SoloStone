@@ -22,6 +22,10 @@ namespace SabberStoneCore.Actions
             if (history.HasEffectPlay(card.Id) || history.CurrentBlock?.BlockType == BlockType.TRIGGER && history.CurrentBlock.Source == card.Id)
                 return null;
             int caster = history.CurrentBlock?.Source ?? 0;
+            // The co-op boss casts between turns without a parent play tile. Grouping
+            // these spells under him would hide them from the history bar.
+            if (CoopRules.IsCoop(game) && card[GameTag.CREATOR] == game[CoopRules.BossEntity]
+                && game[CoopRules.BossEntity] != 0) caster = 0;
             if (caster == card.Id || !game.IdEntityDic.ContainsKey(caster) || game.IdEntityDic[caster] is Enchantment) caster = 0;
             // A freshly created card has no client zone yet; retail plays it out of SETASIDE.
             if (card[GameTag.ZONE] == (int)Zone.INVALID)

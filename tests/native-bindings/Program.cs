@@ -70,6 +70,20 @@ foreach (string pair in nativeAlternatives)
 }
 Console.WriteLine("PASS " + clientLine + " exact alternatives (" + nativeAlternatives.Length + ")");
 
+var pickerCollection = MethodSignature(gameMetadata, "DeckPickerTrayDisplay", "NavigateToCollectionManager",
+    Array.Empty<string>(), "Void", signatures);
+var pickerCollectionCalls = Calls(game, gameMetadata, pickerCollection).ToList();
+int notifyBox = pickerCollectionCalls.IndexOf(("CollectionManager", "NotifyOfBoxTransitionStart"));
+if (notifyBox < 0 || pickerCollectionCalls.IndexOf(("SceneMgr", "SetNextMode")) <= notifyBox
+    || !Calls(game, gameMetadata, Method(gameMetadata, "DeckPickerTrayDisplay", "CollectionButtonPress"))
+        .Contains(("DeckPickerTrayDisplay", "NavigateToCollectionManager")))
+    throw new Exception("Picker My Collection must arm the Box before requesting the Collection scene.");
+var pickerCollectionIl = Instructions(game, pickerCollection).ToList();
+int requestMode = pickerCollectionIl.FindIndex(instruction => instruction.Target.Kind == HandleKind.MethodDefinition
+    && gameMetadata.GetString(gameMetadata.GetMethodDefinition((MethodDefinitionHandle)instruction.Target).Name) == "SetNextMode");
+if (requestMode < 1 || pickerCollectionIl[requestMode - 1].Op != OpCodes.Ldc_I4_1)
+    throw new Exception("Picker My Collection changed its force-reload argument.");
+
 var pageLocks = MethodSignature(gameMetadata, "CollectionPageDisplay", "UpdateCurrentPageCardLocks",
     new[] { "Boolean" }, "Void", signatures);
 var showSimpleLock = MethodSignature(gameMetadata, "CollectionCardVisual", "ShowLock",
@@ -324,6 +338,7 @@ var hideFavor = Method(pluginMetadata, "NativeArena", "HideCrowdsFavor");
 if (!IlCalls.Calls(plugin.GetMethodBody(hideFavor.RelativeVirtualAddress).GetILBytes(), pluginMetadata).Contains("GameObject.SetActive"))
     throw new Exception("Offline Crowd's Favor must hide the banner object");
 var hooks = new[] {
+    ("DeckPickerTrayDisplay", "NavigateToCollectionManager", "NativeUIProbe", "AllowPickerCollection"),
     ("CollectionDeck", "SendChanges", "NativeArena", "ArenaDeckChanges"),
     ("CollectionManager", "GetHeroPremium", "NativeArena", "DraftHeroPremium"),
     ("DraftManager", "GetDraftPremium", "NativeArena", "DraftPremium"),
@@ -563,6 +578,7 @@ var hooks = new[] {
     ("AdventureConfig", "CanPlayMode", "NativeRunModes", "CanPlayMode"),
     ("AdventureConfig", "GetAdventurePlayerShouldSee", "NativeRunModes", "AdventurePlayerShouldSee"),
     ("AdventureChooserTray", "BackToGameModes", "NativeRunModes", "ChooserBackToModes"),
+    ("GuestHeroPickerTrayDisplay", "OnDestroy", "NativeRunModes", "ForgetGuestPickerNavigation"),
     ("AdventureProgressMgr", "OwnsWing", "NativeRunModes", "OwnsWing"),
     ("AdventureProgressMgr", "OwnsOneOrMoreAdventureWings", "NativeRunModes", "OwnsOneOrMoreWings"),
     ("AdventureProgressMgr", "IsWingEventActive", "NativeRunModes", "WingEventActive"),
@@ -2053,11 +2069,27 @@ try
     int leave = At(back, "NativeModesMenu.Open");
     if (!back.Contains("AdventureDungeonCrawlDisplay.Get") || showing < 0 || mat < showing || leave < mat)
         failures.Add("Dungeon Run: the navigation Back handler must ask for the run screen and its play mat's state before it leaves for the Modes screen");
-    // The run screen's own Back leaves without the client's navigation, which is what pops the display's handler off its
-    // stack: a destroyed display that keeps its handler there answers false forever and blocks every Back under it (#494).
-    var forget = Body(Method(pluginMetadata, "NativeRunModes", "ForgetDisplayNavigation"));
-    if (!forget.Contains("AdventureDungeonCrawlDisplay.Get") || !forget.Contains("Navigation.RemoveHandler"))
-        failures.Add("Dungeon Run: the display's OnDestroy must drop the run screen's stranded Back handler from the navigation stack (#494)");
+    // Both desktop Back buttons rely on the same client stack. The teardown hooks remove the original static delegates.
+    foreach (var (owner, callback) in new[] {
+        ("AdventureDungeonCrawlDisplay", "OnNavigateBack"),
+        ("AdventureDungeonCrawlDisplay", "OnNavigateBackFromCurrentLoadoutState"),
+        ("GuestHeroPickerTrayDisplay", "OnNavigateBack")
+    })
+    {
+        var handler = MethodSignature(gameMetadata, owner, callback, Array.Empty<string>(), "Boolean", signatures);
+        if ((handler.Attributes & MethodAttributes.Static) == 0)
+            failures.Add(owner + "." + callback + " must be a static Back handler (#494)");
+    }
+    if (!File.ReadLines(manifestPath).Contains("M\tAssembly-CSharp\tAdventureDungeonCrawlDisplay\tOnNavigateBackFromCurrentLoadoutState\tSystem.Boolean()"))
+        failures.Add("Dungeon Run: the loadout Back delegate needs an exact client binding (#494)");
+    if (Body(Method(pluginMetadata, "NativeRunModes", "ForgetDisplayNavigation")).Count(call => call == "Navigation.RemoveHandler") != 2
+        || !Body(Method(pluginMetadata, "NativeRunModes", "ForgetGuestPickerNavigation")).Contains("Navigation.RemoveHandler"))
+        failures.Add("Dungeon Run: teardown must remove both crawl handlers and the guest picker handler (#494)");
+    if (!Calls(game, gameMetadata, Method(gameMetadata, "AdventureChooserTray", "Start")).Contains(("Navigation", "PushUnique"))
+        || !Calls(game, gameMetadata, Method(gameMetadata, "AdventureChooserTray", "OnBackButton")).Contains(("Navigation", "GoBack"))
+        || !Calls(game, gameMetadata, Method(gameMetadata, "AdventureChooserTray", "OnNavigateBack")).Contains(("AdventureChooserTray", "BackToGameModes"))
+        || !Calls(game, gameMetadata, Method(gameMetadata, "AdventureLocationSelectBook", "OnBackButtonPress")).Contains(("Navigation", "GoBack")))
+        failures.Add("Solo Adventures: the desktop chooser and chapter book must use the native Back stack (#494)");
     // The client reads Retire support once to wire the click and again when it shows the resumed run.
     const string retireGetter = "AdventureDataDbfRecord.get_DungeonCrawlIsRetireSupported";
     List<string> DisplayCalls(string name) => IlCalls.Calls(game.GetMethodBody(Method(gameMetadata, "AdventureDungeonCrawlDisplay", name).RelativeVirtualAddress).GetILBytes(), gameMetadata);

@@ -9,11 +9,72 @@ using System.Linq;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Identity;
 using SabberStoneCore.Model;
+using SabberStoneCore.Model.Entities;
+using EngineGame = SabberStoneCore.Model.Game;
 
 internal static class HeistCatalog
 {
     internal const string Id = "dalaran-heist";
     private const string Bob = "dala-boss-99h", Bartendotron = "dala-boss-98h";
+
+    private static readonly (string Hero, int Subkey, string First, string Second)[] PowerProgress = {
+        ("DALA_Squeamlish", 314, "choose-one", "hero-attack"),
+        ("DALA_Barkeye", 316, "secrets", "beasts"),
+        ("DALA_Rakanishu", 318, "elementals", "frozen-minions"),
+        ("DALA_George", 320, "weapons", "shields-lost"),
+        ("DALA_Kriziki", 322, "health-restored", "spells"),
+        ("DALA_Eudora", 324, "pirates", "draws"),
+        ("DALA_Vessina", 326, "totems", "overload"),
+        ("DALA_Tekahn", 328, "hero-powers", "demons"),
+        ("DALA_Chu", 330, "minion-hits", "armor"),
+    };
+
+    private static void PopulateSaveData(Dictionary<int, long[]> values, RunDifficulty difficulty, bool previewIdle,
+        Func<string, string, long> progress, Func<string, string[]> previewChapterBosses, Func<string, int> dbf)
+    {
+        foreach (var (hero, subkey, first, second) in PowerProgress)
+        {
+            values[subkey] = new[] { progress(hero, first) };
+            values[subkey + 1] = new[] { progress(hero, second) };
+        }
+    }
+
+    private static void Settle(EngineGame game, int startingCheckpointHealth, ref RunFightResult result,
+        ref int? bossHealth, List<RunDeckEdit> edits, out IReadOnlyDictionary<string, long> counters)
+    {
+        counters = null;
+        if (result != RunFightResult.Won && result != RunFightResult.Lost
+            || game.Player2.Hero.Card.Id == "DALA_BOSS_99h" || game.Player2.Hero.Card.Id == "DALA_BOSS_98h") return;
+
+        var player = game.Player1;
+        var query = game.HistoryFacts.Query;
+        var plays = player.PlayHistory;
+        var summons = query.Summons().Where(f => f.ControllerId == player.Id).ToArray();
+        var events = query.Events<HeistProgressFact>().ToArray();
+        long Summoned(Race race) => summons.Count(f => f.Races.Contains(race) || f.Races.Contains(Race.ALL));
+        long Total(HeistProgressKind kind) => events.Where(f => f.Kind == kind).Sum(f => (long)f.Amount);
+        counters = new Dictionary<string, long> {
+            ["choose-one"] = plays.Count(play => play.SourceCard?.ChooseOne == true),
+            ["hero-attack"] = Total(HeistProgressKind.HeroAttack),
+            ["secrets"] = plays.Count(play => play.SourceCard?.IsSecret == true),
+            ["beasts"] = Summoned(Race.BEAST),
+            ["elementals"] = Summoned(Race.ELEMENTAL),
+            ["frozen-minions"] = query.KeywordsApplied().Count(f => f.Keyword == HistoryKeyword.Frozen
+                && f.SourceControllerId == player.Id && game.IdEntityDic.TryGetValue(f.TargetId, out var target) && target is Minion),
+            ["weapons"] = Total(HeistProgressKind.WeaponEquipped),
+            ["shields-lost"] = Total(HeistProgressKind.DivineShieldLost),
+            ["health-restored"] = Total(HeistProgressKind.HealthRestored),
+            ["spells"] = query.Casts().Count(f => f.ControllerId == player.Id && f.Outcome == HistoryCastOutcome.Completed),
+            ["pirates"] = Summoned(Race.PIRATE),
+            ["draws"] = Total(HeistProgressKind.CardDrawn),
+            ["totems"] = Summoned(Race.TOTEM),
+            ["overload"] = player.OverloadThisGame,
+            ["hero-powers"] = query.PlayerActions().Count(f => f.ControllerId == player.Id && f.Kind == HistoryPlayerActionKind.HeroPower),
+            ["demons"] = Summoned(Race.DEMON),
+            ["minion-hits"] = query.Damage().Count(f => f.SourceControllerId == player.Id && f.VictimType == CardType.MINION && f.Amount > 0),
+            ["armor"] = query.ArmorGains().Where(f => f.ControllerId == player.Id).Sum(f => (long)f.Amount),
+        };
+    }
 
     private static StreamReader Open(string name) =>
         new StreamReader(typeof(Cards).Assembly.GetManifestResourceStream("SoloStone.Heist." + name)
@@ -29,8 +90,12 @@ internal static class HeistCatalog
     private static string Slug(string id) => id.ToLowerInvariant().Replace('_', '-');
 
     // Load the authored lists into the same definition parser and admission path as the other campaigns.
-    internal static void Populate(IDictionary<string, object> root)
+    internal static void Populate(RunDefinition definition, IDictionary<string, object> root)
     {
+        definition.SuppressNonCombatCounters = true;
+        definition.PopulateClientSaveData = PopulateSaveData;
+        definition.SettleMatch = Settle;
+
         var chapters = NpcWorldJson.List(root, "chapters").Cast<object>().Select(NpcWorldJson.Object).ToArray();
         var pools = new Dictionary<(int Chapter, int Round), string[]>();
         var treasures = new Dictionary<string, object>();

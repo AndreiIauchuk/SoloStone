@@ -230,6 +230,16 @@ internal static class MasteryChecks
         Check(counts["CORE_CS2_029"] == 1 && !counts.ContainsKey("TLC_460"), "Casual/sideboard eligibility");
         var separate = LocalCardMastery.WinCounts(new[] { Win("CORE_CS2_029"), Win("CS2_029") });
         Check(separate.Count == 2 && separate.Values.All(w => w == 1), "Core/original tracks collapsed");
+        // #730: Wild Ranked ("wild") and Classic Ranked ("classic") wins earn mastery like Standard Ranked
+        foreach (string mode in new[] { "Ranked", null, CasualRules.WildRanked, CasualRules.ClassicRanked,
+            CasualRules.WildMode, CasualRules.ClassicMode, "casual" }) {
+            var match = Win("CORE_CS2_029"); match.Mode = mode;
+            Check(LocalCardMastery.WinCounts(new[] { match })["CORE_CS2_029"] == 1, "eligible mode counted: " + (mode ?? "null"));
+        }
+        foreach (string mode in new[] { "Test" }) {
+            var match = Win("CORE_CS2_029"); match.Mode = mode;
+            Check(LocalCardMastery.WinCounts(new[] { match }).Count == 0, "ineligible mode excluded: " + mode);
+        }
     }
 
     private static void Ownership()

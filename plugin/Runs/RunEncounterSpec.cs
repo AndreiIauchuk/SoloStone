@@ -89,7 +89,7 @@ public static class RunEncounterSpec
             ForceFirstPlayer = boss.FirstPlayer.HasValue,
             MissionId = encounter.Mission > 0 ? encounter.Mission : definition.ScenarioFor(encounter.ChapterId, encounter.Difficulty),
             BoardId = encounter.Boss.BoardId > 0 ? encounter.Boss.BoardId : definition.Client.Board,
-            NpcCardBack = definition.Client.BossCardBack,
+            NpcCardBack = definition.Client.BossCardBackFor(encounter.Difficulty),
             Coop = encounter.Boss.Coop,
         };
 #if ENGINE_SOURCE

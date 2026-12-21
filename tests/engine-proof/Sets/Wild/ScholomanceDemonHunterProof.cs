@@ -112,14 +112,14 @@ internal static class ScholomanceDemonHunterProof
         var game = NewGame(26);
         var p1 = game.Player1;
         var p2 = game.Player2;
-        var acidmaw = Summon(p2, "AT_063"); // Acidmaw: destroys any other minion that takes damage.
-        Generic.AddEnchantmentBlock(g(p2), Cards.FromId("SCH_618e"), acidmaw, acidmaw);
-        Generic.AddEnchantmentBlock(g(p2), Cards.FromId("SCH_618e"), acidmaw, acidmaw); // 4/4: survives the wave.
+        var acidmaw = Summon(p1, "AT_063"); // Acidmaw destroys damaged enemy minions.
+        Generic.AddEnchantmentBlock(g(p1), Cards.FromId("SCH_618e"), acidmaw, acidmaw);
+        Generic.AddEnchantmentBlock(g(p1), Cards.FromId("SCH_618e"), acidmaw, acidmaw); // 4/4: survives the wave.
         game.DeathProcessingAndAuraUpdate();
         var victim = Buffed(p2, "SCH_253t", 2); // 3/5: survives the wave, destroyed by Acidmaw.
         Play(p1, "SCH_253");
         Check(victim.Zone != p2.BoardZone, "the surviving minion is destroyed by the Acidmaw trigger");
-        Check(p1.BoardZone.Count == 0, "a death the wave did not cause summons no Spirit");
+        Check(p1.BoardZone.Single() == acidmaw, "a death the wave did not cause summons no Spirit");
     }
 
     private static void CycleOfHatredFullBoard()

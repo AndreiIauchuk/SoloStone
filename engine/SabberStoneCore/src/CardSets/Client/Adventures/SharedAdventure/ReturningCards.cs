@@ -138,8 +138,9 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
             {
                 PowerTask = new CustomTask((g, c, s, t, stack) =>
                 {
-                    List<IPlayable> run = TavernRunDeckCards(c);
-                    if (run.Count > 0) TavernRunBuff(c, s, run[g.Random.Next(run.Count)], "DALA_903e");
+                    var eligible = TavernRunDeckCards(c).Where(card => TavernRunDeckCost(c, card) > 0).ToArray();
+                    if (eligible.Length > 0)
+                        TavernRunBuff(c, s, eligible[g.Random.Next(eligible.Length)], "DALA_903e", revealTarget: true);
                 })
             }));
             cards.Add("DALA_903e", new CardDef(new Power { Enchant = new Enchant(Effects.SetCost(0)) }));
@@ -231,7 +232,8 @@ namespace SabberStoneCore.CardSets.Client.Adventures.SharedAdventure
             // [DALA_914] The Upper Hand (1) — Look at four spells from your deck. Reduce the cost of one by (3) for this run.
             cards.Add("DALA_914", new CardDef(new Power
             {
-                PowerTask = TavernDeckSpellChoice("adventure/DALA_914/v1", (g, c, s, card) => TavernRunBuff(c, s, card, "DALA_914e"))
+                PowerTask = TavernDeckSpellChoice("adventure/DALA_914/v1",
+                    (g, c, s, card) => TavernRunBuff(c, s, card, "DALA_914e", revealTarget: true))
             }));
             cards.Add("DALA_914e", new CardDef(new Power { Enchant = new Enchant(Effects.ReduceCost(3)) }));
         }

@@ -12,15 +12,15 @@ internal static class RaptorHeraldProof
                 var filter = OfflinePoolFilter.Discover(type: CardType.MINION, race: Race.BEAST);
                 GiftedDiscoverProof.Exercise(g.Seed, id, new[] { CardClass.ROGUE }, filter);
                 foreach (bool kindred in new[] { false, true })
-                foreach (string gift in new[] { "EDR_100t1", "EDR_100t2", "EDR_100t8" })
+                foreach (var (beast, gift) in new[] { ("TIME_601", "EDR_100t1"), ("TIME_601", "EDR_100t2"),
+                    ("TIME_601", "EDR_100t8"), ("TLC_248", "EDR_100t2") })
                 {
                     var game = GiftedDiscoverProof.New(g.Seed, CardClass.HUNTER); var owner = game.Player1;
                     if (kindred) { Play(game, owner, "CS2_171"); End(game); End(game); }
                     else Play(game, owner, "CS2_171");
-                    // Arrow Retriever is an admitted 2-cost 3/1 Beast with no cost aura; all three gifts are eligible.
                     var xml = OfflinePoolFixtures.Catalog();
                     var rows = xml.Root.Element("Members");
-                    rows.ReplaceNodes(rows.Elements("Card").Single(r => (string)r.Attribute("cardId") == "TIME_601"));
+                    rows.ReplaceNodes(rows.Elements("Card").Single(r => (string)r.Attribute("cardId") == beast));
                     xml.Root.Element("Dependencies").RemoveNodes();
                     var installed = game.OfflinePools;
                     var property = typeof(Game).GetProperty(nameof(Game.OfflinePools));
@@ -35,9 +35,10 @@ internal static class RaptorHeraldProof
                     Core2026Proof.Check(source.AttackDamage == 4 && source.BaseHealth == 2 && source.IsRace(Race.BEAST), "pinned 4/2 Beast");
                     var offers = GiftedDiscoverProof.Offers(game, id, filter);
                     int index = 0;
-                    Core2026Proof.Check(offers.Length == 1 && offers[0].Card.Id == "TIME_601", "fixed admitted Beast cost fixture");
+                    Core2026Proof.Check(offers.Length == 1 && offers[0].Card.Id == beast, "fixed admitted Beast cost fixture");
                     GiftedDiscoverProof.Pair(game, offers[index], gift);
                     int chosenId = offers[index].Id, baseCost = offers[index].Card.Cost;
+                    if (beast == "TLC_248") Core2026Proof.Check(baseCost == 11, "Ultragigasaur has printed Cost 11");
                     PoolPilotProof.Resume(game, next => {
                         GiftedDiscoverProof.Choose(next, offers, index);
                         var chosen = next.IdEntityDic[chosenId];

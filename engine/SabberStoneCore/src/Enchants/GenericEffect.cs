@@ -431,10 +431,15 @@ namespace SabberStoneCore.Enchants
 				}
 			}
 
-			if (entity is Character)
-				base.Apply(entity, @operator, value);
-			else
-				new Effect(Enums.GameTag.ATK, @operator, value).ApplyTo(entity);
+            if (entity is Character)
+            {
+                var hero = entity as Hero;
+                int previous = hero?.AttackWithoutWeapon ?? 0;
+                base.Apply(entity, @operator, value);
+                hero?.RecordHeistAttackGain(previous);
+            }
+            else
+                new Effect(Enums.GameTag.ATK, @operator, value).ApplyTo(entity);
 		}
 
 		public override void Remove(Playable entity, EffectOperator @operator, int value)
@@ -463,8 +468,13 @@ namespace SabberStoneCore.Enchants
 		{
 			// An ATK aura has a slot only on characters and weapons; a spell or Location's AuraEffects has no
 			// ATK index, so skip instead of indexing past it.
-			if (entity is Character || entity is Weapon)
-				base.ApplyAura(entity, @operator, value);
+            if (entity is Character || entity is Weapon)
+            {
+                var hero = entity as Hero;
+                int previous = hero?.AttackWithoutWeapon ?? 0;
+                base.ApplyAura(entity, @operator, value);
+                hero?.RecordHeistAttackGain(previous);
+            }
 		}
 
 		public override void RemoveAura(Playable entity, EffectOperator @operator, int value)

@@ -337,6 +337,35 @@ internal static partial class HistoryShapeProof
             "Deathrattle keyword does not exempt per-missile POWER continuations or different hit targets");
         Console.WriteLine("PASS history-shape SplitDistinctActivations");
     }
+
+    internal static void HandSpawn()
+    {
+        foreach (bool opponent in new[] { false, true })
+        {
+            var spawn = Seed();
+            int owner = opponent ? 2 : 1;
+            var zola = Start(3, 20, 22);
+            zola.PowerStart.SubOption = -1;
+            Feed(spawn, Full(20, "CORE_LOOT_516", owner: owner), Full(22, "CS2_182", owner: owner), zola,
+                Full(21, opponent ? "" : "CS2_182", opponent ? CardType.INVALID : CardType.MINION, Zone.HAND, owner), End());
+            spawn.Finish();
+            Check(spawn.Findings.Count == 0, "retail Zola POWER keeps its chosen target and creates a HAND card without TARGET metadata");
+        }
+
+        var extraArms = Seed();
+        var impactSlot = Start(3, 20, 11);
+        impactSlot.PowerStart.SubOption = -1;
+        var spawnSlot = Start(3, 20, 11);
+        spawnSlot.PowerStart.EffectIndex = 1;
+        spawnSlot.PowerStart.SubOption = -1;
+        Feed(extraArms, Full(20, "BOT_219", CardType.SPELL, Zone.GRAVEYARD),
+            impactSlot, End(), spawnSlot, Full(21, "BOT_219t", CardType.SPELL, Zone.HAND), End());
+        extraArms.Finish();
+        Check(extraArms.Findings.Count == 1 && extraArms.Findings[0].Rule == "TARGET_META",
+            "Extra Arms impact slot requires TARGET while its hand-spawn slot does not");
+        Console.WriteLine("PASS history-shape: both Zola views and Extra Arms spawn slot");
+    }
+
     private static void Synthetic()
     {
         var good = Seed();
@@ -355,6 +384,8 @@ internal static partial class HistoryShapeProof
             Show(16, "CS2_182", Zone.GRAVEYARD));
         good.Finish();
         Check(good.Findings.Count == 0, "retail targeted/attack/heal/AoE/repeated-hit/mill stream has zero findings");
+
+        HandSpawn();
 
         var hand = Seed();
         Feed(hand, Full(20, "CS2_182", zone: Zone.HAND), Start(target: 0),

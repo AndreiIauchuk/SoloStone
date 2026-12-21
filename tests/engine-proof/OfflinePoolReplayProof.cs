@@ -124,7 +124,7 @@ internal static class OfflinePoolReplayProof
         // recording cannot reproduce its legal actions after a card printing changes.
         var legacy = new GameRecord { Id = "legacy-pool-replay", Suite = record.Suite, Player = record.Player,
             Opponent = record.Opponent, Seed = record.Seed };
-        Simulation.Finish(legacy, Simulation.Run(legacy, frozenRandomPools: true));
+        Simulation.Finish(legacy, Simulation.Run(legacy, frozenRandomPools: true, legacyPoolReplay: true));
         legacy.ReplaySchema = 2; legacy.PoolPolicyVersion = null; legacy.PoolManifestHash = null;
         var legacyGame = Simulation.Create(legacy, replay: true);
         foreach (var game in new[] { legacyGame, legacyGame.CloneExact(), legacyGame.CloneForSimulation(91), Game.LoadSnapshot(legacyGame.SaveSnapshot()) })

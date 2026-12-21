@@ -191,6 +191,9 @@ namespace SabberStoneCore.Enchants
 		/// </summary>
 		public void ApplyAuraTo(IPlayable playable, int sourceId = 0)
 		{
+            if (playable is Unknown) return;
+            var attackHero = Tag == GameTag.ATK ? playable as Hero : null;
+            int previousHeroAttack = attackHero?.AttackWithoutWeapon ?? 0;
             var windfuryHero = Tag == GameTag.WINDFURY ? playable as Hero : null;
             int previousAttackLimit = windfuryHero?.AttackLimit ?? 1;
             var megaMinion = Tag == GameTag.MEGA_WINDFURY ? playable as Minion : null;
@@ -258,6 +261,7 @@ namespace SabberStoneCore.Enchants
                 gainer.UpdateAttackReadinessAfterKeywordGain();
             else if (!hadAttackKeyword && Tag == GameTag.WINDFURY && playable is Minion windfury)
                 windfury.UpdateAttackReadinessAfterWindfuryGain();
+            attackHero?.RecordHeistAttackGain(previousHeroAttack);
             windfuryHero?.UpdateAttackReadinessAfterAttackLimitChange(previousAttackLimit);
             if (megaMinion != null && megaMinion.NumAttacksThisTurn > 0 &&
                 previousMinionLimit != Actions.CombatRules.AttackLimit(megaMinion))
@@ -326,6 +330,7 @@ namespace SabberStoneCore.Enchants
 		/// </summary>
 		public void RemoveAuraFrom(IPlayable playable, int sourceId = 0)
 		{
+            if (playable is Unknown) return;
             var windfuryHero = Tag == GameTag.WINDFURY ? playable as Hero : null;
             int previousAttackLimit = windfuryHero?.AttackLimit ?? 1;
             var megaMinion = Tag == GameTag.MEGA_WINDFURY ? playable as Minion : null;

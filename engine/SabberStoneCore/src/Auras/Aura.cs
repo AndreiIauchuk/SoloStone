@@ -553,6 +553,7 @@ namespace SabberStoneCore.Auras
 					(id, idDict, effs) =>
 					{
 						IPlayable entity = idDict[id];
+						if (entity is Unknown) return;
 						for (int i = 0; i < effs.Length; i++)
 							effs[i].RemoveAuraFrom(entity, _ownerId);
 						// Hand glow flags carry no enchantment actor: publish the cleared value or the client keeps
@@ -575,6 +576,7 @@ namespace SabberStoneCore.Auras
 					(id, ownerId, idDict) =>
 					{
 						IPlayable entity = idDict[id];
+						if (entity is Unknown) return;
 						for (int i = entity.AppliedEnchantments.Count - 1; i >= 0; i--)
 							if (entity.AppliedEnchantments[i].Creator.Id == ownerId)
 								entity.AppliedEnchantments[i].Remove();
@@ -604,6 +606,7 @@ namespace SabberStoneCore.Auras
 		{
 			if (!AppliedEntityIdCollection.Remove(entity.Id))
 				return;
+			if (entity is Unknown) return;
 
 			for (int i = 0; i < Effects.Length; i++)
 			{
@@ -665,7 +668,7 @@ namespace SabberStoneCore.Auras
 		/// </summary>
 		private void Apply(IPlayable entity)
 		{
-			if (entity is Minion dormant && dormant.Untouchable) return;
+			if (entity is Unknown || entity is Minion dormant && dormant.Untouchable) return;
             if (entity != null && AppliedEntityIdCollection.Contains(entity.Id)) return;
 			if (entity == null)
 				throw new ArgumentNullException();

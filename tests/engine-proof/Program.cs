@@ -24,6 +24,8 @@ if (args.Contains("--pinned-replays-only")) { PinnedReplayEngineProof.Run(); ret
 if (args.Contains("--canonical-policy-only")) { CanonicalPolicyChecks.Run(); return; }
 if (args.Contains("--shadow-trial-only")) { ShadowTrialProof.Run(); return; }
 if (args.Contains("--card-facts-only")) { CardFactsProof.Run(); return; }
+if (args.Contains("--issue-698")) { StandardSetsProof.Run(selectedProofs: new Action[] { HellraiserProof.Run, UltragigasaurProof.Run, RaptorHeraldProof.Run }); return; }
+if (args.Contains("--wild-printings-only")) { WildPrintingProof.Run(); return; }
 if (args.Contains("--attack-trigger-cards-only")) { AttackTriggerSweepProof.PositiveControls(); return; }
 if (args.Contains("--attack-trigger-inventory-only")) { AttackTriggerSweepProof.Inventory(); return; }
 if (args.Contains("--core-card-proofs-only")) { Core2026Proof.CardProofs(); return; }
@@ -147,6 +149,7 @@ if (args.Contains("--time-travel-s2-only")) { StandardSetsProof.Run(timeTravelS2
 if (args.Length > 0 && args[0] == "--split-effects-only") { SplitEffectProof.Run(args.Length > 1 ? args[1] : null); return; }
 
 if (args.Contains("--pool-caches-only")) { PoolCacheIsolationProof.Run(); return; }
+if (args.Contains("--discover-flat-only")) { DiscoverFlatWeightProof.Run(); return; }
 if (args.Contains("--match-random-pools-only")) { MatchRandomPoolProof.Run(); return; }
 if (args.Contains("--match-random-regressions-only")) { MatchRandomRegressionProof.Run(); return; }
 if (args.Contains("--match-random-percard-only")) { MatchRandomSamplerProof.PerCardOnly(); return; }
@@ -516,6 +519,7 @@ OfflinePoolReplayProof.Run();
 LegacyPoolEligibilityProof.Run();
 OfflinePoolLegacyCompatibilityProof.Run();
 PoolCacheIsolationProof.Run();
+DiscoverFlatWeightProof.Run();
 MatchRandomPoolProof.Run();
 GenerationBansProof.Run();
 MatchRandomRegressionProof.Run();
@@ -681,6 +685,7 @@ DeathKnightRulesProof.Run();
 CorpseProof.Run();
 TokenMetadataProof.Run();
 CardFactsProof.RunWithoutClient();
+WildPrintingProof.Run();
 CoreReprintsProof.Run();
 Core2026Proof.Run();
 ForcedAttackBudgetProof.Run();

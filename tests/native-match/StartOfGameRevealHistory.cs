@@ -63,6 +63,7 @@ internal static partial class Program
         SogMugZeeSingleBranches();
         SogSkipMulligan();
         SogHandAndMulliganCases();
+        SogLegacyCards();
         SogOrderAndLifecycle();
         SogEngineParity();
         SogNoSourceBaseline();
@@ -85,12 +86,13 @@ internal static partial class Program
             "post-mulligan real effect must follow native busy barrier");
     }
 
-    private static (NativeMatch Match, Capture Capture) SogStart(string[] own, string[] bot, int seed = 23, bool humanFirstMulligan = false, int firstPlayer = 1)
+    private static (NativeMatch Match, Capture Capture) SogStart(string[] own, string[] bot, int seed = 23,
+        bool humanFirstMulligan = false, int firstPlayer = 1, string hero = "HERO_01", bool wild = false)
     {
         string[] Deck(string[] ids) {
             var expanded = FabledRules.ExpandForDeckbuilding(ids).ToArray();
             // Weapons let Mug'Zee satisfy both predicates; cheap minions let Chef qualify.
-            string filler = ids.Contains("JAIL_800") ? "CS2_106" : "CS2_231";
+            string filler = ids.Contains("JAIL_800") ? "CS2_106" : ids.Contains("GIL_826") ? "CS2_189" : "CS2_231";
             return expanded.Concat(Enumerable.Repeat(filler, 30 - expanded.Length)).ToArray();
         }
         var capture = new Capture();
@@ -104,11 +106,11 @@ internal static partial class Program
                 opening.PowerHistory.Full.AddRange(match.Game.PowerHistory.Full);
                 opening.PowerHistory.Last.AddRange(match.Game.PowerHistory.Last);
             }
-        }, Cards.FromId("HERO_01"), Enumerable.Repeat(Cards.FromId("CS2_231"), 30), seed);
+        }, Cards.FromId(hero), Enumerable.Repeat(Cards.FromId("CS2_231"), 30), seed) { IsWild = wild };
         typeof(NativeMatch).GetField("playerCards", BindingFlags.Instance | BindingFlags.NonPublic)
             .SetValue(match, Deck(own).Select(Cards.FromId).ToList());
         typeof(NativeMatch).GetField("opponentDeck", BindingFlags.Instance | BindingFlags.NonPublic)
-            .SetValue(match, new LocalDeck("Start of Game fixture", "HERO_01", Deck(bot)));
+            .SetValue(match, new LocalDeck("Start of Game fixture", hero, Deck(bot)));
         match.Start();
         if (firstPlayer == 2) {
             // NativeMatch fixes StartPlayer=1. Project a real engine opening for the other first-player order.
@@ -175,6 +177,7 @@ internal static partial class Program
             case "JAIL_384": case "EDR_845": return (3, 1);
             case "EDR_000": return (4, 0);
             case "JAIL_860": case "CS3_035": return (2, 0);
+            case "GIL_692": case "GIL_826": case "KAR_096": return (2, 0);
             case "TIME_020": return (2, 1);
             case "TIME_875t": return (1, 0);
             default: return (-1, -1);
@@ -533,6 +536,63 @@ internal static partial class Program
                 if (replace) Check(TagValue(reveals.Single().ShowEntity.Tags, GameTag.ZONE) == (int)EngineZone.DECK, "mulligan reject uses boundary DECK");
             }
             Check(found, "could not find deterministic opening-hand source fixture");
+        }
+    }
+
+    private static void SogLegacyCards()
+    {
+        foreach (string card in new[] { "GIL_692", "GIL_826", "KAR_096" })
+        foreach (bool enemy in new[] { false, true })
+        {
+            var covered = new HashSet<EngineZone>();
+            for (int seed = 1; seed <= 40 && covered.Count < 2; seed++)
+            {
+                var (match, capture) = SogStart(enemy ? Array.Empty<string>() : new[] { card },
+                    enemy ? new[] { card } : Array.Empty<string>(), seed, hero: "HERO_11", wild: true);
+                var source = match.Game.IdEntityDic.Values.Single(e => e[StartOfGameRules.Pending] == 1);
+                if (!covered.Add(source.Zone.Type)) continue;
+                var owner = source.Controller;
+                SogComplete(match, capture, !enemy && source.Zone.Type == EngineZone.HAND ? new List<int> { source.Id } : null);
+                Check(SogResolvedSources(match).SequenceEqual(new[] { source.Id }), card + " resolves once");
+                SogAssertPresentation(match, capture, new[] { source.Id });
+
+                var history = SogHistory(capture);
+                var body = SogBody(history, history.FindIndex(SogEffect));
+                switch (card)
+                {
+                    case "GIL_692":
+                        Check(owner.Hero.HeroPower.Cost == 1 && body.Any(x => SogTag(x, owner.Hero.HeroPower.Id, GameTag.COST, 1)),
+                            "Genn discounts Ghoul Charge inside the 968 block");
+                        break;
+                    case "GIL_826":
+                        Check(owner.Hero.HeroPower.Card.Id == "HERO_11bp2"
+                            && body.Any(x => x.HasFullEntity && x.FullEntity.Name == "HERO_11bp2"),
+                            "Baku upgrades Ghoul Charge inside the 968 block");
+                        break;
+                    case "KAR_096":
+                        var generated = body.Where(x => x.HasFullEntity && TagValue(x.FullEntity.Tags, GameTag.ZONE) == (int)EngineZone.DECK).ToArray();
+                        Check(generated.Length == 5 && generated.All(x => x.FullEntity.Name.Length == 0
+                            && TagValue(x.FullEntity.Tags, GameTag.CONTROLLER) == owner.PlayerId),
+                            "Malchezaar admits five anonymous deck cards inside the 968 block");
+                        var identities = generated.Select(x => match.Game.IdEntityDic[x.FullEntity.Entity].Card.Identity).Distinct().Count();
+                        Check(identities == 5, "Malchezaar generates five distinct Legendary identities");
+                        break;
+                }
+                var faults = NativeAdmission.ValidatePackets(capture.HistorySnapshots().Select(packet => packet.List));
+                Check(faults.Count == 0, card + " fails native admission: " + string.Join(", ", faults));
+            }
+            Check(covered.SetEquals(new[] { EngineZone.DECK, EngineZone.HAND }), card + " covers deck and opening hand for each seat");
+        }
+        // Wild seed 110 previously hit two printings of the same Legendary (AT_123 + CORE_AT_123).
+        {
+            var (match, capture) = SogStart(new[] { "KAR_096" }, Array.Empty<string>(), seed: 110, hero: "HERO_11", wild: true);
+            SogComplete(match, capture, null);
+            var history = SogHistory(capture);
+            var body = SogBody(history, history.FindIndex(SogEffect));
+            var generated = body.Where(x => x.HasFullEntity && TagValue(x.FullEntity.Tags, GameTag.ZONE) == (int)EngineZone.DECK).ToArray();
+            Check(generated.Length == 5
+                && generated.Select(x => match.Game.IdEntityDic[x.FullEntity.Entity].Card.Identity).Distinct().Count() == 5,
+                "Malchezaar Wild seed 110 deduplicates Legendary printings by Card.Identity");
         }
     }
 

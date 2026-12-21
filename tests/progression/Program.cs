@@ -2,6 +2,13 @@ using System.Reflection;
 using System.Xml.Serialization;
 using SabberStoneCore.Model;
 
+if (args.SequenceEqual(new[] { "--wild-printings-only" }))
+{
+    ReviewRegressions.WildPrintings();
+    Console.WriteLine("PASS Wild Hall of Fame availability and reprint limits");
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--deck-premium-owner-save")
 {
     DeckPremiumChecks.OwnerSave(args[1]);

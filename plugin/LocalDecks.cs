@@ -67,6 +67,8 @@ public sealed class LocalDeck
     public List<EngineCard> Build()
     {
         if (IsClassic && !ClassicCompatibility.Enabled) throw new InvalidOperationException("Classic is unavailable on this client.");
+        if (IsWild && Id == "custom" && !LocalCardCatalog.WithinCopyLimits(cards))
+            throw new InvalidOperationException("Deck exceeds the playable copy limit across printings.");
         var result = cards.Select(Cards.FromId).ToList();
         if (result.Count != LocalDecks.DeckSize(cards) || result.Any(c => c == null)) throw new InvalidOperationException("Invalid local deck " + Id);
 #if ENGINE_SOURCE
@@ -225,6 +227,8 @@ public static class LocalDecks
         new HashSet<string>(LocalCardCatalog.Current.Where(card => card.Collectible && !HiddenClassicCard(card.Id))
             .Select(card => card.Id), StringComparer.Ordinal));
     internal static bool IsWildCollectionCard(string id) => id != null && (legacyIds.Value.Contains(id) || IsAdmittedWildCard(id));
+    internal static IEnumerable<EngineCard> HallOfFameCollectionCards => LocalCardCatalog.Current
+        .Where(card => card.Set == SabberStoneCore.Enums.CardSet.HOF && IsWildCollectionCard(card.Id));
     public static bool IsLegalWildCard(string id) => id != null && !StoredClassicCard(id)
         && (IsWildCollectionCard(id) || LocalCardCatalog.IsStandardId(id));
     internal static bool WildEnabled => WildCards.Value.Length != 0;
@@ -252,8 +256,6 @@ public static class LocalDecks
             throw new InvalidOperationException("Card is not admitted for Wild play.");
         var allowed = allIds.Distinct(StringComparer.Ordinal).ToArray();
         var deck = CreateCustom(name, hero, ids, PlayerHeroes, allowed, complete, classic: false, wild: true);
-        if (!LocalCardCatalog.WithinCopyLimits(ids))
-            throw new InvalidOperationException("Deck exceeds the playable copy limit across printings.");
         return deck.WithSideboards(rows, complete, allowInactive: true);
     }
     public static IReadOnlyList<LocalDeck> ClassicStarters => ClassicCompatibility.Enabled ? classicStarters.Value : Array.Empty<LocalDeck>();

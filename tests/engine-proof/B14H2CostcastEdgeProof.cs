@@ -106,7 +106,13 @@ internal static class B14H2CostcastEdgeProof
             p.Hero.Damage=0;p.Opponent.Hero.Damage=0;
             var own=Summon(p,id);var enemy=Summon(p.Opponent,id);own.Silence();enemy.HasDivineShield=true;enemy.IsImmune=true;
             Play(g,p,"DREAM_02");Check(own.Damage==0 && enemy.Damage==0,"normal Awakens exempts exact Ysera identities: "+id);
-            Play(g,p,"EDR_846t4");Check(own.Zone==p.GraveyardZone && enemy.Zone==p.Opponent.GraveyardZone,"corrupted Awakening destroys both Yseras through Silence/Shield/Immune: "+id);
+            Play(g,p,"EDR_846t4");Check(own.Zone==p.BoardZone && own.Damage==0 && enemy.Zone==p.Opponent.GraveyardZone,"corrupted Awakening destroys only enemy Ysera through Silence/Shield/Immune, friendly survives: "+id);
+            if(id=="EX1_572")
+            {
+                StandardSetsProof.ParkBoard(p);StandardSetsProof.ParkBoard(p.Opponent);
+                var dormant=Summon(p.Opponent,id);DormantRules.Make(dormant,2,"BT_737e",p.Opponent.Hero);g.AuraUpdate();
+                Play(g,p,"EDR_846t4");Check(dormant.Zone==p.Opponent.BoardZone && dormant.Damage==0,"corrupted Awakening skips Dormant enemy Ysera");
+            }
         }
     }
     private static void DistinctOffers(bool history)

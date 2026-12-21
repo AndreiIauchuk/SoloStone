@@ -100,6 +100,7 @@ internal static partial class Program
         if (args.Contains("--monster-hunt-macos-only")) { ForefatherGuessCosts(); DogWhistleReadiesNextTurn(); return; }
         if (args.Contains("--outland-fx-only")) { NativeMatch.ClockFreeBot = true; OutlandFxHistory(); return; }
         if (args.Contains("--legacy-cthun-ritual-only")) { NativeMatch.ClockFreeBot = true; LegacyCthunRitualHistory(); return; }
+        if (args.Contains("--frozen-clone-cthun-only")) { NpcTurnRunnerTests.FrozenCloneCthun(); return; }
         if (args.Contains("--legacy-tracking-only")) { NativeMatch.ClockFreeBot = true; LegacyTrackingOffers(); return; }
         if (args.Contains("--van-tracking-only")) { NativeMatch.ClockFreeBot = true; VanTrackingOffers(); return; }
         if (args.Contains("--visuals-fx-only"))
@@ -134,6 +135,7 @@ internal static partial class Program
         if (args.Contains("--classic-match-only")) { ClassicMatchProof(); return; }
         if (args.Contains("--local-reconnect-only")) { NativeMatch.ClockFreeBot = true; RubySanctumLocalTimeout(); return; }
         if (args.Contains("--choice-timeout-only")) { NativeMatch.ClockFreeBot = true; TimedChoiceCompletionNative(); return; }
+        if (args.Contains("--forefather-npc-only")) { ForefatherNpcGuessNative(); return; }
         if (args.Contains("--softlock-only")) { NativeMatch.ClockFreeBot = true; ForefatherGuessNative(); AnnouncerRewindDeathKnightNative(); ForefatherFromDiscoverNative(); ForefatherNpcGuessNative(); NpcGuessForcedPicksNative(); NpcGuessTwoHeldNative(); NpcGuessHeldThenHumanGuessNative(); GlimmerrootGuessNative(); TimedChoiceCompletionNative(); return; }
         if (args.Contains("--ledgerline-only")) { NativeMatch.ClockFreeBot = true; NpcWorldIntegrationTests.LedgerlineForefatherGuess(); return; }
         if (args.Contains("--match-event-log-review-only")) { NativeMatch.ClockFreeBot = true; MatchEventLogReview(); return; }

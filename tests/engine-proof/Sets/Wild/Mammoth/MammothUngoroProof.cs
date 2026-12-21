@@ -189,7 +189,7 @@ public static class MammothUngoroProof
             "UNG_011 offers only Secrets");
         var pickedCardId = g.IdEntityDic[p.Choice.Choices[0]].Card.Id;
         AnswerFirstChoice(g, p);
-        Expect(p.HandZone.Count == 1 && p.HandZone[0].Card.Id == pickedCardId, "UNG_011 adds chosen Secret to hand");
+        Expect(p.HandZone.Count == 0 && p.SecretZone.Single().Card.Id == pickedCardId, "UNG_011 casts the chosen Secret");
     }
 
     private static void TestArcanologist()

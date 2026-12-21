@@ -41,7 +41,8 @@ public static class LocalCrafting
         Cards.All.ToDictionary(card => card.Id, StringComparer.Ordinal);
     private static readonly HashSet<string> CraftableIds = new HashSet<string>(
         // Fabled primaries and sideboard owners are ordinary legendaries here (owner 2026-10-30).
-        LocalShop.StandardCollectionCards.Concat(LocalDecks.ClassicCards.Value).Concat(LocalDecks.WildCards.Value).Select(card => card.Id), StringComparer.Ordinal);
+        LocalShop.StandardCollectionCards.Concat(LocalDecks.ClassicCards.Value).Concat(LocalDecks.WildCards.Value)
+            .Concat(LocalDecks.HallOfFameCollectionCards).Select(card => card.Id), StringComparer.Ordinal);
 
     private static readonly HashSet<string> GrantOnlyIds = new HashSet<string>(
         LocalWelcomeGift.HistoricalCardIds, StringComparer.Ordinal);

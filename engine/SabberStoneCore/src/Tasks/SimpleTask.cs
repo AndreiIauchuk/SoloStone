@@ -31,6 +31,9 @@ namespace SabberStoneCore.Tasks
 	{
 		public TaskState State { get; set; } = TaskState.READY;
 
+        // Synchronous entry initialization can write to the current effect's history without opening a new task list.
+        internal virtual bool InlineHistory => false;
+
 		public abstract TaskState Process(in Game game, in Controller controller, in IEntity source,
 			in IPlayable target, in TaskStack stack = null);
 

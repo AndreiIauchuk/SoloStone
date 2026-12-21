@@ -1,3 +1,5 @@
+extern alias TransportFixtures;
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,6 +10,10 @@ using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Config;
 using SabberStoneCore.Tasks.PlayerTasks;
+using SabberStoneCore.Tasks.SimpleTasks;
+using EngineEntity = SabberStoneCore.Model.Entities.Entity;
+using EngineZone = SabberStoneCore.Enums.Zone;
+using TransportFixtures::TransportInvariants;
 
 internal static class NpcTurnRunnerTests
 {
@@ -23,7 +29,76 @@ internal static class NpcTurnRunnerTests
         NativePaths();
         RealGoldenMatches();
         LotusTroublemakerKeepsNpcPlaying();
+        FrozenCloneCthun();
         Console.WriteLine("PASS NpcTurnRunner scheduling, native parity, recording, cancellation, timer and legacy isolation");
+    }
+
+    internal static void FrozenCloneCthun()
+    {
+        var savedPilot = NpcPilots.Factory;
+        try
+        {
+            NpcPilots.Factory = _ => new Pilot();
+            var rig = new NativeRig(NpcCatalog.All[0].DeckId, false);
+            rig.Match.DebugScenario = DebugScenario.Parse("npcPlayNext=OG_280");
+            rig.Match.DebugScenarioLog = rig.Log.Add;
+            var game = rig.Match.Game;
+            var human = game.Player1;
+            var npc = game.Player2;
+            human.BaseMana = 3;
+            human.UsedMana = 0;
+            var secret = EngineEntity.FromCard(human, Cards.FromId("ICC_082"), zone: human.HandZone);
+            Invoke(rig.Match, "Process", PlayCardTask.Spell(human, secret));
+            while (human.HandZone.Count < 8)
+                EngineEntity.FromCard(human, Cards.FromId("CS2_182"), zone: human.HandZone);
+
+            foreach (var card in npc.HandZone.ToArray()) npc.SetasideZone.Add(npc.HandZone.Remove(card));
+            npc.BaseMana = 10;
+            npc.OverloadOwed = 0;
+            new RitualTask(9).Process(game, npc, npc.Hero, null);
+            var cthun = EngineEntity.FromCard(npc, Cards.FromId("OG_280"), zone: npc.HandZone);
+            int damage = human.Hero.Damage;
+            Invoke(rig.Match, "SendHistory", game.PowerHistory.Last);
+            game.PowerHistory.Last.Clear();
+
+            int previousOptions = rig.Match.HumanOptionsId;
+            rig.EndHumanTurn();
+            Check(cthun.Zone == npc.BoardZone && cthun[GameTag.ATK] == 15 && cthun[GameTag.HEALTH] == 15
+                && human.Hero.Damage == damage + 15, "NPC played a 15/15 C'Thun and resolved its Battlecry. Actions "
+                + string.Join(", ", rig.Record.Actions) + ". Trace " + string.Join(" | ", rig.Log.TakeLast(8)));
+            var copies = human.HandZone.Where(card => card.Card.Id == cthun.Card.Id).Select(card => card.Id).ToHashSet();
+            Check(copies.Count == 2 && secret.Zone == human.GraveyardZone, "Frozen Clone adds two copies");
+            Check(game.CurrentPlayer == human && game.State == State.RUNNING && rig.Match.BotFallbacks == 0
+                && rig.Match.HumanOptionsId > previousOptions,
+                "NPC completes turn without fallback");
+
+            var history = new List<PowerHistory>();
+            foreach (string bytes in rig.History)
+            {
+                var packet = new PowerHistory();
+                using var stream = new MemoryStream(Convert.FromBase64String(bytes));
+                packet.Deserialize(stream);
+                history.Add(packet);
+            }
+            var wireCopies = BoardActorInvariant.ClientCards(history).Where(card => card.Card == cthun.Card.Id
+                && card.Controller == human.PlayerId && card.Zone == (int)EngineZone.HAND).Select(card => card.Id);
+            Check(copies.SetEquals(wireCopies), "wire replay ends with both named copies in the human hand");
+            var packets = history.Select(packet => (IReadOnlyList<PowerHistoryData>)packet.List).ToArray();
+            var firstList = packets.Single(packet => packet.Any(row => row.HasPowerStart && row.PowerStart.Source == secret.Id
+                    && row.PowerStart.Type == HistoryBlock.Type.TRIGGER))
+                .SkipWhile(row => !row.HasPowerStart || row.PowerStart.Source != secret.Id
+                    || row.PowerStart.Type != HistoryBlock.Type.TRIGGER)
+                .Skip(1).TakeWhile(row => !row.HasPowerStart && !row.HasPowerEnd && !row.HasSubSpellStart
+                    && !row.HasSubSpellEnd && !(row.HasMetaData && row.MetaData.Type == HistoryMeta.Type.SLUSH_TIME))
+                .Where(row => row.HasTagChange && row.TagChange.Tag == (int)GameTag.ZONE && row.TagChange.Value == (int)EngineZone.HAND)
+                .Select(row => row.TagChange.Entity);
+            Check(copies.IsSubsetOf(firstList), "both copies enter hand in the Frozen Clone reveal's initial task list");
+            Check(!NativeAdmission.ValidatePackets(packets).Any(fault => fault.Rule == "R7"),
+                "Frozen Clone passes native drop admission");
+            Check(BoardActorInvariant.Validate(history).Count == 0, "Frozen Clone passes board actor transport invariants");
+            Console.WriteLine("PASS #723 Frozen Clone copies both C'Thuns and NPC hands turn back");
+        }
+        finally { NpcPilots.Factory = savedPilot; }
     }
 
     // Native host, real golden pilot: a clock that blows the 55 s wall at once reproduces the incident's clock-cut fallback

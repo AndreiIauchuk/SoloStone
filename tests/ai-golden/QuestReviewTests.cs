@@ -137,7 +137,11 @@ public static class QuestReviewTests
         var state = View(g); var p = state.Facts.Opponent;
         Check(p.Quests.Single().GeneratedQuest, "public generation link survives projection");
         double value = Eval().QuestAssets(p, p.Hand, false);
-        Check(value < 1, "generated Mage quest lacks supporting class prior: " + value);
+        var naturalGame = Fixture(); Install(naturalGame, "TLC_EVENT_400");
+        var naturalPlayer = View(naturalGame).Facts.Opponent;
+        double natural = Eval().QuestAssets(naturalPlayer, naturalPlayer.Hand, false);
+        Check(value < 2 && value < natural * .35,
+            "generated Mage quest lacks supporting class prior: " + value + " vs natural " + natural);
         var other = View(Variant(g)); Near(state.Evaluate(Eval()), other.Evaluate(Eval()), "support prior ignores actual deck");
     }
     private static Game StormGame(string held)

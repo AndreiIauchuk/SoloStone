@@ -430,6 +430,45 @@ namespace SabberStoneCore.Model.Entities
 			return new Minion(in controller, this);
 		}
 
+        // Overrides on the old form. Readiness is recomputed by ChangeEntity after the new
+        // definition is bound. Zone, controller, and in-flight combat bookkeeping follow the actor.
+        private static readonly GameTag[] TransformStatusTags = {
+            GameTag.FROZEN, GameTag.SILENCED, GameTag.IMMUNE, GameTag.IMMUNE_WHILE_ATTACKING,
+            GameTag.STEALTH, GameTag.TAUNT, GameTag.DIVINE_SHIELD, GameTag.WINDFURY, GameTag.MEGA_WINDFURY,
+            GameTag.POISONOUS, GameTag.LIFESTEAL, GameTag.REBORN, GameTag.HAS_BEEN_REBORN,
+            GameTag.CHARGE, GameTag.RUSH, GameTag.CANT_ATTACK, GameTag.CANNOT_ATTACK_HEROES,
+            GameTag.CANT_BE_TARGETED_BY_SPELLS, GameTag.CANT_BE_TARGETED_BY_HERO_POWERS,
+            GameTag.CANT_BE_TARGETED_BY_OPPONENTS, GameTag.CANT_BE_FROZEN, GameTag.CANT_BE_SILENCED,
+            GameTag.DEATHRATTLE, GameTag.BATTLECRY, GameTag.INSPIRE, GameTag.SPELLBURST,
+            GameTag.SPELLPOWER, GameTag.ENRAGED, GameTag.TRIGGER_VISUAL, Actions.CombatRules.Tag4128,
+            GameTag.ARMOR, GameTag.HEALTH_MINIMUM, GameTag.DAMAGE, GameTag.NUM_ATTACKS_THIS_TURN,
+            GameTag.DORMANT_AWAKENED_THIS_TURN, Actions.BonusEffects.Keyword1, Actions.BonusEffects.Keyword2
+        };
+
+        internal EntityData CaptureTransformStatus(Card replacement)
+        {
+            EntityData changes = null;
+            foreach (var tag in TransformStatusTags)
+            {
+                if (!_data.TryGetValue(tag, out int oldValue) || oldValue == replacement[tag]) continue;
+                (changes ??= new EntityData())[tag] = replacement[tag];
+            }
+            if (_modifiedImmune == true && replacement[GameTag.IMMUNE] == 0)
+                (changes ??= new EntityData())[GameTag.IMMUNE] = 0;
+            return changes;
+        }
+
+        internal void ClearTransformStatus(Card replacement)
+        {
+            foreach (var tag in TransformStatusTags) _data.Remove(tag);
+            _modifiedImmune = null;
+            // CantAttackHeroes reads an instance tag, normally initialized by the zone-entry trigger.
+            if (replacement[GameTag.CANNOT_ATTACK_HEROES] != 0)
+                _data[GameTag.CANNOT_ATTACK_HEROES] = replacement[GameTag.CANNOT_ATTACK_HEROES];
+            _data.Remove(Actions.BonusEffects.State);
+            Game.OneTurnEffects.RemoveAll(effect => effect.entityId == Id);
+        }
+
         internal void ClearNativeKeywords(bool clearTransformOverrides = true)
         {
             foreach (var tag in new[] { GameTag.DIVINE_SHIELD, GameTag.TAUNT, GameTag.STEALTH,

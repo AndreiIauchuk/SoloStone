@@ -29,8 +29,8 @@ namespace SabberStoneCore.Actions
         }
         internal static bool Replace(ICharacter source, bool forced)
         {
-            if (source.Card.Id != "TID_712" || !source.Controller.BoardZone.Any(m => m.Card.Id == "TID_712" && !m.IsSilenced && !m.IsDead && !m.IsDormant)) return false;
-            var hands = source.Controller.BoardZone.Where(m => (m.Card.Id == "TID_712t" || m.Card.Id == "TID_712t2") && !m.IsDead && !m.IsDormant).ToArray();
+            if (source is not Minion neptulon || neptulon.Card.Id != "TID_712" || neptulon.IsSilenced) return false;
+            var hands = source.Controller.BoardZone.Interactable.Where(m => (m.Card.Id is "TID_712t" or "TID_712t2") && !m.IsDead).ToArray();
             if (hands.Length == 0) return false;
             var target = (ICharacter)source.Game.CurrentEventData.EventTarget;
             source.IsAttacking = false; target.IsDefending = false;
@@ -39,8 +39,10 @@ namespace SabberStoneCore.Actions
                 if (source.NumAttacksThisTurn >= CombatRules.AttackLimit(source)) source.IsExhausted = true;
             }
             foreach (var hand in hands) {
-                if (target.IsDead || target.Zone?.Type != Zone.PLAY || source.Game.State == State.COMPLETE) break;
-                if (hand.Zone == source.Controller.BoardZone && !hand.IsDead && !hand.IsDormant) Force(hand, target);
+                // The active hero has no board-zone object.
+                bool targetInPlay = target is Hero ? target == target.Controller.Hero : target.Zone?.Type == Zone.PLAY;
+                if (target.IsDead || !targetInPlay || source.Game.State == State.COMPLETE) break;
+                if (hand.Zone == source.Controller.BoardZone && !hand.IsDead && !hand.Untouchable) Force(hand, target);
             }
             return true;
         }

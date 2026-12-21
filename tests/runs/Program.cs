@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Config;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model.Entities;
@@ -56,6 +57,7 @@ internal static class Program
         NpcWorldJson.Parser = text => MiniJSON.Json.Deserialize(text);
         var shipped = ShippedDefinitions();
         ReleaseAdmission();
+        HeistProgressChecks.Run(shipped.Single(d => d.Id == HeistCatalog.Id), Check);
         RewardTable(shipped);
         DungeonRunDraft(shipped.Single(d => d.Id == "loot"));
         CurrentPrintings(shipped);
@@ -63,6 +65,7 @@ internal static class Program
         ClassPoolBundles();
         SaveDataProjection();
         PhysicalSlots();
+        RunUpgradesSurviveMulligan();
         BossWeights();
         MonsterHuntFrameworkRules();
         LeagueRevivalRunRules(shipped.Single(d => d.Id == "loe-revival"));
@@ -96,6 +99,12 @@ internal static class Program
         var heist = engines["dalaran-heist"];
         Check(heist.Definition.Boss("dala-boss-75h").Source == "https://hearthstone.wiki.gg/wiki/Commander_Bolan",
             "embedded Bolan deck attributes its wiki source");
+        var tombs = engines["tombs-of-terror"];
+        Check(tombs.Definition.Client.BossCardBack == 178 && tombs.Definition.Client.HeroicBossCardBack == 179
+            && tombs.Definition.Client.BossCardBackFor(RunDifficulty.Normal) == 178
+            && tombs.Definition.Client.BossCardBackFor(RunDifficulty.Heroic) == 179,
+            "tombs: bosses use Titanic Tasks (178), Heroic bosses Tomb Invader (179)");
+        HeistProgressChecks.CheckLoadouts(heist.Admission, Check);
         var powers = new[] {
             ("MAGE", "CS2_034", "HERO_08bp"), ("WARRIOR", "CS2_102", "HERO_01bp"), ("PRIEST", "CS1h_001", "HERO_09bp"),
             ("PALADIN", "CS2_101", "HERO_04bp"), ("DRUID", "CS2_017", "HERO_06bp"), ("HUNTER", "DS1h_292", "HERO_05bp"),
@@ -128,6 +137,11 @@ internal static class Program
             definitions.Add(definition);
             Check(Path.GetFileName(file) == definition.Id + "-v" + definition.Version + ".json", file + ": file name is <id>-v<version>.json");
             if (definition.Id == "loot") Check(definition.Client.BossCardBack == 119, "loot: bosses use the Candle King card back (119)");
+            if (definition.Id == "dalaran-heist")
+                Check(definition.Client.BossCardBack == 168 && definition.Client.HeroicBossCardBack == 169
+                    && definition.Client.BossCardBackFor(RunDifficulty.Normal) == 168
+                    && definition.Client.BossCardBackFor(RunDifficulty.Heroic) == 169,
+                    "heist: bosses use Prize of Shadows (168), Heroic bosses Got Away with It! (169)");
 
             var ids = definition.Classes.SelectMany(c => c.AllCards())
                 .Concat(definition.Bosses.SelectMany(b => b.AllCards().Concat(b.Deck).Concat(b.HeroicDeck)))
@@ -308,6 +322,12 @@ internal static class Program
             && gil.Classes.All(c => c.Deck.Count == 10 && c.Hero != null), "gil: 4 Monster Hunt guest heroes");
         Check(gil.Bosses.Count == 46 && gil.Buckets.Count == 44 && gil.LockedTreasures.Count == 9,
             "gil: 46 bosses, 44 buckets, and 9 locked boss-drop treasures");
+        // Pillage the Fallen (GILA_607) equips a random weapon whenever one is destroyed; only heroes whose
+        // buckets or decks can hold weapons (Darius, Tess) may be offered it. Shaw and Toki have no weapons.
+        Check(gil.PassiveTreasuresFor("WARRIOR").Contains("GILA_607") && gil.PassiveTreasuresFor("ROGUE").Contains("GILA_607"),
+            "gil: the weapon heroes Darius and Tess can still be offered Pillage the Fallen");
+        Check(!gil.PassiveTreasuresFor("HUNTER").Contains("GILA_607") && !gil.PassiveTreasuresFor("MAGE").Contains("GILA_607"),
+            "gil: the weaponless heroes Shaw and Toki are never offered Pillage the Fallen");
         Check(gil.Boss("face-collector").MirrorsPlayerDeck
             && gil.Boss("captain-shivers").StartingWeapon == "LOOT_542"
             && gil.Boss("the-scarecrow").StartingWeapon == "GILA_BOSS_33t",
@@ -963,6 +983,38 @@ internal static class Program
             && SabberStoneCore.Actions.RunDeckRules.EditsOf(restored.Player1).Single()
                 == (SabberStoneCore.Actions.RunDeckRules.EditKind.RemoveCard, 9, original.Card),
             "decision snapshot preserves physical slots and typed edit journal");
+    }
+
+    private static void RunUpgradesSurviveMulligan()
+    {
+        var yeti = Find("CS2_182");
+        var fireball = Find("CS2_029");
+        var game = new EngineGame(new GameConfig {
+            Player1HeroClass = CardClass.MAGE, Player2HeroClass = CardClass.PRIEST,
+            Player1Deck = new[] { fireball, yeti }.Concat(Enumerable.Repeat(Find("CS2_231"), 6)).ToList(),
+            Player2Deck = new List<EngineCard>(), Player2SkipOpeningDraws = true,
+            Player1RunSlotIds = Enumerable.Range(1, 8).ToArray(),
+            Player1RunEnchantments = new[] { new[] { "DALA_914e" }, new[] { "DALA_905e", "DALA_908e", "DALA_913e" } }
+                .Concat(Enumerable.Repeat(Array.Empty<string>(), 6)).ToArray(),
+            StartPlayer = 1, ForceFirstPlayer = true, Shuffle = false, SkipCoin = true, SkipMulligan = false, History = false,
+        });
+        game.StartGame();
+        var owner = game.Player1;
+        var story = (Minion)owner.HandZone.Single(card => RunDeckRules.Slot(owner, card) == 2);
+        var discount = owner.HandZone.Single(card => RunDeckRules.Slot(owner, card) == 1);
+        Check(owner.HandZone[0] == story, "Right Hand Man prioritizes the marked physical card in the deal");
+
+        Check(Generic.ChoiceMulligan(owner, owner.Choice.Choices.Except(new[] { story.Id, discount.Id }).ToList()),
+            "mulligan the two cards with saved cost upgrades");
+        Check(story.Zone == owner.DeckZone && discount.Zone == owner.DeckZone, "the cards go back into the deck");
+        Generic.Draw(owner, story);
+        Generic.Draw(owner, discount);
+        Check(story.Zone == owner.HandZone && story.Cost == yeti.Cost + 2
+            && story.AttackDamage == yeti.ATK + 6 && story.Health == yeti.Health + 6,
+            "Tell a Story and Tall Tales are applied once and keep their stats and cost on redraw");
+        Check(discount.Zone == owner.HandZone && discount.Cost == fireball.Cost - 3,
+            "The Upper Hand keeps its cost reduction on redraw");
+        Check(RunDeckRules.EditsOf(owner).Count == 0, "redraw adds no new run edits");
     }
 
     private static void RewardTable(IReadOnlyList<RunDefinition> shipped)

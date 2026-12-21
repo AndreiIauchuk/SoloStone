@@ -75,6 +75,7 @@ internal static class NefarianRisesProof
         Phases();
         Schedule();
         Spells();
+        UpdatedPrintings();
         PlayerCards();
         Content();
         Console.WriteLine("PASS nefarian rises: team result, side switch, phases, schedule, spells, player cards, shipped decks");
@@ -252,6 +253,9 @@ internal static class NefarianRisesProof
         {
             Game game = Brawl(seed, health: 1000);
             for (int i = 0; i < 10; i++) End(game);
+            Check(!game.PowerHistory.Full.OfType<SabberStoneCore.Kettle.PowerHistoryTagChange>()
+                .Any(t => t.EntityId == Boss(game).Id && t.Tag == GameTag.CAST_RANDOM_SPELLS && t.Value == 1),
+                "boss spells must not fold into a missing parent tile");
             return Graveyards(game);
         }
         var a = Run(3); var b = Run(3);
@@ -453,6 +457,30 @@ internal static class NefarianRisesProof
             var missing = deck.Where(id => { var card = Cards.FromId(id); return card == null || !card.Implemented; }).Distinct().ToList();
             Check(missing.Count == 0, "content: unimplemented cards in " + hero + "'s deck: " + string.Join(", ", missing));
         }
+    }
+
+    private static void UpdatedPrintings()
+    {
+        Game game = Brawl();
+        var player = game.Player1;
+        var target = Summon(game.Player2, "CS2_182");
+        var convert = Add(player, "AT_015");
+        Check(convert.Cost == 3 && Add(player, "EX1_339").Cost == 2, "co-op Priest spell costs");
+        PlayEntity(game, player, convert, target);
+        Check(player.HandZone.Any(c => c.Card.Id == target.Card.Id && c.Cost == 1), "Convert sets the copy to one mana");
+        var golem = (Minion)Play(game, player, "EX1_089");
+        Check(golem.AttackDamage == 4 && golem.Health == 2 && golem.HasCharge, "Arcane Golem has Charge");
+        var mukla = (Minion)Play(game, player, "EX1_014");
+        Check(mukla.AttackDamage == 5 && mukla.Health == 6, "updated King Mukla");
+        var cairne = (Minion)Play(game, player, "EX1_110");
+        Check(cairne.AttackDamage == 5 && cairne.Health == 5 && cairne.HasTaunt, "updated Cairne");
+        cairne.Destroy();
+        game.DeathProcessingAndAuraUpdate();
+        Check(player.BoardZone.Any(m => m.Card.Id == "EX1_110t" && m.AttackDamage == 5 && m.Health == 5), "updated Baine");
+        var ordinary = Brawl(coop: false, boss: false).Player1;
+        Check(Add(ordinary, "AT_015").Cost == 2 && Add(ordinary, "EX1_339").Cost == 3
+            && !Add(ordinary, "EX1_089").Card.Charge && Add(ordinary, "EX1_014").Card.Health == 5
+            && !Add(ordinary, "EX1_110").Card.Taunt, "co-op leaves shared definitions unchanged");
     }
 
     private static void PlayerCards()

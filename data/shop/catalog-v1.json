@@ -364,7 +364,7 @@
       "Class": "HERO_04",
       "HeroSkin": "HERO_04c",
       "Description": "Sir Annoy-O",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -403,7 +403,7 @@
       "Class": "HERO_02",
       "HeroSkin": "HERO_02c",
       "Description": "The Thunder King",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -481,7 +481,7 @@
       "Class": "HERO_05",
       "HeroSkin": "HERO_05d",
       "Description": "Warsong Rexxar",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -611,7 +611,7 @@
       "Class": "HERO_08",
       "HeroSkin": "HERO_08l",
       "Description": "Lady Katrana Prestor",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -715,7 +715,7 @@
       "Class": "HERO_06",
       "HeroSkin": "HERO_06r",
       "Description": "Xuen",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -754,7 +754,7 @@
       "Class": "HERO_04",
       "HeroSkin": "HERO_04w",
       "Description": "Sir Finley Mrrgglton",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -806,7 +806,7 @@
       "Class": "HERO_01",
       "HeroSkin": "HERO_01v",
       "Description": "Sire Denathrius",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -858,7 +858,7 @@
       "Class": "HERO_07",
       "HeroSkin": "HERO_07z",
       "Description": "Mal'Ganis",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -923,7 +923,7 @@
       "Class": "HERO_10",
       "HeroSkin": "HERO_10x",
       "Description": "Omen",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -988,7 +988,7 @@
       "Class": "HERO_09",
       "HeroSkin": "HERO_09ab",
       "Description": "Hedanis",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1105,7 +1105,7 @@
       "Class": "HERO_07",
       "HeroSkin": "HERO_07am_Godfrey",
       "Description": "Lord Godfrey",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -1118,7 +1118,7 @@
       "Class": "HERO_10",
       "HeroSkin": "HERO_10ak_Kailene",
       "Description": "Kailene Evergaze",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1157,7 +1157,7 @@
       "Class": "HERO_02",
       "HeroSkin": "HERO_02at_Nerzhul_hl",
       "Description": "Ner'zhul",
-      "verify": true,
+      "verify": false,
       "Tier": "Diamond",
       "Curation": "Alternate"
     },
@@ -1170,7 +1170,7 @@
       "Class": "HERO_11",
       "HeroSkin": "HERO_11u_Arfus",
       "Description": "Arfus",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1196,7 +1196,7 @@
       "Class": "HERO_11",
       "HeroSkin": "HERO_11v",
       "Description": "Poxi",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1209,7 +1209,7 @@
       "Class": "HERO_04",
       "HeroSkin": "HERO_04au",
       "Description": "Aponi Brightmane",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1222,7 +1222,7 @@
       "Class": "HERO_08",
       "HeroSkin": "HERO_08bc",
       "Description": "Malygos",
-      "verify": true,
+      "verify": false,
       "Tier": "Diamond",
       "Curation": "Alternate"
     },
@@ -1261,7 +1261,7 @@
       "Class": "HERO_01",
       "HeroSkin": "HERO_01au",
       "Description": "Warlord Draka",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1300,7 +1300,7 @@
       "Class": "HERO_06",
       "HeroSkin": "HERO_06as",
       "Description": "Leyara",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -1326,7 +1326,7 @@
       "Class": "HERO_02",
       "HeroSkin": "HERO_02az",
       "Description": "Akama",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -1482,7 +1482,7 @@
       "Class": "HERO_11",
       "HeroSkin": "HERO_11ae",
       "Description": "Ursoc",
-      "verify": true,
+      "verify": false,
       "Tier": "Diamond",
       "Curation": "Alternate"
     },
@@ -1495,7 +1495,7 @@
       "Class": "HERO_07",
       "HeroSkin": "HERO_07az",
       "Description": "Xavius",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1508,7 +1508,7 @@
       "Class": "HERO_06",
       "HeroSkin": "HERO_06ay",
       "Description": "Winter Queen",
-      "verify": true,
+      "verify": false,
       "Tier": "Diamond",
       "Curation": "Alternate"
     },
@@ -1547,7 +1547,7 @@
       "Class": "HERO_02",
       "HeroSkin": "HERO_02bf",
       "Description": "Lord Ahune",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1560,7 +1560,7 @@
       "Class": "HERO_07",
       "HeroSkin": "HERO_07bb",
       "Description": "Spiritsinger Umbra",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1586,7 +1586,7 @@
       "Class": "HERO_03",
       "HeroSkin": "HERO_03bc",
       "Description": "Artanis",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1612,7 +1612,7 @@
       "Class": "HERO_05",
       "HeroSkin": "HERO_05az",
       "Description": "Kerrigan",
-      "verify": true,
+      "verify": false,
       "Tier": "Legendary",
       "Curation": "Alternate"
     },
@@ -1625,7 +1625,7 @@
       "Class": "HERO_05",
       "HeroSkin": "HERO_05ba",
       "Description": "Gonk",
-      "verify": true,
+      "verify": false,
       "Tier": "Diamond",
       "Curation": "Alternate"
     },
@@ -1638,7 +1638,7 @@
       "Class": "HERO_08",
       "HeroSkin": "HERO_08bk",
       "Description": "Aegwynn",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1651,7 +1651,7 @@
       "Class": "HERO_01",
       "HeroSkin": "HERO_01bf",
       "Description": "Shandris Feathermoon",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1664,7 +1664,7 @@
       "Class": "HERO_10",
       "HeroSkin": "HERO_10bb",
       "Description": "Dirdra",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1690,7 +1690,7 @@
       "Class": "HERO_03",
       "HeroSkin": "HERO_03bg",
       "Description": "Tess Greymane",
-      "verify": true,
+      "verify": false,
       "Tier": "Diamond",
       "Curation": "Alternate"
     },
@@ -1703,7 +1703,7 @@
       "Class": "HERO_09",
       "HeroSkin": "HERO_09be",
       "Description": "Empress Alexstrasza",
-      "verify": true,
+      "verify": false,
       "Tier": "Legendary",
       "Curation": "Alternate"
     },
@@ -1729,7 +1729,7 @@
       "Class": "HERO_08",
       "HeroSkin": "HERO_08bo",
       "Description": "Timewalker Chromie",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1768,7 +1768,7 @@
       "Class": "HERO_04",
       "HeroSkin": "HERO_04bf",
       "Description": "Gelbin Mekkatorque",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1833,7 +1833,7 @@
       "Class": "HERO_05",
       "HeroSkin": "HERO_05bh",
       "Description": "Banshee Queen Sylvanas",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1846,7 +1846,7 @@
       "Class": "HERO_10",
       "HeroSkin": "HERO_10bg",
       "Description": "Allari the Souleater",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -1859,7 +1859,7 @@
       "Class": "HERO_07",
       "HeroSkin": "HERO_07bj",
       "Description": "Wilfred Fizzlebang",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1885,7 +1885,7 @@
       "Class": "HERO_03",
       "HeroSkin": "HERO_03bk",
       "Description": "Sinestra",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1937,7 +1937,7 @@
       "Class": "HERO_11",
       "HeroSkin": "HERO_11ax",
       "Description": "Lord Victor Nefarius",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -1950,7 +1950,7 @@
       "Class": "HERO_06",
       "HeroSkin": "HERO_06bm",
       "Description": "Merithra",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -1976,7 +1976,7 @@
       "Class": "HERO_03",
       "HeroSkin": "HERO_03bm",
       "Description": "Mathias Shaw",
-      "verify": true,
+      "verify": false,
       "Tier": "Diamond",
       "Curation": "Alternate"
     },
@@ -2015,7 +2015,7 @@
       "Class": "HERO_01",
       "HeroSkin": "HERO_01bt",
       "Description": "Gazlowe",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -2028,7 +2028,7 @@
       "Class": "HERO_09",
       "HeroSkin": "HERO_09bn",
       "Description": "G'huun",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -2054,7 +2054,7 @@
       "Class": "HERO_10",
       "HeroSkin": "HERO_10br",
       "Description": "Irida Sinseeker",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -2067,7 +2067,7 @@
       "Class": "HERO_08",
       "HeroSkin": "HERO_08ck",
       "Description": "Millhouse Manastorm",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -2080,7 +2080,7 @@
       "Class": "HERO_04",
       "HeroSkin": "HERO_04cb",
       "Description": "Arator the Redeemer",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -2093,7 +2093,7 @@
       "Class": "HERO_03",
       "HeroSkin": "HERO_03by",
       "Description": "Aya Blackpaw",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -2106,7 +2106,7 @@
       "Class": "HERO_06",
       "HeroSkin": "HERO_06bv",
       "Description": "Eonar",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },
@@ -2132,7 +2132,7 @@
       "Class": "HERO_01",
       "HeroSkin": "HERO_01cb",
       "Description": "Diablo, Lord of Terror",
-      "verify": true,
+      "verify": false,
       "Tier": "Diamond",
       "Curation": "Alternate"
     },
@@ -2158,7 +2158,7 @@
       "Class": "HERO_11",
       "HeroSkin": "HERO_11bl",
       "Description": "Teron Gorefiend",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Alternate"
     },
@@ -2197,7 +2197,7 @@
       "Class": "HERO_05",
       "HeroSkin": "HERO_05ce",
       "Description": "Vereesa Windrunner",
-      "verify": true,
+      "verify": false,
       "Tier": "Classic",
       "Curation": "Primary"
     },

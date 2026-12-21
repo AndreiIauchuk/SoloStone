@@ -98,9 +98,9 @@ internal static class NativeRunModes
             prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(AdventurePlayerShouldSee)));
         harmony.Patch(AccessTools.Method(typeof(AdventureChooserTray), "BackToGameModes"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(ChooserBackToModes)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(GuestHeroPickerTrayDisplay), "OnDestroy"),
-            postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(ForgetGuestPickerNavigation)));
+            prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(ForgetGuestPickerNavigation)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(AdventureDungeonCrawlDisplay), "OnDestroy"),
-            postfix: new HarmonyMethod(typeof(NativeRunModes), nameof(ForgetDisplayNavigation)));
+            prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(ForgetDisplayNavigation)));
         harmony.Patch(AccessTools.Method(typeof(AdventureProgressMgr), "OwnsWing"), prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(OwnsWing)));
         harmony.Patch(AccessTools.Method(typeof(AdventureProgressMgr), "OwnsOneOrMoreAdventureWings"),
             prefix: new HarmonyMethod(typeof(NativeRunModes), nameof(OwnsOneOrMoreWings)));
@@ -278,22 +278,25 @@ internal static class NativeRunModes
         return false;
     }
 
-    private static void ForgetGuestPickerNavigation()
+    private static void ForgetGuestPickerNavigation(GuestHeroPickerTrayDisplay __instance)
     {
         // Starting a fight can destroy the picker without going through its normal Back path.
-        // The orphaned handler returns false and blocks the chooser's handler underneath it.
-        if (Enabled && GuestHeroPickerTrayDisplay.Get() == null)
+        // The static handler belongs to the current picker if a replacement already exists.
+        var picker = GuestHeroPickerTrayDisplay.Get();
+        if (picker == null || ReferenceEquals(picker, __instance))
             Navigation.RemoveHandler(GuestHeroPickerTrayDisplay.OnNavigateBack);
     }
 
-    // The run mode's own Back leaves the run screen for the chooser (or the Modes screen) without the client's navigation,
-    // and only the client's navigation pops the display's Back handler off its stack. The display is destroyed with the
-    // subscene change and never removes the handler itself: stranded, it answers false once its display is gone and blocks
-    // every Back underneath it — the chooser's Back button included — for the rest of the session.
+    private static readonly Navigation.NavigateBackHandler LoadoutBackHandler =
+        (Navigation.NavigateBackHandler)Delegate.CreateDelegate(typeof(Navigation.NavigateBackHandler),
+            AccessTools.DeclaredMethod(typeof(AdventureDungeonCrawlDisplay), "OnNavigateBackFromCurrentLoadoutState"));
+
+    // DisplayBack can leave the crawl directly. Remove both callbacks before the display clears its singleton,
+    // so the chapter book and chooser can use their own handlers and the next crawl can register fresh ones.
     private static void ForgetDisplayNavigation()
     {
-        if (Enabled && AdventureDungeonCrawlDisplay.Get() == null)
-            Navigation.RemoveHandler(AdventureDungeonCrawlDisplay.OnNavigateBack);
+        Navigation.RemoveHandler(LoadoutBackHandler);
+        Navigation.RemoveHandler(AdventureDungeonCrawlDisplay.OnNavigateBack);
     }
 
     private static int ChapterWing(RunDefinition definition, RunChapter chapter) => definition.Client.ScenarioWings

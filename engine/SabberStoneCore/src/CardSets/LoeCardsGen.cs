@@ -875,7 +875,7 @@ namespace SabberStoneCore.CardSets
 			{
 				InfoCardId = "LOE_073e",
 				PowerTask = ComplexTask.Create(
-					new ConditionTask(EntityType.SOURCE, LegacyPoweredUpRules.Beast),
+					new ConditionTask(EntityType.SOURCE, new SelfCondition(LegacyPoweredUpRules.AnotherBeast)),
 					new FlagTask(true, new AddEnchantmentTask("LOE_073e", EntityType.SOURCE)))
 			}));
 

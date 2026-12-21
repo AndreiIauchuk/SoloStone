@@ -239,7 +239,7 @@ site NativeCardHistory.Spawn | Enumerate | (unknown type) # row above: the loade
 site NativeCardHistory.Spawn | Method | (unknown type) # row above: the loader First(...); AssetReference op_Implicit is outside references/game
 
 # NativeCoopMode.Install
-site NativeCoopMode.Install | Enumerate | ResetGameSpellController.(members chosen at run time) # finds the reset effects coroutine by name prefix (the compiler numbers it); a miss logs a warning and hot-seat swaps keep the client's audio pause, blocks nothing
+site NativeCoopMode.Install | Enumerate | ResetGameSpellController.(members chosen at run time) # detects native swap cleanup and finds the reset effects coroutine by name prefix; a miss logs a warning and hot-seat swaps keep the client's audio pause, blocks nothing
 site NativeCoopMode.Install | Method | (unknown type) # MoveNext of that coroutine, same fallback
 
 # NativeCoopMode.RewindTemplate
@@ -469,6 +469,7 @@ site NativeProfileMenu.Header | Property | (unknown type) # UberText.Text on But
 
 # NativeRunModes.Install
 row M AdventureDungeonCrawlDisplay OnNavigateBack System.Boolean() # its prefix answers for it (ref bool __result), and the client's navigation drops a handler only when it answers true: the lookup by name alone pins no return type
+row M AdventureDungeonCrawlDisplay OnNavigateBackFromCurrentLoadoutState System.Boolean() # Bound as a static delegate to remove the loadout Back handler on teardown
 row M EndGameScreen ContinueEvents System.Boolean() # its prefix answers for it (ref bool __result): the lookup by name alone pins no return type
 
 # NativeResultsUI.BeforeAwake

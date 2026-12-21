@@ -247,7 +247,7 @@ Scenario("target legality", () => {
     var tauntGame = Fixture(CardClass.MAGE); var plain = tauntGame.Player2.BoardZone.First();
     var taunt = (Minion)Entity.FromCard(tauntGame.Player2, Cards.FromId("CS2_121"), zone: tauntGame.Player2.BoardZone);
     var knight = Entity.FromCard(tauntGame.Player1, Cards.FromId("EX1_002"), zone: tauntGame.Player1.HandZone);
-    var knightTargets = tauntGame.Player1.Options().Where(task => task.Source?.Id == knight.Id).Select(task => task.Target?.Id ?? 0).ToHashSet();
+    var knightTargets = tauntGame.Player1.Options().Where(task => task is PlayCardTask && task.Source?.Id == knight.Id).Select(task => task.Target?.Id ?? 0).ToHashSet();
     Check(knightTargets.SetEquals(new[] { taunt.Id }) && !knightTargets.Contains(plain.Id), "Black Knight taunt requirement");
 
     var raceGame = Fixture(CardClass.MAGE); var murloc = raceGame.Player2.BoardZone.First(minion => minion.Card.Id == "CS2_168");

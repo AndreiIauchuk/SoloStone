@@ -293,12 +293,17 @@ public sealed class LocalShop
         99, 122, 129, 143, 162, 163, 177, 190, 207, 215, 226, 239, 325, 343, 351, 373, 427, 438, 469, 482, 490, 503, 513
     };
     internal static IReadOnlyCollection<string> HistoricalBonusSkins { get; } = new HashSet<string>((
-        "HERO_01a HERO_01aa HERO_01bb HERO_01bd HERO_01c HERO_02a HERO_02am HERO_02b HERO_02e HERO_02m "
-        + "HERO_03a HERO_03ak_Patches HERO_03ay HERO_03m HERO_03s HERO_04a HERO_04ay HERO_04b HERO_04bk HERO_04u "
-        + "HERO_05a HERO_05am_KingKrush_h HERO_05as HERO_05c HERO_05y HERO_06a HERO_06ah HERO_06aw HERO_06b HERO_06f "
-        + "HERO_07a HERO_07ae HERO_07ag HERO_07b HERO_07d HERO_08a HERO_08aa HERO_08b HERO_08e HERO_08x "
-        + "HERO_09a HERO_09ar HERO_09at HERO_09b HERO_09bd HERO_10am HERO_10b HERO_10bc HERO_10bk HERO_10z "
-        + "HERO_11ag HERO_11b HERO_11c HERO_11l HERO_11z").Split(' '), StringComparer.Ordinal);
+        "HERO_01a HERO_01aa HERO_01au HERO_01bb HERO_01bd HERO_01bf HERO_01bt HERO_01c HERO_01cb HERO_01v "
+        + "HERO_02a HERO_02am HERO_02at_Nerzhul_hl HERO_02az HERO_02b HERO_02bf HERO_02c HERO_02e HERO_02m HERO_03a "
+        + "HERO_03ak_Patches HERO_03ay HERO_03bc HERO_03bg HERO_03bk HERO_03bm HERO_03by HERO_03m HERO_03s HERO_04a "
+        + "HERO_04au HERO_04ay HERO_04b HERO_04bf HERO_04bk HERO_04c HERO_04cb HERO_04u HERO_04w HERO_05a "
+        + "HERO_05am_KingKrush_h HERO_05as HERO_05az HERO_05ba HERO_05bh HERO_05c HERO_05ce HERO_05d HERO_05y HERO_06a "
+        + "HERO_06ah HERO_06as HERO_06aw HERO_06ay HERO_06b HERO_06bm HERO_06bv HERO_06f HERO_06r HERO_07a "
+        + "HERO_07ae HERO_07ag HERO_07am_Godfrey HERO_07az HERO_07b HERO_07bb HERO_07bj HERO_07d HERO_07z HERO_08a "
+        + "HERO_08aa HERO_08b HERO_08bc HERO_08bk HERO_08bo HERO_08ck HERO_08e HERO_08l HERO_08x HERO_09a "
+        + "HERO_09ab HERO_09ar HERO_09at HERO_09b HERO_09bd HERO_09be HERO_09bn HERO_10ak_Kailene HERO_10am HERO_10b "
+        + "HERO_10bb HERO_10bc HERO_10bg HERO_10bk HERO_10br HERO_10x HERO_10z HERO_11ae HERO_11ag HERO_11ax "
+        + "HERO_11b HERO_11bl HERO_11c HERO_11l HERO_11u_Arfus HERO_11v HERO_11z").Split(' '), StringComparer.Ordinal);
 
     internal IEnumerable<LocalShopProduct> BonusCosmetics => catalog.Products.Where(product => !product.verify
         && (product.Kind == "CardBack" && HistoricalBonusBacks.Contains(product.CardBack.Value)

@@ -106,7 +106,8 @@ internal static class AcolyteOfDeathProof
             if (ambusherFirst)
             {
                 ambusher = (Minion)Play(branch, owner, "FP1_026");
-                sidekick = (Minion)Play(branch, owner, "RLK_958");
+                // FP1_026 is Undead in retail 37.0, so Skeletal Sidekick must target it when played second.
+                sidekick = (Minion)Play(branch, owner, "RLK_958", ambusher);
             }
             else
             {

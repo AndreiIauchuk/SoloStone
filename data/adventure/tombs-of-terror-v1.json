@@ -16,6 +16,8 @@
     "heroicScenario": 3433,
     "heroicServerKey": 380,
     "heroicClientKey": 379,
+    "bossCardBack": 178,
+    "heroicBossCardBack": 179,
     "scenarioWings": true
   },
   "fight": {

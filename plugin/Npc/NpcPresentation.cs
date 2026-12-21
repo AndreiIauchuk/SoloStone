@@ -31,6 +31,9 @@ public sealed class NpcPresentation
     private readonly string memoryGreeting;
     private readonly IReadOnlyList<string> beatRival;
     internal const double FollowUpMilliseconds = 1500;
+    // A reply to the player's emote lets the player's own bubble and voice line land first: the answer arrives in a
+    // human-like 1.4-3.0s window instead of the snappier 0.6-1.2s spontaneous beat, with the deterministic roll varying it.
+    internal const double ReplyDelayBaseMilliseconds = 1400, ReplyDelaySpanMilliseconds = 1600;
     // Spontaneous emotes spend Budget; replies spend ReplyCap — neither starves the other (#575).
     private int spontaneous, hovered, hoverIndex, replies, mocks;
     private string lastMockKind;
@@ -85,8 +88,9 @@ public sealed class NpcPresentation
         if (reaction == NpcReaction.ReplyToHumanEmote && pending.Any(p => p.Trigger == reaction)) return;
         if (pending.Count >= 16) return;
         if (delayMilliseconds < 0)
-            delayMilliseconds = 600 + 600 * MatchRecorder.PersonalityRoll(profile.Version, matchId, publicEventIndex,
-                "reaction-delay:" + reaction + ":" + detail);
+            delayMilliseconds = (reply ? ReplyDelayBaseMilliseconds : 600)
+                + (reply ? ReplyDelaySpanMilliseconds : 600) * MatchRecorder.PersonalityRoll(profile.Version, matchId,
+                    publicEventIndex, "reaction-delay:" + reaction + ":" + detail);
         pending.Add(new PendingReaction { Trigger = reaction, Index = publicEventIndex, Detail = detail,
             NpcLoses = npcLoses && reaction == NpcReaction.Concession, Tilt = tiltConcession,
             Ready = clock() + delayMilliseconds, IdleDelay = delayMilliseconds, DelayAfterIdle = true,

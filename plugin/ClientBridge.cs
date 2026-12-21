@@ -1250,8 +1250,13 @@ internal static partial class ClientBridge
             __result = ClassicLocaleText.Correct(__0, LocalNativeText.ClientLocale(), __result);
     }
 
+    // The brawl plays these cards with the installed client’s current rules and localized text.
+    private static bool CoopNativeText(string id) =>
+        id is "AT_015" or "EX1_089" or "EX1_110" && NativeCoopMode.OwnsMatch(CurrentMatch);
+
     private static bool LocalRawCardText(string __0, ref string __result)
     {
+        if (CoopNativeText(__0)) return true;
         // The installed Classic printing provides the native text in the active client locale.
         if (__0 != null && __0.StartsWith("VAN_", StringComparison.Ordinal)) return true;
         if (!LocalNativeText.TryGetOverride(staged || NativeUIProbe.Active, __0, TextUtils.GetDefaultTextVariant, out string text))
@@ -1268,7 +1273,7 @@ internal static partial class ClientBridge
     {
         string locale = LocalNativeText.ClientLocale();
         bool active = staged || NativeUIProbe.Active;
-        bool overridden = LocalNativeText.TryGetOverride(active, cardId, TextUtils.GetDefaultTextVariant, locale, out string text);
+        bool overridden = LocalNativeText.TryGetOverride(active && !CoopNativeText(cardId), cardId, TextUtils.GetDefaultTextVariant, locale, out string text);
         bool covered = LocalNativeText.TryGetOverride(true, cardId, TextUtils.GetDefaultTextVariant, null, out string english);
         LocalNativeText.RawFor(cardId, locale, out LocalizedCardText.Status status);
         string reason = status.ToString(); reason = char.ToLowerInvariant(reason[0]) + reason.Substring(1);

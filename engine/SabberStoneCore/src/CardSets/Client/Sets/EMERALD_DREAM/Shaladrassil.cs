@@ -66,7 +66,7 @@ namespace SabberStoneCore.CardSets.Client.Sets
         {
             card.Implemented=true;
             card.Power=new Power { PowerTask=new CustomTask((g,c,s,t,stack)=>{
-                foreach(var m in c.BoardZone.GetAll().Concat(c.Opponent.BoardZone.GetAll()).Where(m=>Ysera.Contains(m.Card.Id)).ToArray())m.Destroy();
+                foreach(var m in c.Opponent.BoardZone.Interactable.Where(m=>Ysera.Contains(m.Card.Id)).ToArray())m.Destroy();
                 g.DeathProcessingAndAuraUpdate();
                 new EffectContext(g,c.Id,s.Id,stack:stack).DamageBatch(c.Opponent.BoardZone.GetAll().Cast<ICharacter>()
                     .Append(c.Opponent.Hero).Where(m=>!m.IsDead).Select(m=>m.Id).ToArray(),5,spellDamage:true);

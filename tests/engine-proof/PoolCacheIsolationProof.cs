@@ -63,7 +63,7 @@ internal static class PoolCacheIsolationProof
     // Exact oracle: the same RNG cursor applied to the pool this game must use. Pools must differ
     // between the settings, so a pool left over from the other game cannot match by accident.
     private static void Exact(string name, Func<Setting, Card[][]> pool,
-        Func<Game, Card[]> run, Func<Card[][], Util.DeepCloneableRandom, Card[]> sample,
+        Func<Game, Card[]> run, Func<Card[][], Util.DeepCloneableRandom, Setting, Card[]> sample,
         CardClass cls = CardClass.MAGE, Setting[] settings = null)
     {
         settings ??= Settings;
@@ -77,7 +77,7 @@ internal static class PoolCacheIsolationProof
         {
             var game = NewGame(setting, cls, CardClass.WARRIOR, seed);
             var rng = game.Random.Clone();
-            string expected = Ids(sample(pool(setting), rng));
+            string expected = Ids(sample(pool(setting), rng, setting));
             string actual = Ids(run(game));
             Check(actual == expected, $"{name} {setting.Name} after {order[0].Name} seed={seed}: {actual} != {expected}");
             _cases++;
@@ -122,7 +122,8 @@ internal static class PoolCacheIsolationProof
             "typed/criteria Discover, RandomCard, RandomMinion, CastRandomSpell, Glimmerroot and both Build-A-Beast paths use their own game's pool; mixed-key secrets match serial pools");
     }
 
-    // GetFilter: [non-class, class-without-quests] from the game's class pool.
+    // GetFilter: a legacy pool offers [non-class, class-without-quests]; a modern pool offers one flat
+    // identity-deduplicated bucket (class and neutral weigh the same, #707).
     private static Card[][] FilterSets(Setting setting, CardClass cls, Func<Card, bool> filter)
     {
         var pool = PoolOf(setting);
@@ -135,8 +136,8 @@ internal static class PoolCacheIsolationProof
             };
         }
         return new[] {
-            pool.NonClass(cls).Where(filter).ToArray(),
-            pool.ClassOnly(cls).Where(p => !p.IsQuest && filter(p)).ToArray()
+            CardIdentity.Distinct(pool.NonClass(cls).Where(filter)
+                .Concat(pool.ClassOnly(cls).Where(filter)).ToArray())
         };
     }
 
@@ -150,12 +151,12 @@ internal static class PoolCacheIsolationProof
                 g => FilterSetsOf(g, g.Player1.BaseClass, filter).SelectMany(s => s),
                 c => c.Class != CardClass.NEUTRAL);
         Exact("Discover SPELL", s => FilterSets(s, CardClass.MAGE, p => p.Type == CardType.SPELL),
-            g => Offer(g, new DiscoverTask(DiscoverType.SPELL)), (sets, rng) => DiscoverTask.GetChoices(sets, 3, rng));
+            g => Offer(g, new DiscoverTask(DiscoverType.SPELL)), (sets, rng, s) => DiscoverTask.GetChoices(sets, 3, rng, !s.Legacy));
         Exact("Discover WEAPON_ANOTHERCLASS",
             // A reprint is the same card in a pinned match pool (#225); a legacy pool keeps its frozen draws.
             s => new[] { new Func<Card[], Card[]>(a => s.Legacy ? a : CardIdentity.Distinct(a))(PoolOf(s, hero: CardClass.ROGUE).All.Where(p => p.Type == CardType.WEAPON && (s.Legacy ? p.Class != CardClass.ROGUE : !PoolOf(s, hero: CardClass.ROGUE).InClass(p, CardClass.ROGUE))).ToArray()) },
             g => Offer(g, new DiscoverTask(DiscoverType.WEAPON_ANOTHERCLASS)),
-            (sets, rng) => DiscoverTask.GetChoices(new[] { sets[0].Distinct().ToArray() }, 3, rng), CardClass.ROGUE);
+            (sets, rng, s) => DiscoverTask.GetChoices(new[] { sets[0].Distinct().ToArray() }, 3, rng, !s.Legacy), CardClass.ROGUE);
     }
 
     // The per-game form of FilterSets, from the game's own pool.
@@ -167,13 +168,18 @@ internal static class PoolCacheIsolationProof
             var cards = pool.ClassAndNeutral(cls);
             return new[] { cards.Where(p => p.Class != cls && filter(p)).ToArray(), cards.Where(p => p.Class == cls && !p.IsQuest && filter(p)).ToArray() };
         }
-        return new[] { pool.NonClass(cls).Where(filter).ToArray(), pool.ClassOnly(cls).Where(p => !p.IsQuest && filter(p)).ToArray() };
+        return new[] {
+            CardIdentity.Distinct(pool.NonClass(cls).Where(filter)
+                .Concat(pool.ClassOnly(cls).Where(filter)).ToArray())
+        };
     }
 
     private static Card[][] Split(Setting setting, Func<Card, bool> filter)
     {
         var pool = PoolOf(setting);
         var cards = pool.ClassAndNeutral(CardClass.MAGE).Where(filter).ToArray();
+        if (!setting.Legacy)
+            return new[] { CardIdentity.Distinct(cards).ToArray() };
         return new[] { cards.Where(p => !(setting.Legacy ? p.Class == CardClass.MAGE : pool.InClass(p, CardClass.MAGE))).ToArray(),
             cards.Where(p => setting.Legacy ? p.Class == CardClass.MAGE : pool.InClass(p, CardClass.MAGE)).ToArray() };
     }
@@ -181,7 +187,7 @@ internal static class PoolCacheIsolationProof
     private static void CriteriaDiscover()
     {
         Exact("Discover criteria MINION", s => Split(s, p => p.Type == CardType.MINION),
-            g => Offer(g, new DiscoverTask(CardType.MINION)), (sets, rng) => DiscoverTask.GetChoices(sets, 3, rng));
+            g => Offer(g, new DiscoverTask(CardType.MINION)), (sets, rng, s) => DiscoverTask.GetChoices(sets, 3, rng, !s.Legacy));
         // Each order starts with a cold criteria cache, including when this proof follows other tests.
         foreach (int first in new[] { 3, 1 })
         {
@@ -217,7 +223,7 @@ internal static class PoolCacheIsolationProof
         {
             var game = NewGame(setting, CardClass.MAGE, CardClass.WARRIOR, seed);
             var sets = Split(setting, c => c.Type == CardType.SPELL && c.Cost <= max);
-            string expected = Ids(DiscoverTask.GetChoices(sets, 3, game.Random.Clone()));
+            string expected = Ids(DiscoverTask.GetChoices(sets, 3, game.Random.Clone(), !setting.Legacy));
             var offered = Offer(game, new DiscoverTask(CardType.SPELL, tagValueCriteria: (GameTag.COST, RelaSign.LEQ, max), repeat: 2));
             var actualSets = (Card[][])cardSets.GetValue(game.Player1.Choice.NextChoice);
             Check(actualSets.Length == sets.Length && actualSets.Zip(sets).All(pair => pair.First.SequenceEqual(pair.Second)),
@@ -326,7 +332,7 @@ internal static class PoolCacheIsolationProof
                 return Generated(g, new RandomCardTask(CardType.SPELL, CardClass.MAGE), s)
                     .Concat(Generated(g, new RandomCardTask(CardType.MINION, CardClass.MAGE), s)).ToArray();
             },
-            (sets, rng) => new[] { sets[0].Choose(rng), sets[1].Choose(rng) });
+            (sets, rng, s) => new[] { sets[0].Choose(rng), sets[1].Choose(rng) });
     }
 
     private static void RandomMinions()
@@ -344,7 +350,7 @@ internal static class PoolCacheIsolationProof
                 .Where(p => p.Type == CardType.MINION && (s.Legacy ? p.IsRaceForLegacyRandomPool(Race.BEAST) : p.IsRace(Race.BEAST) && p.AssetId != macaw.AssetId)).ToArray() }; },
             g => Generated(g, new RandomMinionTask(GameTag.CARDRACE, (int)Race.BEAST),
                 Entity.FromCard(g.Player1, macaw)),
-            (sets, rng) => new[] { sets[0].Choose(rng) });
+            (sets, rng, s) => new[] { sets[0].Choose(rng) });
     }
 
     private static void RandomSpells()
@@ -367,7 +373,7 @@ internal static class PoolCacheIsolationProof
                 }
                 return cast.ToArray();
             },
-            (sets, rng) => {
+            (sets, rng, s) => {
                 var cast = new List<Card>();
                 for (int i = 0; i < 2; i++)
                 {
@@ -425,7 +431,7 @@ internal static class PoolCacheIsolationProof
             task.Process(game, player, Entity.FromCard(player, Cards.FromId("ICC_828p")), null, new TaskStack());
             return player.Choice.Choices.Concat(player.Choice.NextChoice.Choices).Select(id => game.IdEntityDic[id].Card).ToArray();
         }
-        Card[] Sample(Card[][] sets, Util.DeepCloneableRandom rng) => sets[0].ChooseNElements(3, rng).Concat(sets[1].ChooseNElements(3, rng)).ToArray();
+        Card[] Sample(Card[][] sets, Util.DeepCloneableRandom rng, Setting s) => sets[0].ChooseNElements(3, rng).Concat(sets[1].ChooseNElements(3, rng)).ToArray();
         var formats = new[] { LegacyStandard, Installed };
         Exact("Build-A-Beast legacy", PoolsOf(true), g => Offers(g, SpecificTask.BuildABeast), Sample, CardClass.HUNTER, formats);
         Exact("Build-A-Beast module", PoolsOf(true), g => Offers(g, Cards.FromId("ICC_828p").Power.PowerTask), Sample, CardClass.HUNTER, formats);

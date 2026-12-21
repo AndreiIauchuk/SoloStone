@@ -424,10 +424,48 @@ namespace SabberStoneCore.Kettle
         internal bool HasEffectPlay(int source) => _blocks.Any(b => b.Start is PowerHistoryEffectPlayStart && b.Start.Source == source);
         internal bool HasPlayAncestor(int source) => _blocks.Any(b => b.Start.BlockType == BlockType.PLAY && b.Start.Source == source);
 
+        // SpawnToHandSpell takes TARGET metadata before scanning its HAND FULL_ENTITYs. Retail
+        // keeps the chosen minion in BLOCK_START.Target and lets the spell animate the new card.
+        // Additional play effects occupy slot 1. Their slot 0 impacts still need their own targets.
+        public static bool IsHandSpawnPower(string cardId, int effectIndex, int subOption) =>
+            subOption < 0 && (effectIndex switch
+            {
+                0 or -1 => cardId is "LOOT_516" or "CORE_LOOT_516" or "GIL_658" or "OG_291" or "TRL_097",
+                1 => cardId is "BOT_219" or "DAL_366t2" or "DAL_366t3" or "DAL_606" or "DAL_769" or "GIL_134" or "GIL_687",
+                _ => false
+            });
+
         internal void TargetHeader(IEntity source, IPlayable target)
         {
-            if (target != null && (source is Spell || source is HeroPower || source is BoardObject || HasPlayAncestor(source.Id)))
-                TargetRange(new[] { target.Id }, isHeader: true);
+            if (target == null || !(source is Spell || source is HeroPower || source is BoardObject || HasPlayAncestor(source.Id)))
+                return;
+            var start = CurrentBlock;
+            if (start != null && InHandSpawnPower(start, source.Card.Id)) return;
+            TargetRange(new[] { target.Id }, isHeader: true);
+        }
+
+        private static bool InHandSpawnPower(PowerHistoryBlockStart start, string sourceCardId) =>
+            start.BlockType == BlockType.POWER && IsHandSpawnPower(
+                string.IsNullOrEmpty(start.EffectCardId) ? sourceCardId : start.EffectCardId, start.EffectIndex ?? -1, start.Index);
+
+        internal bool PrepareHandSpawn(IPlayable spawned)
+        {
+            var start = CurrentBlock;
+            if (start == null || !InHandSpawnPower(start, start.SourceCardId)) return false;
+            for (int i = Last.Count - 1; i >= 0; i--)
+            {
+                if (Last[i] is PowerHistoryBlockStart or PowerHistoryBlockEnd or PowerHistorySubSpellStart or PowerHistorySubSpellEnd)
+                    break;
+                if (!(Last[i] is PowerHistoryFullEntity full) || full.Entity.Id != spawned.Id) continue;
+                // The client looks up the FULL's zone before consuming the ensuing HAND move.
+                if (full.Entity.Tags[GameTag.ZONE] is not ((int)Zone.INVALID or (int)Zone.HAND)) return false;
+                full.Entity.Tags[GameTag.ZONE] = (int)Zone.HAND;
+                // Retail Zola's origin lookup reads CREATOR on the copy, which points back to Zola.
+                if (start.SourceCardId is "LOOT_516" or "CORE_LOOT_516")
+                    full.Entity.Tags[GameTag.CREATOR] = start.Source;
+                return true;
+            }
+            return false;
         }
 
         // TRIGGER headers describe the event, not effect targets. Random/explicit task selections authorize

@@ -76,6 +76,8 @@ namespace SabberStoneCore.Actions
             game.Log(LogLevel.INFO, BlockType.ACTION, "DrawPhase", !game.Logging ? "" : $"{controller.Name} draws {playable}");
             controller.NumCardsDrawnThisTurn++;
             controller.LastCardDrawn = playable.Id;
+            if (game.Step != Step.BEGIN_DRAW && game.Step != Step.BEGIN_MULLIGAN)
+                game.Facts.HeistProgress(controller, HeistProgressKind.CardDrawn);
 
             bool entered = !DrawReplacementRules.RetainOverdraw(controller, playable) && AddDrawnHandPhase(controller, playable);
             game.TaskQueue.StartEvent();

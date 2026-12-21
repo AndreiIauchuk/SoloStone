@@ -136,27 +136,46 @@ namespace SabberStoneCore.Model
 
         private static bool IsMonsterHuntHero(Card card) => card?.Id.StartsWith("GILA_", StringComparison.Ordinal) == true;
 
+        public Card MatchCard(Card card) =>
+            _gameConfig.Coop ? CardSets.Client.Adventures.NefarianRises.NefarianBoss.Printing(card)
+                : Loader.ClassicMatchCatalog.Resolve(this, card);
+
         internal Card CardForHistoricalReplay(Card card)
         {
             if (!HistoricalCardReplay) return card;
-            // These overrides preserve recorded replays. The replay fixtures do not require
-            // the old printings of AT_036, FP1_025, or OG_313, so those use the loaded definitions.
-            (int? Cost, int Attack, int Health, bool ClearRace)? printing = card.Id switch
+            // These are pre-update definitions used by the legacy-format replay records.
+            int? cost = card.Id switch
             {
-                "EX1_007" => (null, 1, 3, false),
-                "EX1_093" => (null, 2, 3, true),
-                "EX1_284" => (null, 4, 4, false),
-                "EX1_085" => (3, 0, 0, false),
+                "EX1_085" => 3,
+                "CS2_094" or "EX1_619" => 4,
+                "EX1_005" => 5,
+                "EX1_002" => 6,
                 _ => null
             };
-            if (printing is not { } stats || !ReferenceEquals(card, Cards.FromId(card.Id))) return card;
+            (int Attack, int Health)? stats = card.Id switch
+            {
+                "EX1_007" => (1, 3),
+                "EX1_093" => (2, 3),
+                "EX1_284" => (4, 4),
+                "EX1_002" => (4, 5),
+                _ => null
+            };
+            bool clearRace = card.Id is "CS2_221" or "CS2_231" or "EX1_001" or "EX1_002" or "EX1_012" or "EX1_016" or "EX1_059"
+                or "EX1_093" or "EX1_097" or "EX1_350" or "EX1_382" or "EX1_405" or "EX1_591" or "EX1_595" or "NEW1_020" or "tt_004";
+            if ((cost == null && stats == null && !clearRace) || !ReferenceEquals(card, Cards.FromId(card.Id))) return card;
             var historical = card.Clone();
-            if (stats.Cost.HasValue) historical.SetPrintedCost(stats.Cost.Value);
-            else historical.SetPrintedStats(stats.Attack, stats.Health);
-            if (stats.ClearRace)
+            if (cost.HasValue) historical.SetPrintedCost(cost.Value);
+            if (stats is { } printed) historical.SetPrintedStats(printed.Attack, printed.Health);
+            if (clearRace)
             {
                 historical.SetPrintedRaces(Race.INVALID);
                 historical.Tags.Remove(GameTag.CARDRACE);
+            }
+            if (card.Id is "EX1_002" or "EX1_005")
+            {
+                historical.Tags.Remove(GameTag.TRADEABLE);
+                historical.Tags.Remove((GameTag)1743);
+                historical.Tags.Remove((GameTag)2589);
             }
             return historical;
         }

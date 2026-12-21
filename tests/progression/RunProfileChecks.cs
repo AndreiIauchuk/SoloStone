@@ -635,6 +635,7 @@ internal static class RunProfileChecks
         var engine = new RunEngine(RunAdmission.Evaluate(definition, Playable, Labelled));
         string dir = Path.Combine(root, "runs"); Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "profile.xml");
+        HeistProfileChecks.Run(dir);
 
         // #27: the end-of-run reward table this build ships, and its full-clear row (a fresh save's default pace scales it).
         RunRewardTable rewardTable = RunRewardTable.Rewards();

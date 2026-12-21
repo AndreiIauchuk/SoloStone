@@ -282,8 +282,10 @@ internal static class ImbueProof
             x.DeathProcessingAndAuraUpdate();
         });
         var result = (Minion)g.IdEntityDic[id];
-        Check(g.PowerHistory.Full.Skip(historyCursor).OfType<PowerHistoryTagChange>()
-            .Any(t => t.EntityId == id && t.Tag == GameTag.IMMUNE && t.Value == 0),
+        var wire = g.PowerHistory.Full.Skip(historyCursor).ToArray();
+        Check(wire.OfType<PowerHistoryTagChange>().Any(t => t.EntityId == id && t.Tag == GameTag.IMMUNE && t.Value == 0)
+            || wire.OfType<PowerHistoryChangeEntity>().Any(c => c.Entity.Id == id
+                && c.Entity.Tags.TryGetValue(GameTag.IMMUNE, out int immuneValue) && immuneValue == 0),
             "Wind explicitly clears previous Immune flag on wire");
         Check(result.Card.Type == CardType.MINION && result.Card.Cost == expectedCost && result.Card.Id != "CS2_182"
             && result.AttackDamage == result.Card.ATK && result.BaseHealth == result.Card.Health

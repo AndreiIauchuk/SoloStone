@@ -787,15 +787,14 @@ namespace SabberStoneCore.CardSets
 			// [OG_311] A Light in the Darkness - COST:2
 			// - Set: og, Rarity: common
 			// --------------------------------------------------------
-			// Text: <b>Discover</b> a minion.
-			//       Give it +1/+1.
+			// Text: <b>Discover</b> a Paladin minion. Give it +2/+2.
 			// --------------------------------------------------------
 			// RefTag:
 			// - DISCOVER = 1
 			// --------------------------------------------------------
 			cards.Add("OG_311", new CardDef(new Power
 			{
-				PowerTask = new DiscoverTask(DiscoverType.MINION,
+				PowerTask = new DiscoverTask(CardType.MINION, CardClass.PALADIN,
 					afterDiscoverTask: new AddEnchantmentTask("OG_311e", EntityType.TARGET))
 			}));
 
@@ -3085,7 +3084,7 @@ namespace SabberStoneCore.CardSets
 			// [OG_311e] Beacon of Hope (*) - COST:0
 			// - Set: og,
 			// --------------------------------------------------------
-			// Text: +1/+1.
+			// Text: +2/+2.
 			// --------------------------------------------------------
 			cards.Add("OG_311e", new CardDef(new Power
 			{

@@ -61,14 +61,17 @@ internal static class NpcPresentationTests
             now = 3700; presentation.Tick(true, false);
             now = 4299; presentation.Tick(true, false);
             Check(events.Count == 0, trigger + " did not restart beat after busy frame");
-            for (; now <= 4901 && events.Count == 0; now++) presentation.Tick(true, false);
-            Check(events.Count == 1 && events[0] >= 4300 && events[0] <= 4900,
-                trigger + " reaction outside 0.6-1.2 seconds after settled animation");
+            // A reply to a player emote waits out the human-like 1.4-3.0s window; the other reactions keep 0.6-1.2s.
+            bool reply = trigger == NpcReaction.ReplyToHumanEmote;
+            double readyAt = 3700 + (reply ? 1400 : 600), lastAt = 3700 + (reply ? 3000 : 1200);
+            for (; now <= lastAt + 1 && events.Count == 0; now++) presentation.Tick(true, false);
+            Check(events.Count == 1 && events[0] >= readyAt && events[0] <= lastAt,
+                trigger + " reaction outside its natural window after settled animation");
             Check(presentation.WaitingForReaction, "next action can overlap emitted reaction");
-            now += 1201;
+            now += 3100;
             Check(!presentation.WaitingForReaction, "reaction blocks next action indefinitely");
             presentation.Queue(trigger, 2);
-            presentation.Tick(true, true); now += 1300; presentation.Tick(true, true);
+            presentation.Tick(true, true); now += 3100; presentation.Tick(true, true);
             Check(events.Count == (trigger == NpcReaction.ReplyToHumanEmote ? 2 : 1),
                 "stale move reaction crossed human turn boundary");
         }
@@ -227,7 +230,7 @@ internal static class NpcPresentationTests
                 match.NativeHumanSorrySupported = () => true;
             }
             Check(match.ReceiveNativeEmote(pair.Key) == (pair.Value != null), "native send acceptance mismatch " + pair.Key);
-            match.TickNpc(); now = 1201; match.TickNpc();
+            match.TickNpc(); now = 3100; match.TickNpc();
             Check(ui.Count(p => p.HasEmote) == (pair.Value == null ? 0 : 1), "native send mapping/reply missing: " + pair.Key);
             int count = ui.Count;
             Check(!match.ReceiveNativeEmote(pair.Key), "native send bypassed rate limit");
@@ -464,7 +467,7 @@ internal static class NpcPresentationTests
                 }
                 match.TickNpc();
                 Check(!ui.Any(p => p.HasEmote), scenario + " reacted on first idle frame");
-                now += 1201; match.TickNpc();
+                now += 3100; match.TickNpc(); // covers the reply window (1.4-3.0s) and the 0.6-1.2s spontaneous window
             }
             Check(ui.Count(p => p.HasEmote && p.Emote == (int)EmoteType.THANKS) == (scenario == "Lethal" ? 0 : 1), "native trigger missing " + scenario);
             match.StopNpc();

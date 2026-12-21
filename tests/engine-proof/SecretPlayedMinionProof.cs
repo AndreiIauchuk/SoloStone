@@ -1,6 +1,7 @@
 using SabberStoneCore.Config;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Kettle;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.SimpleTasks;
@@ -57,8 +58,43 @@ internal static class SecretPlayedMinionProof
         }
         FrozenCloneAfterRunes(fullHand: false);
         FrozenCloneAfterRunes(fullHand: true);
+        FrozenCloneAfterCthun(history: false, friendlyBuff: 0);
+        FrozenCloneAfterCthun(history: true, friendlyBuff: 0);
+        FrozenCloneAfterCthun(history: true, friendlyBuff: 2);
         RunesSkipsZeroHealth();
         Console.WriteLine("PASS played-minion secrets handle departed, Dormant and mortally wounded minions");
+    }
+
+    private static void FrozenCloneAfterCthun(bool history, int friendlyBuff)
+    {
+        var game = new Game(new GameConfig { RandomSeed = 3, StartPlayer = 1, Shuffle = false,
+            SkipMulligan = true, History = history, Player1HeroClass = CardClass.MAGE,
+            Player2HeroClass = CardClass.DRUID,
+            Player1Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList(),
+            Player2Deck = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList() });
+        game.StartGame();
+        var owner = game.Player1;
+        var enemy = game.Player2;
+        if (friendlyBuff > 0) new RitualTask(friendlyBuff).Process(game, owner, owner.Hero, null);
+        var secret = Play(game, owner, "ICC_082");
+        while (owner.HandZone.Count < 8) Add(owner, "CS2_182");
+        End(game);
+        new RitualTask(9).Process(game, enemy, enemy.Hero, null);
+        int damage = owner.Hero.Damage;
+        var cthun = (Minion)Play(game, enemy, "OG_280");
+        Core2026Proof.Check(cthun.AttackDamage == 15 && cthun.BaseHealth == 15 && owner.Hero.Damage == damage + 15,
+            "C'Thun enters as a 15/15 and completes its Battlecry");
+        var copies = owner.HandZone.Where(card => card.Card.Id == cthun.Card.Id).ToArray();
+        Core2026Proof.Check(secret.Zone == owner.GraveyardZone && owner.HandZone.IsFull && copies.Length == 2
+            && copies[0].Id != copies[1].Id, "Frozen Clone fills both hand slots with distinct C'Thun copies");
+        Core2026Proof.Check(copies.All(copy => copy[GameTag.ATK] == 6 + friendlyBuff && copy[GameTag.HEALTH] == 6 + friendlyBuff),
+            "Frozen Clone's hand copies use the recipient's ritual stats");
+        if (history)
+            Core2026Proof.Check(!game.PowerHistory.Last.OfType<PowerHistoryBlockStart>().Any(block =>
+                block.BlockType == BlockType.TRIGGER && copies.Any(copy => copy.Id == block.Source)),
+                "initializing the copies must not interrupt Frozen Clone's creation history");
+        End(game);
+        Core2026Proof.Check(game.CurrentPlayer == owner && game.State == State.RUNNING, "turn returns to the secret owner");
     }
 
     private static void FrozenCloneAfterRunes(bool fullHand)

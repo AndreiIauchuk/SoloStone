@@ -111,6 +111,8 @@ namespace SabberStoneCore.Loader
 			//if (!dbfCards.ContainsKey(card.Id))
 			//    continue;
 			var tags = entity.Tags.ToList();
+            // #698: The pinned 37.0 export retains Hellraiser's old Taunt after the card text lost it.
+            if (entity.Id == "JAIL_734") tags.RemoveAll(t => t.GameTag == GameTag.TAUNT);
             if (overlay && tags.Any(t => t.GameTag == GameTag.CARDTYPE && (int)t.TagValue == (int)CardType.WEAPON)
                 && !tags.Any(t => t.GameTag == GameTag.DURABILITY))
                 tags.Add(new Tag(GameTag.DURABILITY, (TagValue)(int)tags.FirstOrDefault(t => t.GameTag == GameTag.HEALTH).TagValue));

@@ -395,7 +395,8 @@ namespace SabberStoneCore.Model
             PowerHistoryBlockStart historyStart = null;
             bool parentHadEffects = false;
             bool parentHadEntries = false;
-			if (controller.Game.History)
+            bool recordBlock = _game.History && !(task is SimpleTask { InlineHistory: true });
+			if (recordBlock)
             {
                 parentHadEffects = _game.PowerHistory.CurrentBlockHasEffects;
                 parentHadEntries = _game.PowerHistory.CurrentBlockHasEntries;
@@ -416,7 +417,7 @@ namespace SabberStoneCore.Model
 			finally { _executionDepth--; }
             _game.Resolution.Resolved(observation);
 
-			if (controller.Game.History && !DiscardUnfiredSecret(historyTrigger || task.IsTrigger, source, historyStart, parentHadEffects, parentHadEntries))
+			if (recordBlock && !DiscardUnfiredSecret(historyTrigger || task.IsTrigger, source, historyStart, parentHadEffects, parentHadEntries))
 				controller.Game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
 
 			//_game.TaskStack.Reset();

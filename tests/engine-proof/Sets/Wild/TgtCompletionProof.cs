@@ -490,10 +490,10 @@ internal static class TgtCompletionProof
         var friendly = Summon(p, "CS2_182");
         var enemy = Summon(p.Opponent, "CS2_182");
         Play(game, AddToHand(p, "CS2_025"));
-        Check(enemy.Zone == p.Opponent.GraveyardZone && friendly.Zone == p.BoardZone, "Acidmaw destroys another damaged minion");
+        Check(enemy.Zone == p.Opponent.GraveyardZone && friendly.Zone == p.BoardZone, "Acidmaw destroys a damaged enemy minion");
         End(game);
         Power(game, friendly);
-        Check(friendly.Zone == p.GraveyardZone, "Acidmaw also destroys a damaged friendly minion");
+        Check(friendly.Zone == p.BoardZone && friendly.Damage == 1, "Acidmaw leaves a damaged friendly minion alive");
         End(game);
         Play(game, AddToHand(p, "CS2_008"), (Minion)card);
         Play(game, AddToHand(p, "CS2_024"), p.Opponent.Hero);

@@ -6,7 +6,7 @@
   "enabled": true,
   "source": "https://hearthstone.wiki.gg/wiki/The_Dalaran_Heist",
   "requiresFullAdmission": true,
-  "client": {"adventure": 438, "mode": 5, "scenario": 3005, "wing": 1664, "serverKey": 55, "clientKey": 56, "heroicMode": 7, "heroicScenario": 3328, "heroicServerKey": 344, "heroicClientKey": 345, "board": 68},
+  "client": {"adventure": 438, "mode": 5, "scenario": 3005, "wing": 1664, "serverKey": 55, "clientKey": 56, "heroicMode": 7, "heroicScenario": 3328, "heroicServerKey": 344, "heroicClientKey": 345, "board": 68, "bossCardBack": 168, "heroicBossCardBack": 169},
   "playerHealth": {"base": 15, "perWin": 5},
   "fight": {"playerFirst": true, "bossCoin": false},
   "classes": [

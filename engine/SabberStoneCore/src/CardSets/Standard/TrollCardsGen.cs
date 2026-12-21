@@ -82,6 +82,10 @@ namespace SabberStoneCore.CardSets.Standard
 
 		private static bool WartbringerPoweredUp(IPlayable card) => WartbringerReady(card.Controller);
 
+		private static readonly SelfCondition JanalaiReady = SelfCondition.CheckThreshold(RelaSign.GEQ);
+
+		private static bool JanalaiPoweredUp(IPlayable card) => JanalaiReady.Eval(card);
+
 		private static bool WartbringerReady(Controller c) =>
 			c.CardsPlayedThisTurn.Count(card => card.Type == CardType.SPELL) >= 2;
 
@@ -705,10 +709,8 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_316", new CardDef(new Power
 			{
-				PowerTask = ComplexTask.Conditional(SelfCondition.CheckThreshold(RelaSign.EQ),
-					new SummonTask("TRL_316t"))
-
-			}));
+				PowerTask = ComplexTask.Conditional(JanalaiReady, new SummonTask("EX1_298"))
+			}) { Configure = card => card.PoweredUpWhen(JanalaiPoweredUp) });
 
 			// ------------------------------------------ MINION - MAGE
 			// [TRL_318] Hex Lord Malacrass - COST:8 [ATK:5/HP:5]

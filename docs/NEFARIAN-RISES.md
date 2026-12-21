@@ -8,7 +8,7 @@ concedes, you both lose. Kill Nefarian and you both win.
 
 1. On the home screen, press **Modes**, choose **Couch Co-op**, then **Play**.
 2. The two classes are dealt at random; the player whose hero is at the bottom of the screen starts.
-3. When a player ends the turn, the game's Rewind effect covers the board while it turns around for the next player. The
+3. When a player ends the turn, the Rewind effect covers the board as it turns around for the next player. The
    two of you are a team, so no screen hides the next player's hand.
 4. The player who starts mulligans; the second player keeps the opening hand (see *Differences from retail*).
 
@@ -55,6 +55,9 @@ that is closed or crashes is simply over.
   screen.
 - The decks are the current lists from the [Hearthstone Wiki](https://hearthstone.wiki.gg/wiki/Nefarian_Rises!) (the Priest
   deck without the earlier Shadow or Light?).
+
+The brawl uses the updated versions of Convert (3 mana, the copy costs 1), Thoughtsteal (2 mana), Arcane Golem
+(4/2 with Charge), King Mukla (5/6) and Cairne Bloodhoof (5/5 with Taunt, summons a 5/5 Baine).
 
 ## For developers
 
