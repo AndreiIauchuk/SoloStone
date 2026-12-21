@@ -64,12 +64,11 @@ public sealed partial class DeckPlanEvaluator
     private double GeneratedSupport(QuestValue.Recipe recipe, CardClass heroClass)
     {
         string key = recipe.Id + ":" + heroClass;
-        lock (generatedQuestDensity) if (generatedQuestDensity.TryGetValue(key, out double cached)) return cached;
+        if (generatedQuestDensity.TryGetValue(key, out double density)) return density;
         var prior = CardFrequencies.ForOrEmpty(heroClass);
         double total = prior.Sum(c => c.Weight);
-        double density = total == 0 ? 0 : prior.Where(c => recipe.Supports(Cards.FromId(c.CardId))).Sum(c => c.Weight) / total;
-        lock (generatedQuestDensity) generatedQuestDensity[key] = density;
-        return density;
+        density = total == 0 ? 0 : prior.Where(c => recipe.Supports(Cards.FromId(c.CardId))).Sum(c => c.Weight) / total;
+        generatedQuestDensity.Add(key, density); return density;
     }
     internal double QuestRate(QuestValue.Recipe recipe, bool own)
     {
@@ -77,13 +76,12 @@ public sealed partial class DeckPlanEvaluator
         string root = recipe.Id == "TLC_817t" || recipe.Id == "TLC_817t2" ? "TLC_817" : recipe.Id;
         if (!own || recipe.Supports == null || !Plan.CardRoles.Any(r => r.CardId == root)) return recipe.Rate;
         double rate;
-        lock (questRates) if (questRates.TryGetValue(recipe.Id, out rate)) return rate;
+        if (questRates.TryGetValue(recipe.Id, out rate)) return rate;
         var cards = Plan.CardRoles.Select(r => Cards.FromId(r.CardId)).Where(c => !c.IsQuest).ToArray();
         double density = cards.Length == 0 ? .4 : cards.Count(recipe.Supports) / (double)cards.Length;
         // A bounded deck-density prior, not a prediction of draws or exact turns to completion.
         rate = recipe.Rate * Math.Max(.5, Math.Min(1.5, density / .4));
-        lock (questRates) questRates[recipe.Id] = rate;
-        return rate;
+        questRates.Add(recipe.Id, rate); return rate;
     }
 
     internal double QuestAssets(FairPlayer player, IReadOnlyList<FairCard> hand, bool own)

@@ -9,22 +9,12 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
 {
     // Defaults off; validated source-engine Deck startup opts in. Windows lanes stay serial.
     public static bool ParallelLethalEnabled { get; set; }
-    // Scores a reply's hand samples on worker tasks (results equal serial). Off by default; any host opts in with
-    // SOLOSTONE_PARALLEL_REPLY=1 (read at startup), or set this property directly.
-    public static bool ParallelReplyEnabled { get; set; }
-    // Reply worker tasks: 4 by default (live tests: 2 and 4 felt best, more was worse); the result does not depend on the count.
-    // SOLOSTONE_REPLY_WORKERS=N overrides at startup. The result does not depend on this count.
-    internal static int ReplyWorkers { get; set; } = Math.Max(1, Math.Min(4, Environment.ProcessorCount - 2));
     internal static void ConfigureLethalHost(bool deck)
     {
 #if ENGINE_SOURCE
         ParallelLethalEnabled = deck;
-        ParallelReplyEnabled = Environment.GetEnvironmentVariable("SOLOSTONE_PARALLEL_REPLY") == "1";
-        if (int.TryParse(Environment.GetEnvironmentVariable("SOLOSTONE_REPLY_WORKERS"), out int workers) && workers >= 1 && workers <= 64)
-            ReplyWorkers = workers;
 #else
         ParallelLethalEnabled = false;
-        ParallelReplyEnabled = false;
 #endif
     }
     internal Action<TurnPlannerJob> ObservePlanner { get; set; }
@@ -309,7 +299,7 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
     public bool BackgroundClock => parallel != null;
     public bool BackgroundRunning => parallel != null && !parallel.IsDone;
     public void LimitBackground(double milliseconds) { parallel?.LimitMilliseconds(milliseconds); }
-    public bool Waiting => (validation ?? planner)?.ReplyWaiting == true || parallel != null && !parallel.IsDone
+    public bool Waiting => parallel != null && !parallel.IsDone
         && (planner != null && planner.IsDone || !Preparing && cap <= (minimum?.Nodes ?? 0));
     public void PollBackground() { parallel?.Poll(); }
     public void StopBackground() { parallel?.Stop(); }

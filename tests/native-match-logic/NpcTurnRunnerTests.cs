@@ -320,7 +320,7 @@ internal static class NpcTurnRunnerTests
             "elite+ wall-aware caps " + string.Join(",", rig.Caps) + " at " + string.Join(",", rig.ActedAt));
         Check(rig.Runner.SearchShare > .3 && rig.Runner.SearchShare < .5, "measured search share " + rig.Runner.SearchShare);
         Check(rig.Log.Any(l => l.Contains(" turn-summary ") && l.Contains(" searchShare=") && l.Contains(" gcBytes=")
-            && l.Contains(" gcCollections=") && l.Contains(" pausedMs=0") && l.Contains(" beamMs=") && l.Contains(" replyMs=") && l.Contains(" maxFrameGapMs=") && l.Contains(" frameHitches=") && l.Contains(" replyWorkers=")), "turn summary lacks share/GC/phase fields");
+            && l.Contains(" gcCollections=") && l.Contains(" pausedMs=0") && l.Contains(" beamMs=") && l.Contains(" replyMs=")), "turn summary lacks share/GC/phase fields");
 
         // Nozdormu: a 15 s turn deadline clamps the guard to 10 s (5 s reserve); the plan still finishes by nodes.
         var timed = new WallRig(profile, 1, .5, 2000, 15000); timed.Runner.Start(); timed.Run();

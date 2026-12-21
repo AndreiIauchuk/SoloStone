@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using SabberStoneCore.Model;
 using SabberStoneCore.Tasks.PlayerTasks;
 
@@ -64,26 +62,23 @@ public sealed class ReplyJob : INodeJob
     private readonly double uncertainValue;
     private readonly string[] played;
     private FairBotState ended;
-    private ReplySample current;
+    private FairBotState sampleRoot, actualRoot, actualReply;
+    private IReadOnlyList<BotAction> actualLine;
+    private int actualIndex, actualSettlements;
+    private bool actualEnded;
+    private readonly List<BotAction> actualWitness = new List<BotAction>();
+    private TurnBeam beam;
+    private LethalJob verification;
+    private IReadOnlyList<BotAction> verificationLine;
+    private double sampleValue;
     private int index;
-    // Parallel mode (GoldenPilot.ParallelReplyEnabled): one forked sample per task; the owner reduces in index order.
-    private ReplySample[] running;
-    private Task[] tasks;
-    private List<string>[] faults;
-    private List<(FairBotState Root, IReadOnlyList<BotAction> Line, double Score)>[] observed;
-    private int cancelled, owed;
-    private bool reduced;
     private readonly List<KeyValuePair<double, double>> outcomes = new List<KeyValuePair<double, double>>();
     private readonly List<KeyValuePair<double, double>> survivals = new List<KeyValuePair<double, double>>();
     private readonly List<KeyValuePair<double, double>> unknowns = new List<KeyValuePair<double, double>>();
     private readonly List<ReplyLethalWitness> lethalWitnesses = new List<ReplyLethalWitness>();
     internal IReadOnlyList<ReplyLethalWitness> LethalWitnesses => lethalWitnesses.AsReadOnly();
     internal bool HasUntestedLoss { get; private set; }
-    private int SampleSeed(int i) => unchecked(seed + 7919 * (i + 1));
-    // True while worker samples run; the runner polls this instead of stepping, so waiting charges no nodes.
-    internal bool Waiting => tasks != null && !reduced && tasks.Any(t => !t.IsCompleted);
-    // Joined so no worker outlives the decision; each stops after its current node.
-    internal void Cancel() { Interlocked.Exchange(ref cancelled, 1); if (tasks != null && !reduced) try { Task.WaitAll(tasks); } catch (AggregateException) { } }
+    private int SampleSeed => unchecked(seed + 7919 * (index + 1));
     private bool KeepDeckOrder => profile.Fixes.On("own-deck-value");
     internal IReadOnlyList<KeyValuePair<double, double>> Outcomes => GoldenData.Copy(outcomes);
     internal IReadOnlyList<KeyValuePair<double, double>> Untested => GoldenData.Copy(unknowns);
@@ -147,108 +142,9 @@ public sealed class ReplyJob : INodeJob
                     samples, f.Opponent.Mana, seed, played);
             return;
         }
-        if (index == 0 && current == null && tasks == null && GoldenPilot.ParallelReplyEnabled && Samples.Count > 1) { Launch(); return; }
-        if (tasks != null) { StepParallel(); return; }
         if (index >= Samples.Count) {
             Finish(); return;
         }
-        current = current ?? NewSample(index, ended, (root, line, score) => ObserveSample?.Invoke(root, line, score));
-        current.Step();
-        if (current.IsDone) { Reduce(current, index++); current = null; }
-    }
-    private ReplySample NewSample(int i, FairBotState root, Action<FairBotState, IReadOnlyList<BotAction>, double> observe) =>
-        new ReplySample(root, facts, profile, evaluator, Samples[i], i, SampleSeed(i), KeepDeckOrder, replyNodes, Value, uncertainValue, observe);
-    // Forks run on the owner thread; workers touch only their fork and buffers. Nothing reaches pilot budgets, logs or Unity.
-    private void Launch()
-    {
-        int n = Samples.Count;
-        running = new ReplySample[n]; faults = new List<string>[n];
-        observed = new List<(FairBotState, IReadOnlyList<BotAction>, double)>[n];
-        for (int i = 0; i < n; i++) {
-            var fault = faults[i] = new List<string>();
-            var seen = observed[i] = new List<(FairBotState, IReadOnlyList<BotAction>, double)>();
-            running[i] = NewSample(i, ended.ForkForSearch(fault.Add), (root, line, score) => seen.Add((root, line, score)));
-        }
-        // Workers claim samples in index order; each sample's result is independent of which worker runs it.
-        int next = -1;
-        tasks = Enumerable.Range(0, Math.Max(1, Math.Min(n, GoldenPilot.ReplyWorkers))).Select(_ => Task.Run(() => {
-            int i;
-            while (Volatile.Read(ref cancelled) == 0 && (i = Interlocked.Increment(ref next)) < n) {
-                var s = running[i];
-                while (!s.IsDone && Volatile.Read(ref cancelled) == 0) s.Step();
-            }
-        })).ToArray();
-    }
-    // Reduces in sample index order and then pays the samples' node count one step per call, so budgets match the serial
-    // run whatever the thread timing: launch + (total - 1) paid steps + the finishing step equals serial's total + 1.
-    private void StepParallel()
-    {
-        if (!reduced) {
-            Task.WaitAll(tasks);
-            int total = 0;
-            for (int i = 0; i < running.Length; i++) {
-                foreach (var seen in observed[i]) ObserveSample?.Invoke(seen.Root, seen.Line, seen.Score);
-                foreach (var fault in faults[i]) leaf.FaultReporter?.Invoke(fault);
-                Reduce(running[i], i); total += running[i].Steps;
-            }
-            owed = total - 1; reduced = true;
-        }
-        if (owed > 0) { owed--; return; }
-        Finish();
-    }
-    private void Reduce(ReplySample sample, int i)
-    {
-        // A failing artificial sample contributes no mass; surviving weights normalize in Blend.
-        if (!sample.Contributes) return;
-        double weight = Samples[i].Weight;
-        outcomes.Add(new KeyValuePair<double, double>(sample.Score, weight));
-        // Unknown holdouts are not evidence of survival. Keep their mass separate and rank its lower bound.
-        survivals.Add(new KeyValuePair<double, double>(Math.Max(0, 1 - sample.VerifiedLoss - sample.Untested), weight));
-        unknowns.Add(new KeyValuePair<double, double>(sample.Untested, weight));
-        if (sample.VerifiedLoss > 0) lethalWitnesses.Add(new ReplyLethalWitness(Samples[i], sample.Witness, SampleSeed(i), KeepDeckOrder));
-        HasUntestedLoss |= sample.Untested > 0;
-    }
-}
-
-// One hand sample: width-4 reply beam, actual-root replay and loss verification, one node per Step. It reads only its
-// own state and immutable inputs, so ReplyJob runs it inline or on a worker with a forked state, with the same result.
-internal sealed class ReplySample
-{
-    private readonly FairBotState ended;
-    private readonly FairFacts facts;
-    private readonly NpcProfile profile;
-    private readonly DeckPlanEvaluator evaluator;
-    private readonly HandSample sample;
-    private readonly int index, seed, replyNodes;
-    private readonly bool keepDeckOrder;
-    private readonly double baseValue, uncertainValue;
-    private readonly Action<FairBotState, IReadOnlyList<BotAction>, double> observe;
-    private FairBotState sampleRoot, actualRoot, actualReply;
-    private IReadOnlyList<BotAction> actualLine, verificationLine;
-    private int actualIndex, actualSettlements;
-    private bool actualEnded;
-    private readonly List<BotAction> actualWitness = new List<BotAction>();
-    private TurnBeam beam;
-    private LethalJob verification;
-    private double sampleValue;
-    internal int Steps { get; private set; }
-    internal bool IsDone { get; private set; }
-    internal bool Contributes { get; private set; }
-    internal double Score { get; private set; }
-    internal double VerifiedLoss { get; private set; }
-    internal double Untested { get; private set; }
-    internal IReadOnlyList<BotAction> Witness { get; private set; }
-    internal ReplySample(FairBotState ended, FairFacts facts, NpcProfile profile, DeckPlanEvaluator evaluator, HandSample sample,
-        int index, int seed, bool keepDeckOrder, int replyNodes, double baseValue, double uncertainValue,
-        Action<FairBotState, IReadOnlyList<BotAction>, double> observe)
-    {
-        this.ended = ended; this.facts = facts; this.profile = profile; this.evaluator = evaluator; this.sample = sample;
-        this.index = index; this.seed = seed; this.keepDeckOrder = keepDeckOrder; this.replyNodes = replyNodes;
-        this.baseValue = baseValue; this.uncertainValue = uncertainValue; this.observe = observe;
-    }
-    internal void Step()
-    {
-        Steps++;
         try {
             if (actualLine != null) {
                 if (!actualEnded && actualIndex < actualLine.Count && actualReply.CanExpand
@@ -263,7 +159,7 @@ internal sealed class ReplySample
                     && !actualEnded) {
                     if (actualReply.HasPendingChoice) {
                         if (actualSettlements++ >= TurnBeam.SettlementLimit || !actualReply.CanExpand) {
-                            Complete(uncertainValue, 0); return;
+                            CompleteSample(uncertainValue, 0); return;
                         }
                         var choice = actualReply.OrderedActions.First();
                         actualReply = actualReply.Apply(choice); actualWitness.Add(choice);
@@ -282,11 +178,11 @@ internal sealed class ReplySample
             }
             if (verification != null) {
                 verification.StepNode();
-                if (verification.IsDone) Complete(sampleValue, verification.VerifiedReplyWinShare, verification.UntestedReplyShare);
+                if (verification.IsDone) CompleteSample(sampleValue, verification.VerifiedReplyWinShare, verification.UntestedReplyShare);
                 return;
             }
             if (beam == null) {
-                var roots = ReplyModel.SampleRoots(ended, sample, seed, keepDeckOrder, searchPolicy: true);
+                var roots = ReplyModel.SampleRoots(ended, Samples[index], SampleSeed, KeepDeckOrder, searchPolicy: true);
                 actualRoot = roots.Policy != null ? roots.Actual : null;
                 sampleRoot = roots.Policy ?? roots.Actual;
                 beam = GoldenAblation.LegacyEval ? new TurnBeam(sampleRoot, s => s.Evaluate(), replyNodes, ReplyModel.BeamWidth, true)
@@ -300,22 +196,24 @@ internal sealed class ReplySample
                 var best = beam.Leaves.Where(n => !double.IsNegativeInfinity(n.Value))
                     .OrderByDescending(n => n.Value).ThenBy(n => n.Key, StringComparer.Ordinal).FirstOrDefault();
                 if (best == null && beam.Leaves.Count > 0) throw new InvalidOperationException("No settled reply leaf.");
-                double score = best == null ? baseValue : -best.Value;
+                double score = best == null ? Value : -best.Value;
                 if (actualRoot != null && best != null && best.Actions.Count > 0) {
                     // Policy searches a belief; only the real, owner-known Secret determines the scored outcome.
                     actualReply = actualRoot; actualLine = best.Actions; actualIndex = 0; actualSettlements = 0; actualEnded = false; actualWitness.Clear();
                 } else ScoreSample(score, best?.Actions, best?.State);
+
             }
         }
         catch (Exception error) when (!(error is OutOfMemoryException)) {
-            if (!FairHistory.IsPrivate(error)) ended.FaultReporter?.Invoke("reply-sample-fault index=" + index + " error=" + error);
-            if (verification != null) { Complete(sampleValue, verification.VerifiedReplyWinShare, verification.UntestedReplyShare); return; }
-            IsDone = true;
+            if (!FairHistory.IsPrivate(error)) leaf.FaultReporter?.Invoke("reply-sample-fault index=" + index + " error=" + error);
+            if (verification != null) { CompleteSample(sampleValue, verification.VerifiedReplyWinShare, verification.UntestedReplyShare); return; }
+            // A failing artificial sample contributes no mass; surviving weights normalize in Blend.
+            index++; beam = null; verification = null; sampleRoot = null; actualRoot = null; actualReply = null; actualLine = null;
         }
     }
     private void ScoreSample(double score, IReadOnlyList<BotAction> line, FairBotState state)
     {
-        observe?.Invoke(sampleRoot, line, score);
+        ObserveSample?.Invoke(sampleRoot, line, score);
         // Terminal sentinels select the reply policy, never its continuous utility. Verified losses
         // contribute only to Survival; independent holdouts measure random danger without the optimized roll.
         sampleValue = Math.Abs(score) >= 999000
@@ -327,11 +225,18 @@ internal sealed class ReplySample
             // Reserved upstream, independently of how much of R the beam consumed. Each replay action is charged.
             verification = LethalJob.Verify(sampleRoot, line, ReplyModel.VerificationAllowance(line.Count), measureReplies: true);
             verificationLine = line;
-        } else Complete(sampleValue, 0, score <= -999000 ? 1 : 0);
+        } else CompleteSample(sampleValue, 0, score <= -999000 ? 1 : 0);
     }
-    private void Complete(double score, double verifiedLoss, double untested = 0)
+    private void CompleteSample(double score, double verifiedLoss, double untested = 0)
     {
-        Score = score; VerifiedLoss = verifiedLoss; Untested = untested; Witness = verificationLine;
-        Contributes = IsDone = true;
+        double weight = Samples[index].Weight;
+        outcomes.Add(new KeyValuePair<double, double>(score, weight));
+        // Unknown holdouts are not evidence of survival. Keep their mass separate and rank its lower bound.
+        survivals.Add(new KeyValuePair<double, double>(Math.Max(0, 1 - verifiedLoss - untested), weight));
+        unknowns.Add(new KeyValuePair<double, double>(untested, weight));
+        if (verifiedLoss > 0) lethalWitnesses.Add(new ReplyLethalWitness(Samples[index], verificationLine, SampleSeed, KeepDeckOrder));
+        HasUntestedLoss |= untested > 0;
+        verificationLine = null;
+        index++; beam = null; verification = null; sampleRoot = null; actualRoot = null; actualReply = null; actualLine = null;
     }
 }

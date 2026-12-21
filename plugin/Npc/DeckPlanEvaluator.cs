@@ -54,7 +54,6 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     private CardClass? inferredClass;
     private IReadOnlyList<string> inferredPlays;
     private IReadOnlyList<CardFrequency> inferredTable;
-    private readonly object inferredLock = new object();
     internal void SetOpponentEvidence(CardClass startingClass, IEnumerable<string> plays)
     { inferredClass = startingClass; inferredPlays = GoldenData.Copy(plays); inferredTable = null; }
     internal double ReplyValue(FairFacts reply, FairFacts leaf, IReadOnlyList<FairCard> hand, bool terminal = true)
@@ -154,9 +153,8 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         // Inferred prior (BrainOptions): clears weighted by the deck posterior from the opponent's public plays. Every
         // Score is from the bot's side (ReplyValue too: its `own` is the bot), so `enemy` is always the real opponent.
         bool inferred = Brain != null && Brain.ReplyPrior != ReplyPrior.Class && inferredClass.HasValue;
-        IReadOnlyList<CardFrequency> table = null;
-        if (inferred) lock (inferredLock) { table = inferredTable ?? (inferredTable = DeckInference.Table(inferredClass.Value, inferredPlays, Brain)); }
-        foreach (var clear in inferred ? CardFrequencies.Clears(table, mana)
+        if (inferred && inferredTable == null) inferredTable = DeckInference.Table(inferredClass.Value, inferredPlays, Brain);
+        foreach (var clear in inferred ? CardFrequencies.Clears(inferredTable, mana)
             : CardFrequencies.Clears(heroClass, mana)) {
             double miss = 1;
             for (int i = 0; i < unknown; i++) miss *= Math.Max(0, (30 - clear.Value - i) / (30 - i));
@@ -358,9 +356,7 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         string allowanceKey = string.Join("|", (int)enemy.Class, mana, unknown, spellPower, boardSlot ? 1 : 0,
             heroPower ? enemy.HeroPower.CardId + ":" + enemy.HeroPower.Cost : "-",
             string.Join(",", known.Select(c => c.CardId + ":" + c.Cost + ":" + c.Attack)));
-        // Reply samples share one evaluator across worker threads: these per-instance caches need the lock.
-        double allowance;
-        lock (incomingAllowance) if (!incomingAllowance.TryGetValue(allowanceKey, out allowance)) {
+        if (!incomingAllowance.TryGetValue(allowanceKey, out double allowance)) {
             var key = (enemy.Class, unknown, mana);
             if (!incomingHands.TryGetValue(key, out var samples)) {
                 var table = Brain != null && Brain.ReplyPrior != ReplyPrior.Class && inferredClass.HasValue

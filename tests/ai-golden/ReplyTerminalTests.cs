@@ -36,14 +36,14 @@ public static class ReplyTerminalTests
         var job = ReplyModel.Job(View(game), NpcCatalog.All[0], 2, new DeckPlanEvaluator(DeckPlans.DragonWarrior));
         job.StepNode(); job.StepNode();
         typeof(ReplyJob).GetProperty("Samples").SetValue(job, new[] { new HandSample(new[] { "CS2_029" }, 1) });
-        var field = SampleField("verification");
+        var field = typeof(ReplyJob).GetField("verification", BindingFlags.Instance | BindingFlags.NonPublic);
         int guard = 0;
-        while (!job.IsDone && Field<LethalJob>(job, "verification") == null && guard++ < 10000) job.StepNode();
-        var original = Field<LethalJob>(job, "verification");
+        while (!job.IsDone && field.GetValue(job) == null && guard++ < 10000) job.StepNode();
+        var original = (LethalJob)field.GetValue(job);
         Check(original != null, "Fireball must enter witness verification");
         var line = (BotAction[])typeof(LethalJob).GetField("candidate", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(original);
         var capped = LethalJob.Verify(original.State, line, 1, measureReplies: true);
-        field.SetValue(SampleOf(job), capped); Run(job);
+        field.SetValue(job, capped); Run(job);
         Check(capped.Result.Outcome == LethalOutcome.Incomplete && job.Survival == 0 && job.Untested.Single().Key == .75,
             "capped holdouts must stay unknown, not count as survival");
         Check(Math.Abs(job.Value) < 1000 && job.Outcomes.All(o => Math.Abs(o.Key) < 1000),
@@ -70,14 +70,7 @@ public static class ReplyTerminalTests
             Check(TurnLine.Rank(new[] { risky, safe }).First() == safe, "better board value erased verified death risk");
         }
     }
-    // Per-sample state lives on ReplySample; a ReplyJob exposes the sample being scored as "current" (null between samples).
-    internal static object SampleOf(ReplyJob job) => typeof(ReplyJob).GetField("current", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(job);
-    internal static FieldInfo SampleField(string name) => typeof(ReplySample).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
-    private static T Field<T>(object job, string name)
-    {
-        if (job is ReplyJob reply && SampleField(name) != null) { var sample = SampleOf(reply); return sample == null ? default(T) : (T)SampleField(name).GetValue(sample); }
-        return (T)job.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(job);
-    }
+    private static T Field<T>(object job, string name) => (T)job.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(job);
     private static NpcProfile Tier(bool elite)
     {
         var p = NpcCatalog.All[0];
