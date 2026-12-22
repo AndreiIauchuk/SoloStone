@@ -131,7 +131,7 @@ public sealed class SkillCatalog
                 NpcWorldJson.Number(row, "valueBlend", 1),
                 row.ContainsKey("handFlat") ? NpcWorldJson.Number(row, "handFlat") : (double?)null, NpcWorldJson.Number(row, "handTail", 0),
                 NpcWorldJson.Boolean(row, "sqrtLife", false), NpcWorldJson.Number(row, "clearBonus", 0), NpcWorldJson.Boolean(row, "prune", false),
-                DeckScalesOf(row));
+                DeckScalesOf(row), NpcWorldJson.Number(row, "race", 0));
         }
         catch (Exception error) when (error is ArgumentException || error is InvalidDataException || error is InvalidCastException || error is FormatException)
         { throw new InvalidDataException("brain: " + error.Message); }
@@ -149,7 +149,7 @@ public sealed class SkillCatalog
         return result;
     }
     private static readonly string[] BrainKeys = { "scales", "clearRisk", "clearRiskByLife", "replyPrior", "inferenceFloor",
-        "excludedDecks", "value", "valueBlend", "handFlat", "handTail", "sqrtLife", "clearBonus", "prune", "deckScales" };
+        "excludedDecks", "value", "valueBlend", "handFlat", "handTail", "sqrtLife", "clearBonus", "prune", "deckScales", "race" };
 
     // Load-time invariants: humans miss long lethals, never one- or two-action ones; chances are probabilities.
     public void Validate()

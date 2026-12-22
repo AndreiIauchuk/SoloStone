@@ -54,8 +54,14 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     private CardClass? inferredClass;
     private IReadOnlyList<string> inferredPlays;
     private IReadOnlyList<CardFrequency> inferredTable;
+    private IReadOnlyDictionary<string, int> playedCopies = new Dictionary<string, int>();
+    private int playedCount;
     internal void SetOpponentEvidence(CardClass startingClass, IEnumerable<string> plays)
-    { inferredClass = startingClass; inferredPlays = GoldenData.Copy(plays); inferredTable = null; }
+    {
+        inferredClass = startingClass; inferredPlays = GoldenData.Copy(plays); inferredTable = null;
+        playedCopies = inferredPlays.GroupBy(x => x, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        playedCount = inferredPlays.Count;
+    }
     internal double ReplyValue(FairFacts reply, FairFacts leaf, IReadOnlyList<FairCard> hand, bool terminal = true)
     {
         double value = Score(reply.Opponent, reply.Own, reply.Turn, 0, leaf.OwnDeckKnowledge, hand,
@@ -118,11 +124,21 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         if (own.HeroPower.CardId == "JAIL_800hp2" && Tag(own.HeroPower, GameTag.TAG_SCRIPT_DATA_NUM_1) == 4
             && hand.Any(c => c.Cost <= own.Mana && UsefulBattlecry(c, own, deck))) value += w.BattlecrySetup;
         if (own.Board.Count + own.Locations.Count >= 7 && hand.Any(c => Roles(c.CardId, CardRole.Rush | CardRole.Payoff))) value -= w.BoardSpace;
-        value -= ClearExposure(own, enemy);
+        value -= ClearExposure(own, enemy, enemy.PlayerId == facts.CurrentPlayerId);
         if (Brain != null && Brain.ClearBonus > 0 && enemy.Board.Count == 0) value += Brain.ClearBonus * Math.Min(10, turn);
+        if (Brain != null && Brain.Race > 0) value += Brain.Race * RaceLead(own, enemy);
         if (Brain?.Value != null) value += Brain.ValueBlend * Brain.Value.Correction(own, enemy, turn, hand);
         if (TrackClamps && (value < -998000 || value > 998000)) ClampHits++;
         return Math.Max(-998000, Math.Min(998000, value));
+    }
+    // Race (BrainOptions): enemy turns to kill us minus our turns to kill it, from the attack already on board (taunts
+    // ignored), capped at 3 either way. A clock that needs no answer scores before the damage lands.
+    internal static int RaceLead(FairPlayer own, FairPlayer enemy)
+    {
+        Func<FairPlayer, long> attack = p => p.Board.Where(c => !c.CantAttack && !c.CantAttackHeroes && !c.PassiveCantAttack)
+            .Sum(c => Math.Max(0L, c.Attack) * Math.Max(1, c.AttackLimit)) + Math.Max(0, p.Weapon?.Attack ?? 0);
+        Func<long, long, long> turns = (life, damage) => damage <= 0 ? 10 : Math.Min(10, (Math.Max(1, life) + damage - 1) / damage);
+        return (int)Math.Max(-3, Math.Min(3, turns(own.EffectiveLife, attack(enemy)) - turns(enemy.EffectiveLife, attack(own))));
     }
     // Overextension: expected board value that the opponent's best plausible area clear next turn would destroy,
     // excusing the `2 + enemy board` most valuable victims (the minions needed to contest anyway). The clear prior is
@@ -135,7 +151,7 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     // an earlier slam is not a reason to destroy it.
     internal static double EarlyTimethief(FairPlayer own) =>
         GoldenAblation.FabledHold * own.Board.Count(c => c.CardId == "TIME_005" && Tag(c, GameTag.NUM_TURNS_IN_PLAY) <= 1);
-    internal double ClearExposure(FairPlayer own, FairPlayer enemy)
+    internal double ClearExposure(FairPlayer own, FairPlayer enemy, bool enemyActive = false)
     {
         double scale = Brain?.ClearRisk ?? GoldenAblation.ClearRisk;
         // Closing out a low opponent justifies commitment: the risk fades from 25 to 10 enemy life.
@@ -144,9 +160,10 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         if (scale <= 0 || own.Board.Count <= free) return 0;
         CardClass heroClass;
         try { heroClass = Cards.FromId(enemy.Hero.CardId).Class; } catch (Exception) { return 0; }
-        int mana = Math.Min(10, enemy.BaseMana + 1);
+        // Same next-turn inputs as PublicIncomingDamage; on its own turn the opponent has only what is left and draws nothing more.
+        int mana = Math.Max(0, enemyActive ? enemy.Mana : Math.Min(10, enemy.BaseMana + 1) - enemy.OverloadOwed);
         var clears = new List<KeyValuePair<double, double>>();
-        int unknown = Math.Min(10, enemy.Hand.Count(c => c.Unknown) + 1);
+        int unknown = Math.Min(10, enemy.Hand.Count(c => c.Unknown) + (!enemyActive && enemy.DeckCount > 0 && enemy.Hand.Count < 10 ? 1 : 0));
         Func<int, double> loss = damage => own.Board
             .Where(m => damage == int.MaxValue || !m.DivineShield && damage >= m.Health)
             .Select(OwnBoard).OrderByDescending(v => v).Skip(free).Sum();
@@ -156,9 +173,14 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         if (inferred && inferredTable == null) inferredTable = DeckInference.Table(inferredClass.Value, inferredPlays, Brain);
         foreach (var clear in inferred ? CardFrequencies.Clears(inferredTable, mana)
             : CardFrequencies.Clears(heroClass, mana)) {
+            // CardFrequencies.Sample's inclusion odds: publicly played copies leave the deck and the unseen population.
+            int seen; playedCopies.TryGetValue(clear.CardId, out seen);
+            double copies = Math.Min(clear.Copies - seen, clear.Expected);
+            if (copies <= 0) continue;
+            int population = Math.Max(unknown, 30 - playedCount);
             double miss = 1;
-            for (int i = 0; i < unknown; i++) miss *= Math.Max(0, (30 - clear.Value - i) / (30 - i));
-            clears.Add(new KeyValuePair<double, double>(loss(clear.Key), 1 - miss));
+            for (int i = 0; i < unknown; i++) miss *= Math.Max(0, (population - copies - i) / (population - i));
+            clears.Add(new KeyValuePair<double, double>(loss(clear.Damage), 1 - miss));
         }
         foreach (var card in enemy.Hand.Where(c => !c.Unknown && c.Type == CardType.SPELL && c.Cost <= mana)) {
             if (!CardFrequency.IsAreaThreat((Cards.FromId(card.CardId).Text ?? "").Replace('_', ' ').ToLowerInvariant())) continue;
