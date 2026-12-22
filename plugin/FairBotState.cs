@@ -1405,6 +1405,24 @@ public sealed class FairBotState
         // Starting deck eligibility is immutable across turn boundaries.
         || entity.NativeTags.Any(t => t.Value != 0 && (int)t.Key >= 30000 && t.Key != EngineController.SingletonOverride)
         || entity[SabberStoneCore.Actions.TemporaryRules.Temporary] != 0;
+    private int ExpiringAttack(Character character)
+    {
+        long attack = 0;
+        foreach (var entry in game.OneTurnEffects) {
+            if (entry.entityId != character.Id || entry.effect.Tag != GameTag.ATK) continue;
+            if (entry.effect.Operator == SabberStoneCore.Enchants.EffectOperator.ADD) attack += entry.effect.Value;
+            else if (entry.effect.Operator == SabberStoneCore.Enchants.EffectOperator.SUB) attack -= entry.effect.Value;
+        }
+        // Only reversible additive Attack is proven here; retain value for unfamiliar effect operators.
+        return (int)Math.Min(character.AttackDamage, Math.Max(0, attack));
+    }
+#endif
+    // One-turn Attack on a character that never attacked: ending the turn here wastes whatever bought it.
+    internal bool WastesTemporaryAttack =>
+#if ENGINE_SOURCE
+        Bot.BoardZone.Cast<Character>().Append(Bot.Hero).Any(c => c.NumAttacksThisTurn == 0 && ExpiringAttack(c) > 0);
+#else
+        false;
 #endif
     internal double EndpointFailureValue(double value, DeckPlanEvaluator evaluator)
     {
@@ -1420,14 +1438,7 @@ public sealed class FairBotState
                 credit += evaluator == null ? Math.Max(0, BoardValue(minion)) : evaluator.FriendlyBoardCredit(card);
                 continue;
             }
-            long attack = 0;
-            foreach (var entry in game.OneTurnEffects) {
-                if (entry.entityId != minion.Id || entry.effect.Tag != GameTag.ATK) continue;
-                if (entry.effect.Operator == SabberStoneCore.Enchants.EffectOperator.ADD) attack += entry.effect.Value;
-                else if (entry.effect.Operator == SabberStoneCore.Enchants.EffectOperator.SUB) attack -= entry.effect.Value;
-            }
-            // Only reversible additive Attack is proven here; retain value for unfamiliar effect operators.
-            int expiring = (int)Math.Min(minion.AttackDamage, Math.Max(0, attack));
+            int expiring = ExpiringAttack(minion);
             credit += evaluator == null ? expiring * 2.2
                 - (minion.IsFrozen ? Math.Min(6, minion.AttackDamage) - Math.Min(6, minion.AttackDamage - expiring) : 0)
                 : evaluator.FriendlyAttackCredit(card, expiring);
