@@ -90,4 +90,18 @@ public static class ResistanceTests
             "clock cut ignored best in-progress beam");
         Check(job.IsDone && pilot.RemainingLethalNodes == lethalLeft, "clock cut ran extra lethal search");
     }
+    // Playtest 2026-12-22: a lost turn played Azure Drake last, so the drawn card could not be used.
+    public static void TestLostTurnDrawsFirstOnExactTie()
+    {
+        var game = Fixture(); game.Player1.Hero.Damage = 29;
+        Board(game, false, "CS2_182", true); Board(game, false, "CS2_182", true); Board(game, false, "CS2_182", true);
+        var body = Entity.FromCard(game.Player1, Cards.FromId("CS2_182"), zone: game.Player1.HandZone);
+        var draw = Entity.FromCard(game.Player1, Cards.FromId("EX1_284"), zone: game.Player1.HandZone);
+        var job = TurnPlanner.Job(View(game), NpcCatalog.All[0], DeckPlans.DragonWarrior, 71, 10000); Run(job);
+        var plan = job.Result;
+        string text = string.Join(";", plan.Line) + " of " + string.Join(", ", plan.Candidates.Select(c => c.Key + "=" + c.Value));
+        Check(plan.Candidates.All(c => c.Value < -998000), "fixture premise: every line loses: " + text);
+        Check(plan.Line.Any(a => a.Source == body.Id), "fixture premise: the other card is played too: " + text);
+        Check(plan.Line[0].Source == draw.Id, "draw first: " + text);
+    }
 }
