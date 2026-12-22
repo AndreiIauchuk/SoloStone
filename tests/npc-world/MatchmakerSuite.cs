@@ -478,10 +478,10 @@ internal static class MatchmakerSuite
             var scales = new Dictionary<string, double> { { "hand", 1.5 } };
             var value = new LearnedValue("probe", Enumerable.Repeat(0.0, LearnedValue.FeatureNames.Count), 1);
             var deckScales = new Dictionary<string, IDictionary<string, double>> { { "d", new Dictionary<string, double> { { "taunt", 2 } } } };
-            var brain = new BrainOptions(scales, .5, true, ReplyPrior.Class, .3, new[] { "x" }, value, .7, 2, 1, true, 3, true, deckScales);
+            var brain = new BrainOptions(scales, .5, true, ReplyPrior.Class, .3, new[] { "x" }, value, .7, 2, 1, true, 3, true, deckScales, 4);
             var moved = brain.WithReplyPrior(ReplyPrior.Inferred);
             Program.Require(moved.ReplyPrior == ReplyPrior.Inferred && moved.Scale("hand") == 1.5 && moved.ClearRisk == .5 && moved.ClearRiskByLife && moved.InferenceFloor == .3 && moved.ExcludedDecks.SequenceEqual(new[] { "x" })
-                && moved.Value == value && moved.ValueBlend == .7 && moved.HandFlat == 2 && moved.HandTail == 1 && moved.SqrtLife && moved.ClearBonus == 3 && moved.Prune && moved.Scale("taunt", "d") == 2
+                && moved.Value == value && moved.ValueBlend == .7 && moved.HandFlat == 2 && moved.HandTail == 1 && moved.SqrtLife && moved.ClearBonus == 3 && moved.Prune && moved.Scale("taunt", "d") == 2 && moved.Race == 4
                 && brain.ReplyPrior == ReplyPrior.Class, "WithReplyPrior keeps every other brain field");
         }
         finally { NpcWorldRuntime.InferredReplyPrior = null; NpcWorldRuntime.End(); }
