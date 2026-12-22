@@ -129,6 +129,9 @@ internal sealed class TurnLine
     // on Actions.Count. Relative to the root and never zeroed by a loss, so continuations of one prefix order the same in a
     // cached plan and in a fresh plan from that prefix. A minion played and lost within the line is deliberately not a loss.
     internal long TurnFace;
+    // The step that first drew a card. On an exact tie the earlier draw wins, because the turn is replanned with that card
+    // known; otherwise the action text decided the order.
+    internal int FirstDraw = int.MaxValue;
     internal static IOrderedEnumerable<TurnLine> Rank(IEnumerable<TurnLine> lines) => Ranked(lines, true);
     // Rank without face-tiebreak: what the flag-OFF search would rank first over the same lines.
     internal static IOrderedEnumerable<TurnLine> RankWithoutFace(IEnumerable<TurnLine> lines) => Ranked(lines, false);
@@ -140,7 +143,7 @@ internal sealed class TurnLine
             .ThenByDescending(n => n.FaceDamage).ThenBy(n => n.UnusedResources)
             .ThenByDescending(n => n.Preference);
         if (face) ranked = ranked.ThenByDescending(n => n.TurnFace);
-        return ranked.ThenBy(n => n.Actions.Count).ThenBy(n => n.Key, StringComparer.Ordinal);
+        return ranked.ThenBy(n => n.Actions.Count).ThenBy(n => n.FirstDraw).ThenBy(n => n.Key, StringComparer.Ordinal);
     }
     internal string Key => string.Join(";", Actions.Select(a => a.ToString()));
 }
@@ -289,7 +292,7 @@ internal sealed class TurnBeam : INodeJob
         }
         while (parent >= frontier.Count) {
             if (next.Count == 0) { Finish(); return; }
-            var ranked = next.OrderByDescending(n => n.Value).ThenByDescending(n => n.Preference).ThenByDescending(n => n.TurnFace).ThenBy(n => n.Key, StringComparer.Ordinal).ToList();
+            var ranked = next.OrderByDescending(n => n.Value).ThenByDescending(n => n.Preference).ThenByDescending(n => n.TurnFace).ThenBy(n => n.FirstDraw).ThenBy(n => n.Key, StringComparer.Ordinal).ToList();
             // Elite+ dedupe: one line per reached public state, best-ranked first. Own-beam lines key themselves before
             // releasing their clone (one key per child, below one node expansion each); ranking never rebuilds a clone.
             if (dedupe) ranked = Distinct(ranked, 2 * width);
@@ -382,6 +385,8 @@ internal sealed class TurnBeam : INodeJob
         if (defensiveDiversity) SetAttackMargin(line, child.Facts);
         if (faceTie) line.TurnFace = TurnFace(child.Facts);
         line.Actions.Add(selected);
+        line.FirstDraw = node.FirstDraw != int.MaxValue || child.Facts.Own.DeckCount >= node.State.Facts.Own.DeckCount
+            ? node.FirstDraw : line.Actions.Count;
         if (keepAttacks && selected.Type == PlayerTaskType.MINION_ATTACK && selected.Target == node.State.Facts.Opponent.Hero.EntityId
             && child.CanExpand && !child.HasPendingChoice && FreeFaceHit(node.State.Facts, child.Facts, selected.Source))
             line.FreeFaceParent = node;
@@ -747,7 +752,7 @@ public sealed class TurnPlannerJob : INodeJob
         }
         else if (leaves == null) {
             // Retain a hold line alongside different levels of commitment; static board value alone would prune every AoE escape.
-            var sorted = beam.ScoredLeaves.Where(n => !n.UnverifiedWin).OrderByDescending(n => n.Value).ThenByDescending(n => n.Preference).ThenByDescending(n => n.TurnFace).ThenBy(n => n.Actions.Count).ThenBy(n => n.Key, StringComparer.Ordinal).ToList();
+            var sorted = beam.ScoredLeaves.Where(n => !n.UnverifiedWin).OrderByDescending(n => n.Value).ThenByDescending(n => n.Preference).ThenByDescending(n => n.TurnFace).ThenBy(n => n.Actions.Count).ThenBy(n => n.FirstDraw).ThenBy(n => n.Key, StringComparer.Ordinal).ToList();
             if (ObserveLeaf != null)
                 foreach (var generated in sorted) ObserveLeaf(generated, "generated");
             originalHand = root.Facts.Own.Hand.Select(c => c.EntityId).ToArray();
