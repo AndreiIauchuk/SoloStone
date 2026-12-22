@@ -4,52 +4,100 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
-// Runs a live Golden/Skilled decision job on a single background worker thread via INpcBackgroundSearch,
-// keeping Unity's main thread free for smooth rendering while preserving deterministic node ordering.
+// Runs a live Golden/Skilled decision job on a single background worker thread via INpcOffloadSearch,
+// keeping Unity's main thread free for smooth rendering while preserving exact NodeScheduler, lethalScheduler,
+// pass-validation, late-lethal-pool, and live plan-node-cap parity with the main-thread runner.
 //
-// Node accounting: NpcTurnRunner books INpcBackgroundSearch.BackgroundNodes as lethal-worker nodes, so only the inner
-// job's own lethal workers belong there. The planning steps this worker runs are owner search the runner's scheduler
-// never stepped directly: they reach the runner once, via the finished decision's SearchInfo.UnscheduledNodes
-// (main-thread steps already count in the scheduler).
+// Threading invariant (single owner of `inner`):
+//   - While workerState == StateRunning, ONLY the worker thread may read or mutate `inner`.
+//   - All properties exposed to the main thread read Volatile snapshots published by the worker.
+//   - Main-thread handoffs (LivePlanNodes, StopSearch, StopValidation) run ONLY when the worker is paused or joined.
 internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCandidates,
-    INpcSearchContinuation, INpcPassValidation, INpcPlanNodeCap, INpcBackgroundSearch,
+    INpcSearchContinuation, INpcPassValidation, INpcPlanNodeCap, INpcOffloadSearch,
     INpcSearchDepth, INpcLethalBound
 {
+    private const int StateIdle = 0;
+    private const int StateRunning = 1;
+    private const int StatePaused = 2;
+    private const int StateCompleted = 3;
+    private const int StateFaulted = 4;
+
+    private const int PauseNone = 0;
+    private const int PauseNeedsPlanCap = 1;
+    private const int PauseEnteringValidation = 2;
+    private const int PauseDeadlineReached = 3;
+    private const int PauseOwnerBudgetExhausted = 4;
+    private const int PauseFaulted = 5;
+
     private readonly IGoldenDecisionJob inner;
-    private readonly int nodeBudget;
     private readonly Action<string> originalFaultReporter;
     private readonly List<string> bufferedFaults = new List<string>();
     private readonly object faultLock = new object();
     private readonly bool lethalPlausible;
+    private readonly bool hasInnerLethalSearch;
+    private readonly bool hasInnerBackground;
+
+    private Func<double> clock = DefaultClock;
+    private int ownerBudget = int.MaxValue;
+    private int lethalBudget = int.MaxValue;
 
     private Task worker;
-    private volatile bool workerStarted;
-    private volatile bool workerDone;
-    private volatile bool innerDone;
+    private int workerState;
+    private int pauseReason;
     private int cancelled;
-    private int nodesRun;           // worker-thread steps of the inner job
-    private GoldenDecision charged; // the decision that already carries nodesRun in UnscheduledNodes
-    private long deadlineTicks;
+    private int workerOwnerNodes;
+    private int workerLethalNodes;
+    private int workerValidationNodes;
+    private int usedLatePool;
+    private long deadlineBits = BitConverter.DoubleToInt64Bits(double.PositiveInfinity);
+    private long nominalDeadlineBits = BitConverter.DoubleToInt64Bits(double.PositiveInfinity);
+    private long workerFinishedAtBits = BitConverter.DoubleToInt64Bits(-1.0);
+    private bool runValidationMode;
+
+    // Deferred plan-cap handoff: only written on main thread while paused, read/cleared on worker thread while running.
+    private bool hasProvidedCap;
+    private int providedCap;
+    private bool needsPlanCap;
+
     private Exception workerError;
     private BotAction[] publishedCandidates = Array.Empty<BotAction>();
     private string publishedLethalResult = "unavailable";
+    private bool publishedPlanReused;
+    private int publishedDeepest;
+    private int publishedBackgroundNodes;
+    private bool publishedLethalActive;
+    private bool publishedValidating;
+    private GoldenDecision publishedResult;
 
-    internal BackgroundDecisionJob(IGoldenDecisionJob inner, int nodeBudget,
+    internal BackgroundDecisionJob(IGoldenDecisionJob inner,
         Action<Action<string>> rebindFaultReporter, Action<string> originalFaultReporter)
     {
         this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
-        this.nodeBudget = Math.Max(1, nodeBudget);
         this.originalFaultReporter = originalFaultReporter;
         this.lethalPlausible = (inner as INpcLethalBound)?.LethalPlausible == true;
+        var initLethal = (inner as INpcLethalSearch)?.LethalSearch;
+        this.hasInnerLethalSearch = initLethal != null;
+        this.hasInnerBackground = (inner as INpcBackgroundSearch)?.BackgroundClock == true;
         rebindFaultReporter?.Invoke(BufferFault);
-        publishedLethalResult = inner.LethalResult;
+        PublishSnapshots();
         if (inner.IsDone)
         {
-            innerDone = true;
-            workerDone = true;
-            publishedCandidates = SnapshotCandidates(inner);
+            Volatile.Write(ref publishedResult, inner.Result);
+            Volatile.Write(ref workerState, StateCompleted);
         }
     }
+
+    internal static IGoldenDecisionJob WrapIfEligible(IGoldenDecisionJob job, bool synchronousNpc, bool backgroundNpc,
+        Action<Action<string>> rebindFaultReporter, Action<string> originalFaultReporter)
+    {
+        if (!synchronousNpc && backgroundNpc && job != null && !job.IsDone
+            && !(job is INpcOffloadSearch)
+            && !((job is INpcBackgroundSearch bg) && (bg.BackgroundClock || bg.Waiting)))
+            return new BackgroundDecisionJob(job, rebindFaultReporter, originalFaultReporter);
+        return job;
+    }
+
+    private static double DefaultClock() => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
 
     private void BufferFault(string line)
     {
@@ -79,47 +127,204 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
         return copy;
     }
 
-    private void EnsureStarted(double milliseconds)
+    // Must only be called on the worker thread, or on the main thread when the worker is not running.
+    private void PublishSnapshots()
     {
-        if (innerDone || workerStarted) return;
-        double clampedMs = Math.Max(1.0, milliseconds);
-        long ticks = (long)(clampedMs * Stopwatch.Frequency / 1000.0);
-        Interlocked.Exchange(ref deadlineTicks, Stopwatch.GetTimestamp() + Math.Max(1L, ticks));
-        workerStarted = true;
-        worker = Task.Run(RunWorker);
+        Volatile.Write(ref publishedCandidates, SnapshotCandidates(inner));
+        Volatile.Write(ref publishedLethalResult, inner.LethalResult);
+        Volatile.Write(ref publishedPlanReused, inner.PlanReused);
+        Volatile.Write(ref publishedDeepest, (inner as INpcSearchDepth)?.Deepest ?? 0);
+        Volatile.Write(ref publishedBackgroundNodes, (inner as INpcBackgroundSearch)?.BackgroundNodes ?? 0);
+        bool done = inner.IsDone;
+        bool validating = !done && (inner as INpcPassValidation)?.Validating == true;
+        Volatile.Write(ref publishedValidating, validating);
+        var currentLethal = (inner as INpcLethalSearch)?.LethalSearch;
+        bool lethalActive = !done && !validating && (
+            (currentLethal != null && !currentLethal.IsDone)
+            || (inner as INpcBackgroundSearch)?.BackgroundRunning == true);
+        Volatile.Write(ref publishedLethalActive, lethalActive);
+    }
+
+    private int ResolvePlanCap()
+    {
+        if (hasProvidedCap)
+        {
+            hasProvidedCap = false;
+            return providedCap;
+        }
+        needsPlanCap = true;
+        return NpcTurnRunner.DeferPlanCap;
     }
 
     private void RunWorker()
     {
+        int finalState = StatePaused;
         try
         {
-            int localNodes = 0;
-            while (!inner.IsDone && Volatile.Read(ref cancelled) == 0 && localNodes < nodeBudget)
+            int localOwnerNodes = Volatile.Read(ref workerOwnerNodes);
+            int localLethalNodes = Volatile.Read(ref workerLethalNodes);
+            int localValidationNodes = Volatile.Read(ref workerValidationNodes);
+            double deadlineMs = BitConverter.Int64BitsToDouble(Volatile.Read(ref deadlineBits));
+            double nominalDeadlineMs = BitConverter.Int64BitsToDouble(Volatile.Read(ref nominalDeadlineBits));
+            int stepsInThisRun = 0;
+            int localPause = PauseNone;
+            bool pendingOwnerStep = false;
+
+            try
             {
-                if (localNodes > 0 && Stopwatch.GetTimestamp() >= Interlocked.Read(ref deadlineTicks)) break;
-                inner.StepNode();
-                localNodes++;
-                Interlocked.Exchange(ref nodesRun, localNodes);
-                if (localNodes == 1 || (localNodes & 31) == 0)
+                if (runValidationMode)
                 {
-                    Volatile.Write(ref publishedCandidates, SnapshotCandidates(inner));
-                    Volatile.Write(ref publishedLethalResult, inner.LethalResult);
+                    while (!inner.IsDone && Volatile.Read(ref cancelled) == 0)
+                    {
+                        if ((inner as INpcPassValidation)?.Validating != true) break;
+                        if (clock() >= deadlineMs)
+                        {
+                            localPause = PauseDeadlineReached;
+                            break;
+                        }
+                        localValidationNodes++;
+                        Interlocked.Exchange(ref workerValidationNodes, localValidationNodes);
+                        inner.StepNode();
+                        stepsInThisRun++;
+                        if (stepsInThisRun == 1 || (stepsInThisRun & 31) == 0)
+                            PublishSnapshots();
+                    }
                 }
+                else
+                {
+                    while (!inner.IsDone && Volatile.Read(ref cancelled) == 0)
+                    {
+                        if ((inner as INpcPassValidation)?.Validating == true)
+                        {
+                            localPause = PauseEnteringValidation;
+                            break;
+                        }
+                        if (stepsInThisRun > 0 && clock() >= deadlineMs)
+                        {
+                            localPause = PauseDeadlineReached;
+                            break;
+                        }
+
+                        // Separate serial lethal/recheck budget (matches NpcTurnRunner.lethalScheduler).
+                        var currentLethal = (inner as INpcLethalSearch)?.LethalSearch;
+                        bool lethalPending = currentLethal != null && !currentLethal.IsDone;
+                        bool preparing = (inner as INpcPreparedDecision)?.Preparing == true;
+                        if (lethalPending
+                            && (!preparing || localOwnerNodes >= ownerBudget)
+                            && localLethalNodes < lethalBudget)
+                        {
+                            if (clock() >= nominalDeadlineMs)
+                                Interlocked.Exchange(ref usedLatePool, 1);
+                            localLethalNodes++;
+                            Interlocked.Exchange(ref workerLethalNodes, localLethalNodes);
+                            currentLethal.StepNode();
+                            stepsInThisRun++;
+                            if (clock() >= nominalDeadlineMs)
+                                Interlocked.Exchange(ref usedLatePool, 1);
+                            bool stillLethal = !currentLethal.IsDone;
+                            Volatile.Write(ref publishedLethalActive, stillLethal);
+                            if (stepsInThisRun == 1 || (stepsInThisRun & 31) == 0 || !stillLethal)
+                                PublishSnapshots();
+                            continue;
+                        }
+
+                        // Completing a proven lethal is bookkeeping, even after owner allocation is exhausted.
+                        if ((hasInnerLethalSearch || hasInnerBackground) && inner.LethalResult == "found" && !inner.IsDone)
+                        {
+                            inner.StepNode();
+                            if (needsPlanCap)
+                            {
+                                needsPlanCap = false;
+                                localPause = PauseNeedsPlanCap;
+                                break;
+                            }
+                            stepsInThisRun++;
+                            if ((inner as INpcPassValidation)?.Validating == true)
+                            {
+                                localPause = PauseEnteringValidation;
+                                break;
+                            }
+                            PublishSnapshots();
+                            if (inner.IsDone) break;
+                            continue;
+                        }
+
+                        // Once lethal search is finished, ordinary planning must never spend a lethal-only extension
+                        // (late-lethal pool or DecisionFloor lethal floor).
+                        if (!lethalPending && stepsInThisRun > 0 && clock() >= Math.Min(deadlineMs, nominalDeadlineMs))
+                        {
+                            localPause = PauseDeadlineReached;
+                            break;
+                        }
+
+                        // Owner budget exhausted: park so main thread runs StopSearch(SearchStop.Nodes).
+                        if (localOwnerNodes >= ownerBudget)
+                        {
+                            localPause = PauseOwnerBudgetExhausted;
+                            break;
+                        }
+
+                        // Overflow lethal or preparing steps while lethal is still pending can cross nominalDeadlineMs.
+                        if (lethalPending && clock() >= nominalDeadlineMs)
+                            Interlocked.Exchange(ref usedLatePool, 1);
+
+                        // Publish workerOwnerNodes monotonically: commit on return (when not deferred) or in catch
+                        // (matching NodeScheduler.Step charging faulting nodes) so SyncOffload never sees a rollback.
+                        pendingOwnerStep = true;
+                        inner.StepNode();
+                        pendingOwnerStep = false;
+                        if (needsPlanCap)
+                        {
+                            needsPlanCap = false;
+                            localPause = PauseNeedsPlanCap;
+                            break;
+                        }
+                        localOwnerNodes++;
+                        Interlocked.Exchange(ref workerOwnerNodes, localOwnerNodes);
+                        if (lethalPending && clock() >= nominalDeadlineMs)
+                            Interlocked.Exchange(ref usedLatePool, 1);
+                        stepsInThisRun++;
+                        if ((inner as INpcPassValidation)?.Validating == true)
+                        {
+                            localPause = PauseEnteringValidation;
+                            break;
+                        }
+                        if (stepsInThisRun == 1 || (stepsInThisRun & 31) == 0)
+                            PublishSnapshots();
+                    }
+                }
+
+                PublishSnapshots();
+                if (inner.IsDone)
+                {
+                    Volatile.Write(ref publishedResult, inner.Result);
+                    finalState = StateCompleted;
+                    localPause = PauseNone;
+                }
+                else
+                {
+                    finalState = StatePaused;
+                }
+                Volatile.Write(ref pauseReason, localPause);
             }
-            Volatile.Write(ref publishedLethalResult, inner.LethalResult);
-            if (inner.IsDone)
+            catch (Exception error) when (!(error is OutOfMemoryException))
             {
-                Volatile.Write(ref publishedCandidates, SnapshotCandidates(inner));
-                innerDone = true;
+                if (pendingOwnerStep)
+                {
+                    pendingOwnerStep = false;
+                    localOwnerNodes++;
+                    Interlocked.Exchange(ref workerOwnerNodes, localOwnerNodes);
+                }
+                Volatile.Write(ref workerError, error);
+                Volatile.Write(ref pauseReason, PauseFaulted);
+                finalState = StateFaulted;
             }
-        }
-        catch (Exception error) when (!(error is OutOfMemoryException))
-        {
-            Volatile.Write(ref workerError, error);
         }
         finally
         {
-            workerDone = true;
+            // Publish worker finish timestamp and all snapshots BEFORE releasing workerState.
+            Interlocked.Exchange(ref workerFinishedAtBits, BitConverter.DoubleToInt64Bits(clock()));
+            Volatile.Write(ref workerState, finalState);
         }
     }
 
@@ -132,126 +337,178 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
             try { task.Wait(); }
             catch (AggregateException) { }
         }
+        worker = null;
         DrainFaults();
     }
 
-    // IGoldenDecisionJob
-    public bool IsDone => innerDone || (workerDone && inner.IsDone);
+    private void RethrowIfFaulted()
+    {
+        var error = Volatile.Read(ref workerError);
+        if (error != null)
+        {
+            Volatile.Write(ref workerError, null);
+            throw error;
+        }
+    }
+
+    // IGoldenDecisionJob (all properties read thread-safe snapshots; never touch `inner` while running)
+    public bool IsDone => Volatile.Read(ref workerState) == StateCompleted;
     public GoldenDecision Result
     {
         get
         {
             if (IsDone) DrainFaults();
-            return IsDone ? Charge(inner.Result) : inner.Result;
+            return Volatile.Read(ref publishedResult);
         }
     }
+    public string LethalResult => Volatile.Read(ref publishedLethalResult);
+    public bool PlanReused => Volatile.Read(ref publishedPlanReused);
 
-    // Worker steps join the decision once, whichever path finishes it (done, StopSearch, StopValidation).
-    private GoldenDecision Charge(GoldenDecision decision)
-    {
-        if (decision == null || ReferenceEquals(decision, charged) || decision.SearchInfo == null) return decision;
-        if (charged == null) decision.SearchInfo.UnscheduledNodes += Volatile.Read(ref nodesRun);
-        charged = decision;
-        return decision;
-    }
-
-    // Worker planning steps of this decision (telemetry and tests).
-    internal int WorkerNodes => Volatile.Read(ref nodesRun);
-    public string LethalResult => workerDone ? inner.LethalResult : Volatile.Read(ref publishedLethalResult);
-    public bool PlanReused => inner.PlanReused;
-
+    // Direct StepNode calls (outside NpcTurnRunner) never step `inner` synchronously on the caller's thread.
     public void StepNode()
     {
-        if (IsDone) return;
-        if (!workerStarted) EnsureStarted(NpcTurnRunner.TurnSearchMilliseconds);
-        if (Waiting) return;
-        JoinWorker();
-        var error = Volatile.Read(ref workerError);
-        if (error != null)
-        {
-            Volatile.Write(ref workerError, null);
-            throw error;
-        }
-        if (!inner.IsDone)
-        {
-            // A main-thread step: the runner's scheduler counts it, so it is not a worker node.
-            inner.StepNode();
-            Volatile.Write(ref publishedCandidates, SnapshotCandidates(inner));
-            Volatile.Write(ref publishedLethalResult, inner.LethalResult);
-            if (inner.IsDone) innerDone = true;
-        }
-        DrainFaults();
+        if (IsDone || OffloadRunning) return;
+        RethrowIfFaulted();
+        StartOffload(NpcTurnRunner.TurnSearchMilliseconds, Validating, double.PositiveInfinity);
     }
 
-    // INpcThinkingCandidates (thread-safe snapshot read from main thread)
+    // INpcThinkingCandidates
     public IReadOnlyList<BotAction> Candidates => Volatile.Read(ref publishedCandidates);
 
-    // INpcPlanNodeCap (evaluated on main thread BEFORE worker launches to avoid racing NpcTurnRunner)
+    // INpcPlanNodeCap: defers evaluation until the inner job actually builds its planner/probe.
     public void CapPlanNodes(Func<int> cap)
     {
         if (cap == null) return;
-        int snapshot = cap();
-        (inner as INpcPlanNodeCap)?.CapPlanNodes(() => snapshot);
+        (inner as INpcPlanNodeCap)?.CapPlanNodes(ResolvePlanCap);
     }
 
-    // INpcBackgroundSearch
-    // Only the inner job's own lethal workers (the runner adds these to lethalNodes); planning nodes go to UnscheduledNodes.
-    public int BackgroundNodes => (inner as INpcBackgroundSearch)?.BackgroundNodes ?? 0;
-    public bool Waiting => workerStarted && !workerDone && !innerDone;
-    public bool BackgroundClock => true;
-    public bool BackgroundRunning => workerStarted && !workerDone;
+    // INpcOffloadSearch
+    public bool OffloadRunning => Volatile.Read(ref workerState) == StateRunning;
+    public bool HasInnerLethalSearch => hasInnerLethalSearch;
+    public bool LethalActive => Volatile.Read(ref publishedLethalActive);
+    public bool NeedsPlanCap => Volatile.Read(ref workerState) == StatePaused
+        && Volatile.Read(ref pauseReason) == PauseNeedsPlanCap;
+    public bool OwnerBudgetExhausted => Volatile.Read(ref workerState) == StatePaused
+        && Volatile.Read(ref pauseReason) == PauseOwnerBudgetExhausted;
+    public bool UsedLatePool => Volatile.Read(ref usedLatePool) != 0;
+    public int WorkerOwnerNodes => Volatile.Read(ref workerOwnerNodes);
+    public int WorkerLethalNodes => Volatile.Read(ref workerLethalNodes);
+    public int WorkerValidationNodes => Volatile.Read(ref workerValidationNodes);
+    public int InnerBackgroundNodes => Volatile.Read(ref publishedBackgroundNodes);
+    public double WorkerFinishedAt => BitConverter.Int64BitsToDouble(Volatile.Read(ref workerFinishedAtBits));
 
-    public void LimitBackground(double milliseconds)
+    // Telemetry / tests: total worker steps executed on the background thread.
+    internal int WorkerNodes => WorkerOwnerNodes + WorkerLethalNodes + WorkerValidationNodes;
+
+    public void ConfigureOffload(Func<double> clock, int ownerBudget, int lethalBudget)
     {
-        if (innerDone) return;
-        if (!workerStarted) { EnsureStarted(milliseconds); return; }
-        double clampedMs = Math.Max(1.0, milliseconds);
-        long ticks = (long)(clampedMs * Stopwatch.Frequency / 1000.0);
-        Interlocked.Exchange(ref deadlineTicks, Stopwatch.GetTimestamp() + Math.Max(1L, ticks));
+        this.clock = clock ?? DefaultClock;
+        this.ownerBudget = Math.Max(0, ownerBudget);
+        this.lethalBudget = Math.Max(0, lethalBudget);
     }
 
-    public void PollBackground()
+    public void ProvidePlanCap(int cap)
+    {
+        providedCap = cap;
+        hasProvidedCap = true;
+        Volatile.Write(ref pauseReason, PauseNone);
+    }
+
+    public void StartOffload(double windowMilliseconds, bool validationMode, double nominalWindowMilliseconds)
+    {
+        int state = Volatile.Read(ref workerState);
+        if (state == StateCompleted || state == StateRunning || state == StateFaulted) return;
+        double now = clock();
+        double deadline = double.IsPositiveInfinity(windowMilliseconds) || double.IsNaN(windowMilliseconds)
+            ? double.PositiveInfinity
+            : now + Math.Max(0, windowMilliseconds);
+        double nominalDeadline = double.IsPositiveInfinity(nominalWindowMilliseconds) || double.IsNaN(nominalWindowMilliseconds)
+            ? double.PositiveInfinity
+            : now + Math.Max(0, nominalWindowMilliseconds);
+        Interlocked.Exchange(ref deadlineBits, BitConverter.DoubleToInt64Bits(deadline));
+        Interlocked.Exchange(ref nominalDeadlineBits, BitConverter.DoubleToInt64Bits(nominalDeadline));
+        runValidationMode = validationMode;
+        Volatile.Write(ref pauseReason, PauseNone);
+        Interlocked.Exchange(ref cancelled, 0);
+        Interlocked.Exchange(ref workerFinishedAtBits, BitConverter.DoubleToInt64Bits(-1.0));
+        Volatile.Write(ref workerState, StateRunning);
+        worker = Task.Run(RunWorker);
+    }
+
+    public void PollOffload()
     {
         DrainFaults();
-        if (!workerDone) return;
-        var error = Volatile.Read(ref workerError);
-        if (error != null)
-        {
-            Volatile.Write(ref workerError, null);
-            throw error;
-        }
+        if (OffloadRunning) return;
+        RethrowIfFaulted();
     }
 
-    public void StopBackground() => JoinWorker();
+    public void StopOffload()
+    {
+        JoinWorker();
+        (inner as INpcBackgroundSearch)?.StopBackground();
+    }
 
     // INpcSearchContinuation
     public GoldenDecision StopSearch(SearchStop stop)
     {
         JoinWorker();
-        var error = Volatile.Read(ref workerError);
-        if (error != null)
+        RethrowIfFaulted();
+        if (inner.IsDone)
         {
-            Volatile.Write(ref workerError, null);
-            throw error;
+            PublishSnapshots();
+            var done = inner.Result;
+            Volatile.Write(ref publishedResult, done);
+            Volatile.Write(ref workerState, StateCompleted);
+            return done;
         }
-        if (inner.IsDone) { innerDone = true; return Charge(inner.Result); }
         var decision = (inner as INpcSearchContinuation)?.StopSearch(stop);
-        Volatile.Write(ref publishedCandidates, SnapshotCandidates(inner));
-        if (decision != null || inner.IsDone) innerDone = true;
-        return Charge(decision);
+        PublishSnapshots();
+        if (decision != null || inner.IsDone)
+        {
+            var final = decision ?? inner.Result;
+            Volatile.Write(ref publishedResult, final);
+            Volatile.Write(ref pauseReason, PauseNone);
+            Volatile.Write(ref workerState, StateCompleted);
+            return final;
+        }
+        Volatile.Write(ref pauseReason, Validating ? PauseEnteringValidation : PauseNone);
+        Volatile.Write(ref workerState, StatePaused);
+        return null;
     }
 
     // INpcPassValidation
-    public bool Validating => workerDone && (inner as INpcPassValidation)?.Validating == true;
+    public bool Validating => Volatile.Read(ref publishedValidating);
     public GoldenDecision StopValidation()
     {
         JoinWorker();
-        var decision = (inner as INpcPassValidation)?.StopValidation();
-        if (decision != null || inner.IsDone) innerDone = true;
-        return Charge(decision);
+        RethrowIfFaulted();
+        if (inner.IsDone)
+        {
+            PublishSnapshots();
+            var done = inner.Result;
+            Volatile.Write(ref publishedResult, done);
+            Volatile.Write(ref pauseReason, PauseNone);
+            Volatile.Write(ref workerState, StateCompleted);
+            return done;
+        }
+        GoldenDecision decision = (inner as INpcPassValidation)?.Validating == true
+            ? ((INpcPassValidation)inner).StopValidation()
+            : (inner as INpcSearchContinuation)?.StopSearch(SearchStop.Clock);
+        PublishSnapshots();
+        if (decision != null || inner.IsDone)
+        {
+            var final = decision ?? inner.Result;
+            Volatile.Write(ref publishedResult, final);
+            Volatile.Write(ref pauseReason, PauseNone);
+            Volatile.Write(ref workerState, StateCompleted);
+            return final;
+        }
+        Volatile.Write(ref pauseReason, Validating ? PauseEnteringValidation : PauseNone);
+        Volatile.Write(ref workerState, StatePaused);
+        return null;
     }
 
     // INpcSearchDepth & INpcLethalBound
-    public int Deepest => workerDone ? (inner as INpcSearchDepth)?.Deepest ?? 0 : 0;
+    public int Deepest => Volatile.Read(ref publishedDeepest);
     public bool LethalPlausible => lethalPlausible;
 }

@@ -2943,11 +2943,8 @@ public sealed class NativeMatch
         var publicContext = new GoldenContext(context.Turn, context.DecisionIndex, context.ArtificialSeed,
             context.NpcProfile, (npcPilot as IGoldenPilotHost)?.PublicInputs);
         var job = ((IFrameSlicedGoldenPilot)npcPilot).Begin(view, publicContext);
-        if (!SynchronousNpc && BackgroundNpc && job != null && !job.IsDone && !(job is ReadyNpcDecision)
-            && !(job is BackgroundDecisionJob)
-            && !((job is INpcBackgroundSearch bg) && (bg.BackgroundClock || bg.Waiting)))
-            return new BackgroundDecisionJob(job, NpcTurnNodes ?? context.NpcProfile.Budget.TurnNodes, r => view.FaultReporter = r, faultReporter);
-        return job;
+        return job is ReadyNpcDecision ? job
+            : BackgroundDecisionJob.WrapIfEligible(job, SynchronousNpc, BackgroundNpc, r => view.FaultReporter = r, faultReporter);
     }
 
     private GoldenDecision NpcFallback(string reason)
