@@ -46,7 +46,7 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         || f.Own.Board.Any(c => c.CardId == "TIME_005" && Tag(c, GameTag.NUM_TURNS_IN_PLAY) == 1)
         || OwnDeckValue && f.Own.DeckAdded.Count + f.Own.DeckUpgraded.Count + f.Opponent.DeckAdded.Count != 0;
     internal double FriendlyBoardCredit(FairCard c) => Math.Max(0, OwnBoard(c) * k.OwnBoard);
-    internal double FriendlyAttackCredit(FairCard c, int expiringAttack) => k.OwnBoard *
+    internal double FriendlyAttackCredit(FairCard c, int expiringAttack) => ZeroDoomed && c.Doomed ? 0 : k.OwnBoard *
         (expiringAttack * W.BoardAttack * k.BoardAttack
             - (c.Frozen ? (Math.Min(6, c.Attack) - Math.Min(6, (long)c.Attack - expiringAttack)) * k.Frozen : 0));
     // Inferred prior (BrainOptions): the opponent's starting class and public plays, fixed for one search; the planner
@@ -204,8 +204,10 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
 #if ENGINE_SOURCE
         useful.AddRange(state.Actions.Where(a => a.Type == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.ACTIVATE_LOCATION));
 #endif
-        if (useful.Count == 0) return 0;
-        return state.Facts.Own.Mana + useful.Where(a => a.Type == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.HERO_POWER
+        // Spending must not look better than keeping a card whose only effect expires unused; 10 exceeds any mana saved.
+        int wasted = state.WastesTemporaryAttack ? 10 : 0;
+        if (useful.Count == 0) return wasted;
+        return wasted + state.Facts.Own.Mana + useful.Where(a => a.Type == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.HERO_POWER
 #if ENGINE_SOURCE
             || a.Type == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.ACTIVATE_LOCATION
 #endif
