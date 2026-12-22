@@ -850,7 +850,7 @@ public sealed class TurnPlannerJob : INodeJob
                     line.Value = reply.Value - (1 - line.Survival.Value) * 400; line.Survival = null;
                 }
                 if (line.Survival.HasValue) {
-                    line.Resistance = evaluator.Resistance(line.State.Facts);
+                    line.Resistance = line.State.EndpointFailureValue(evaluator.Resistance(line.State.Facts), evaluator);
                     line.FaceDamage = root.Facts.Opponent.EffectiveLife - line.State.Facts.Opponent.EffectiveLife;
                     line.UnusedResources = DeckPlanEvaluator.UnusedResources(line.State);
                     // Numeric telemetry stays in the terminal-loss band; Rank keeps exact lexicographic priority.

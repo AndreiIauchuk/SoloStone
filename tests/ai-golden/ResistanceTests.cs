@@ -22,6 +22,26 @@ public static class ResistanceTests
         var spent = new TurnLine { Survival = .99, Resistance = 10000, FaceDamage = 100, UnusedResources = -1 };
         Check(TurnLine.Rank(new[] { loss, spent }).First() == spent, "unused resources ignored");
     }
+    // Playtest 2026-12-22: a lost Shaman cast Rockbiter Weapon on a minion that could not attack.
+    public static void TestLostTurnKeepsTemporaryAttackItCannotUse()
+    {
+        foreach (bool usable in new[] { false, true }) {
+            var game = Fixture(CardClass.SHAMAN); game.Player1.Hero.Damage = 29; game.Player1.UsedMana = 8;
+            game.Player1.Hero.HeroPower.IsExhausted = true;
+            Board(game, false, "CS2_182", true).HasTaunt = !usable;
+            Board(game, true, "CS2_182", usable);
+            var buff = Entity.FromCard(game.Player1, Cards.FromId("CS2_045"), zone: game.Player1.HandZone);
+            var plan = PlanLost(game);
+            Check(plan.Candidates.All(c => c.Value < -998000), "fixture premise: every line loses");
+            Check(plan.Line.Any(a => a.Source == buff.Id) == usable, (usable ? "usable" : "unusable") + " Rockbiter: "
+                + string.Join(";", plan.Line) + " of " + string.Join(", ", plan.Candidates.Select(c => c.Key + "=" + c.Value)));
+        }
+    }
+    private static PlannedTurn PlanLost(Game game)
+    {
+        var job = TurnPlanner.Job(View(game), NpcCatalog.All[0], DeckPlans.DragonWarrior, 71, 10000);
+        Run(job); return job.Result;
+    }
     public static void TestTerminalRepliesRetainSurvivalAndResistance()
     {
         var game = Fixture(); game.Player1.Hero.Damage = 29;
