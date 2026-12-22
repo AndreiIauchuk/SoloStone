@@ -134,6 +134,11 @@ public sealed class NpcTurnRunner
     private NodeScheduler lethalScheduler;
     private int lethalNodes, lethalWorkers;
     private int syncedOffloadOwnerNodes, syncedOffloadValidationNodes;
+    // decision-timing telemetry: owner Think time vs search charged beyond it (off-thread worker or lethal workers),
+    // the wall-guard inputs at the decision's start, and which search path ran. Logged only, never read by the search.
+    private double decisionMainMs, decisionBeyondMainMs, decisionWallLeftAtStart, decisionShareAtStart, decisionWallSearchLeftAtStart;
+    private int decisionFrames;
+    private string decisionMode = "none";
     private IGoldenDecisionJob job;
     private GoldenContext current;
     private GoldenDecision decision;
@@ -412,7 +417,11 @@ public sealed class NpcTurnRunner
                 workersSince = -1; decisionPoolUsed = 0; decisionExtended = decisionPlausible = decisionClockCut = false;
                 decisionPoolStart = UsesLatePool && WallGuarded ? Math.Max(0, LateLethalPoolMilliseconds - latePoolSpent) : 0;
                 // Wall guard (elite+ only): search must also end before the guard, in search time at the measured share.
-                if (WallGuarded) decisionLimit = Math.Max(LateDecisionMilliseconds, Math.Min(decisionLimit, WallSearchLeft(start, 0)));
+                double wallSearchLeft = WallGuarded ? WallSearchLeft(start, 0) : -1;
+                if (WallGuarded) decisionLimit = Math.Max(LateDecisionMilliseconds, Math.Min(decisionLimit, wallSearchLeft));
+                decisionMainMs = decisionBeyondMainMs = 0; decisionFrames = 0; decisionMode = "none";
+                decisionWallLeftAtStart = WallLeft(start); decisionShareAtStart = Share(0, 0);
+                decisionWallSearchLeftAtStart = wallSearchLeft;
                 sliceStart = start;
                 if (actions >= MaxTurnActions)
                 { decision = chooseFallback("action-limit"); }
@@ -624,6 +633,11 @@ public sealed class NpcTurnRunner
         {
             double elapsed = Charged(start);
             SearchMilliseconds += elapsed; decisionSearch += elapsed;
+            double ownerMs = Math.Min(elapsed, Math.Max(0, clock() - start));
+            decisionMainMs += ownerMs; decisionBeyondMainMs += elapsed - ownerMs; decisionFrames++;
+            if (job is INpcOffloadSearch) decisionMode = "offload";
+            else if ((job as INpcBackgroundSearch)?.BackgroundClock == true) decisionMode = "parallel-lethal";
+            else if (job != null && decisionMode == "none") decisionMode = "main";
             workersSince = decision == null && (
                 job is INpcBackgroundSearch workers && workers.BackgroundClock && workers.BackgroundRunning
                 || job is INpcOffloadSearch runningOffload && runningOffload.OffloadRunning)
@@ -643,6 +657,14 @@ public sealed class NpcTurnRunner
             ChargeLatePool();
             decisionWall = Math.Max(0, clock() - thinkStarted); ThinkWallMilliseconds += decisionWall;
             matchSearch += decisionSearch; matchThinkWall += decisionWall;
+            // Charged search vs real think time per decision: main-thread slicing charges only owner slices, the
+            // off-thread worker charges its whole run, which changes pacing and (wall-guarded) the share-scaled limit.
+            log?.Invoke(string.Format(CultureInfo.InvariantCulture,
+                "npc={0} decision-timing turn={1} decision={2} mode={3} wallGuarded={4} searchMs={5:F0} mainMs={6:F0} beyondMainMs={7:F0} thinkWallMs={8:F0}"
+                + " frames={9} limitMs={10:F0} wallLeftMs={11:F0} share={12:F2} wallSearchLeftMs={13:F0} nodes={14} nodesPerWallMs={15:F2} matchShare={16:F2}",
+                profile.Id, current?.Turn ?? -1, Decisions, decisionMode, WallGuarded ? 1 : 0, decisionSearch, decisionMainMs, decisionBeyondMainMs,
+                decisionWall, decisionFrames, decisionLimit, decisionWallLeftAtStart, decisionShareAtStart, decisionWallSearchLeftAtStart,
+                searched, decisionWall > 0 ? searched / decisionWall : 0, SearchShare));
             // Plan-dominated decisions only: reused continuations and tiny searches say nothing about the node rate.
             if (decisionSearch >= 50 && searched >= 50)
             {

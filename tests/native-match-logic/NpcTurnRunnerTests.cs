@@ -332,6 +332,11 @@ internal static class NpcTurnRunnerTests
         var timed = new WallRig(profile, 1, .5, 2000, 15000); timed.Runner.Start(); timed.Run();
         Check(!timed.Runner.ClockCut && timed.Stops.All(x => x == "Nodes") && timed.ActedAt.All(t => t <= 10000),
             "deadline clamp: " + string.Join(",", timed.Stops) + " at " + string.Join(",", timed.ActedAt));
+        // decision-timing: one line per decision with the wall-guard inputs that scale an elite+ limit.
+        var timing = rig.Log.Where(l => l.Contains(" decision-timing ")).ToList();
+        Check(timing.Count == 2 && timing.All(l => l.Contains(" mode=main ") && l.Contains(" wallGuarded=1 ") && l.Contains(" beyondMainMs=0 ")
+            && l.Contains(" share=") && l.Contains(" wallSearchLeftMs=") && !l.Contains(" wallSearchLeftMs=-1 ")),
+            "decision-timing lines: " + string.Join(" | ", timing));
 
         // A human choice during the NPC turn (Cancel .. Resume) is excluded from the wall guard.
         var paused = new WallRig(profile, 1, .5, 30); paused.Runner.Start();
