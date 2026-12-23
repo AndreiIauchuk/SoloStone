@@ -651,7 +651,7 @@ public sealed class TurnPlannerJob : INodeJob
     public TurnPlannerJob(FairBotState state, NpcProfile profile, DeckPlan plan, int seed, int cap, IEnumerable<string> publiclyPlayed, GoldenPublicInputs inputs = null,
         BotAction firstAction = null, IEnumerable<int> heldSources = null, bool comparePass = false)
     {
-        this.comparePass = comparePass; root = state; this.profile = profile; evaluator = new DeckPlanEvaluator(plan, profile.Budget.Brain) { RecurringValue = profile.Fixes.On("recurring-value"), ZeroDoomed = profile.Fixes.On("doomed-minions"), DeathFixes = profile.Fixes, TriggerFixes = profile.Fixes, OwnDeckValue = profile.Fixes.On("own-deck-value") }; this.seed = seed;
+        this.comparePass = comparePass; forced = firstAction != null; root = state; this.profile = profile; evaluator = new DeckPlanEvaluator(plan, profile.Budget.Brain) { RecurringValue = profile.Fixes.On("recurring-value"), ZeroDoomed = profile.Fixes.On("doomed-minions"), DeathFixes = profile.Fixes, TriggerFixes = profile.Fixes, OwnDeckValue = profile.Fixes.On("own-deck-value") }; this.seed = seed;
         this.cap = Math.Max(1, cap); played = (publiclyPlayed ?? Enumerable.Empty<string>()).ToArray();
         evaluator.SetOpponentEvidence(state.ReplyClass, played);
         if (evaluator.TriggerValue) evaluator.SetTriggerEvidence(state.OwnEvidence, state.OpponentEvidence);
@@ -739,6 +739,7 @@ public sealed class TurnPlannerJob : INodeJob
     public void StepNode()
     {
         if (IsDone) return;
+        if (rolls != null) { StepRolls(); return; }
         steps++;
         if (!beam.IsDone) {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -956,6 +957,7 @@ public sealed class TurnPlannerJob : INodeJob
     }
     internal PlannedTurn StopSearch()
     {
+        if (rolls != null) IsDone = true; // the verdict stands, only its order was still being compared
         if (!IsDone) Finish(stopped: true);
         return Result;
     }
@@ -1079,6 +1081,23 @@ public sealed class TurnPlannerJob : INodeJob
                 n.Actions.Count == 0 ? endRoot : n.Actions[0], n.Value)).Where(p => p.Key != null)
             .GroupBy(p => p.Key).Select(g => new KeyValuePair<BotAction, double>(g.Key, g.Max(p => p.Value)))
             .OrderBy(p => p.Key.ToString(), StringComparer.Ordinal));
+        if (!interrupted && best != null && !forced && !comparePass && !root.HasPendingChoice && Result.Value < 999000
+            && RollOrder.Applies(root.Facts, Result.Line)) rolls = new RollOrder(root, Result.Line, state => state.Evaluate(evaluator));
+        IsDone = rolls == null;
+    }
+    private readonly bool forced;
+    private RollOrder rolls;
+    // The verdict is final; at most its order is still being compared.
+    internal bool Settled => IsDone || rolls != null;
+    private void StepRolls()
+    {
+        Result.Nodes = ++steps;
+        if (rolls.Step() && steps < cap) return;
+        if (!ReferenceEquals(rolls.Line, Result.Line)) {
+            Result.Line = GoldenData.Copy(rolls.Line);
+            if (Result.Candidates.All(c => !c.Key.Equals(Result.Line[0])))
+                Result.Candidates = GoldenData.Copy(Result.Candidates.Concat(new[] { new KeyValuePair<BotAction, double>(Result.Line[0], Result.Value) }));
+        }
         IsDone = true;
     }
 }
