@@ -97,7 +97,9 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         if (OwnDeckValue) value += DeckTerm(own, true, turn, life, otherLife) - DeckTerm(enemy, false, turn, life, otherLife);
         if (ZeroDoomed && !reversed) value -= DoomedSwing(enemy, facts) * k.EnemyBoard;
         if (DeathHeld) value -= EnemyHeld(enemy);
-        value -= Math.Min(200 * k.Threat, Math.Max(0, PublicThreatBound(facts, reversed) - life + 1) * (50.0 * k.Threat));
+        // An own Secret that stops fatal damage (Ice Block) survives the threatened turn; the life already lost is still priced.
+        if (!secrets.Any(c => PreventsFatalDamage(c.CardId)))
+            value -= Math.Min(200 * k.Threat, Math.Max(0, PublicThreatBound(facts, reversed) - life + 1) * (50.0 * k.Threat));
         foreach (var hold in GoldenAblation.NoHolds ? new HoldRule[0] : Plan.Holds) {
             var held = hand.Where(c => hold.CardIds.Contains(c.CardId)).ToArray();
             // Playing the last held Aura preserves Timeways coverage instead of destroying its setup value.
@@ -110,6 +112,7 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
             if (hold.Condition == HoldCondition.AuraForTimeways && enabled) value += (hold.Bonus + w.ActiveAura) * k.Holds;
             if (hold.Condition == HoldCondition.RefillAfterClear && own.Board.Count >= 3) value += hold.Bonus * k.Holds;
             if (hold.Condition == HoldCondition.ThreatOrLethal && !enemy.Board.Any(c => c.Attack >= 5 || c.Health >= 5)) value += hold.Bonus * k.Holds;
+            if (hold.Condition == HoldCondition.BurnReserve) value += hold.Bonus * held.Length * k.Holds;
             if (hold.Condition == HoldCondition.AoeWideBoard && enemy.Board.Count < 2 && enemy.Board.Sum(c => (long)c.Attack) < 6) value += hold.Bonus * k.Holds;
             if (hold.Condition == HoldCondition.DamagedTargetWithExcess) {
                 var rule = Plan.RemovalThresholds.FirstOrDefault(r => held.Any(c => c.CardId == r.CardId));
@@ -551,6 +554,15 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     }
     // shortcut: generic bounded retained-effect credit; add card-specific values when measured cases justify them.
     private double Secret(FairCard secret) => Math.Min(8, 2 + Math.Min(3, Math.Max(0, secret.Cost)) * W.Hand);
+    // Cached per card: Score asks on every search node while a Secret is up.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> fatalPreventers =
+        new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+    internal static bool PreventsFatalDamage(string cardId)
+    {
+        if (fatalPreventers.TryGetValue(cardId, out bool prevents)) return prevents;
+        string text = (Cards.FromId(cardId)?.Text ?? "").Replace('_', ' ').Replace('\n', ' ').ToLowerInvariant();
+        return fatalPreventers[cardId] = text.Contains("hero") && text.Contains("fatal damage") && text.Contains("prevent");
+    }
     internal static int Tag(FairCard c, GameTag tag) { int v; return c.Tags.TryGetValue(tag, out v) ? v : 0; }
     internal double DiscoverBonus(string id, string source)
     {
