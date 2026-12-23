@@ -741,6 +741,7 @@ public sealed class TurnPlannerJob : INodeJob
     public void StepNode()
     {
         if (IsDone) return;
+        if (spare != null) { StepSpare(); return; }
         if (rolls != null) { StepRolls(); return; }
         steps++;
         if (!beam.IsDone) {
@@ -853,21 +854,7 @@ public sealed class TurnPlannerJob : INodeJob
             }
             if (!reply.IsDone) reply.StepNode();
             if (reply.IsDone) {
-                var line = leaves[index++]; line.ValueBeforeReply = line.Value;
-                line.Value = reply.Value; line.Survival = reply.Survival;
-                line.LethalWitnesses = reply.LethalWitnesses; line.HasUntestedLoss = reply.HasUntestedLoss;
-                if (line.Survival.HasValue && GoldenAblation.SoftVeto) {
-                    // Probability-weighted loss instead of a lexicographic veto of every risky line.
-                    line.Value = reply.Value - (1 - line.Survival.Value) * 400; line.Survival = null;
-                }
-                if (line.Survival.HasValue) {
-                    line.Resistance = line.State.EndpointFailureValue(evaluator.Resistance(line.State.Facts), evaluator);
-                    line.FaceDamage = root.Facts.Opponent.EffectiveLife - line.State.Facts.Opponent.EffectiveLife;
-                    line.UnusedResources = DeckPlanEvaluator.UnusedResources(line.State);
-                    // Numeric telemetry stays in the terminal-loss band; Rank keeps exact lexicographic priority.
-                    line.Value = -1000000 + line.Survival.Value * 500 + Math.Atan(line.Resistance) * 100
-                        + Math.Atan(line.FaceDamage) + Math.Atan(-line.UnusedResources) * .01;
-                }
+                var line = leaves[index++]; Price(line, reply);
                 ObserveLeaf?.Invoke(line, "reply");
                 TurnSearchTrace.Observe?.Invoke("reply", line.Actions, line.Value);
                 scored.Add(line); reply = null;
@@ -875,6 +862,24 @@ public sealed class TurnPlannerJob : INodeJob
         }
         else if (!ExtendHoldComparison() && !Refill()) StartSurvivalOverrides();
         if (!IsDone && steps >= cap) Finish();
+    }
+    private void Price(TurnLine line, ReplyJob reply)
+    {
+        line.ValueBeforeReply = line.Value;
+        line.Value = reply.Value; line.Survival = reply.Survival;
+        line.LethalWitnesses = reply.LethalWitnesses; line.HasUntestedLoss = reply.HasUntestedLoss;
+        if (line.Survival.HasValue && GoldenAblation.SoftVeto) {
+            // Probability-weighted loss instead of a lexicographic veto of every risky line.
+            line.Value = reply.Value - (1 - line.Survival.Value) * 400; line.Survival = null;
+        }
+        if (line.Survival.HasValue) {
+            line.Resistance = line.State.EndpointFailureValue(evaluator.Resistance(line.State.Facts), evaluator);
+            line.FaceDamage = root.Facts.Opponent.EffectiveLife - line.State.Facts.Opponent.EffectiveLife;
+            line.UnusedResources = DeckPlanEvaluator.UnusedResources(line.State);
+            // Numeric telemetry stays in the terminal-loss band; Rank keeps exact lexicographic priority.
+            line.Value = -1000000 + line.Survival.Value * 500 + Math.Atan(line.Resistance) * 100
+                + Math.Atan(line.FaceDamage) + Math.Atan(-line.UnusedResources) * .01;
+        }
     }
     // Pass validation owns pass + static leader (or best continuation if pass leads). Resolve those
     // slots first; at three replies the optional hold must yield to defense, never the reserved defense.
@@ -953,7 +958,7 @@ public sealed class TurnPlannerJob : INodeJob
     }
     internal PlannedTurn StopSearch()
     {
-        if (rolls != null) IsDone = true; // the verdict stands, only its order was still being compared
+        if (rolls != null || spare != null) IsDone = true; // the verdict stands, only its order or a spare spell was still being compared
         if (!IsDone) Finish(stopped: true);
         return Result;
     }
@@ -1094,23 +1099,51 @@ public sealed class TurnPlannerJob : INodeJob
                 n.Actions.Count == 0 ? endRoot : n.Actions[0], n.Value)).Where(p => p.Key != null)
             .GroupBy(p => p.Key).Select(g => new KeyValuePair<BotAction, double>(g.Key, g.Max(p => p.Value)))
             .OrderBy(p => p.Key.ToString(), StringComparer.Ordinal));
-        if (!interrupted && best != null && !forced && !comparePass && !root.HasPendingChoice && Result.Value < 999000
-            && RollOrder.Applies(root.Facts, Result.Line)) rolls = new RollOrder(root, Result.Line, state => state.Evaluate(evaluator));
-        IsDone = rolls == null;
+        bool settled = !interrupted && best != null && !forced && !comparePass && !root.HasPendingChoice && Result.Value < 999000;
+        // Only a line scored by the same replies compares with a shorter one, and only one that ends the turn is final.
+        if (settled && scored.Contains(best) && Result.Line.Last().Type == PlayerTaskType.END_TURN && SpareSpells.Applies(root.Facts, Result.Line))
+            spare = new SpareSpells(root, best, state => state.Evaluate(evaluator), ScoreSpare);
+        else if (settled) CompareRolls();
+        IsDone = spare == null && rolls == null;
+    }
+    private void CompareRolls()
+    {
+        if (RollOrder.Applies(root.Facts, Result.Line)) rolls = new RollOrder(root, Result.Line, state => state.Evaluate(evaluator));
     }
     private readonly bool forced;
+    private SpareSpells spare;
+    private IEnumerable<bool> ScoreSpare(TurnLine line)
+    {
+        if (cap - steps < ReplyModel.NodeAllowance(replyK, replyNodes, root.HasOwnSecrets)) { yield return false; yield break; }
+        line.Value = line.State.Evaluate(evaluator); line.Survival = null; line.Resistance = 0; line.FaceDamage = 0; line.UnusedResources = 0;
+        var job = ReplyModel.Job(line.State, profile, seed, evaluator, played, replyNodes, replyK);
+        while (!job.IsDone) { job.StepNode(); yield return false; }
+        Price(line, job); yield return true;
+    }
+    private void StepSpare()
+    {
+        Result.Nodes = ++steps;
+        if (spare.Step() && steps < cap) return;
+        var line = spare.Line; spare = null;
+        if (line.Actions.Count(a => a.Type != PlayerTaskType.END_TURN) < Result.Line.Count - 1)
+            SetLine(line.Actions.Concat(new[] { Result.Line.Last() }), line.Value);
+        if (steps < cap) CompareRolls();
+        IsDone = rolls == null;
+    }
+    private void SetLine(IEnumerable<BotAction> line, double value)
+    {
+        Result.Line = GoldenData.Copy(line); Result.Value = value;
+        if (Result.Candidates.All(c => !c.Key.Equals(Result.Line[0])))
+            Result.Candidates = GoldenData.Copy(Result.Candidates.Concat(new[] { new KeyValuePair<BotAction, double>(Result.Line[0], value) }));
+    }
     private RollOrder rolls;
-    // The verdict is final; at most its order is still being compared.
-    internal bool Settled => IsDone || rolls != null;
+    // The verdict is final; at most its order or a spare spell is still being compared.
+    internal bool Settled => IsDone || rolls != null || spare != null;
     private void StepRolls()
     {
         Result.Nodes = ++steps;
         if (rolls.Step() && steps < cap) return;
-        if (!ReferenceEquals(rolls.Line, Result.Line)) {
-            Result.Line = GoldenData.Copy(rolls.Line);
-            if (Result.Candidates.All(c => !c.Key.Equals(Result.Line[0])))
-                Result.Candidates = GoldenData.Copy(Result.Candidates.Concat(new[] { new KeyValuePair<BotAction, double>(Result.Line[0], Result.Value) }));
-        }
+        if (!ReferenceEquals(rolls.Line, Result.Line)) SetLine(rolls.Line, Result.Value);
         IsDone = true;
     }
 }
