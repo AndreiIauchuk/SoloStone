@@ -465,6 +465,8 @@ public sealed class FairBotState
         return "";
 #endif
     }
+    // False for a spell that stays in play, such as a Sigil or Quest.
+    internal bool InGraveyard(int id) => game.IdEntityDic.TryGetValue(id, out var card) && card.Zone?.Type == EngineZone.GRAVEYARD;
     internal string OwnVisibleEffectsKey()
     {
 #if ENGINE_SOURCE
