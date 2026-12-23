@@ -107,9 +107,9 @@ internal sealed class RollOrder
         else order.Total += key == order.Expected ? follow : choose - order.Bias;
         order.Failed = false;
     }
-    private static BotAction Legal(FairBotState state, BotAction action) => !state.CanExpand ? null
+    internal static BotAction Legal(FairBotState state, BotAction action) => !state.CanExpand ? null
         : state.Actions.FirstOrDefault(action.Equals) ?? state.Actions.LastOrDefault(a => a.WithoutPosition == action.WithoutPosition);
-    private static FairBotState Try(FairBotState state, BotAction action)
+    internal static FairBotState Try(FairBotState state, BotAction action)
     {
         try { return state.Apply(action); }
         catch (Exception e) when (FairHistory.IsPrivate(e)) { return null; }
