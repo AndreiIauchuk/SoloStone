@@ -201,6 +201,28 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     // Reply simulation already accounts for effects that actually prevent the loss.
     internal double Resistance(FairFacts f) => f.Own.Board.Sum(Priced) - f.Opponent.Board.Sum(Priced)
         + W.OwnLife * Life((long)f.Own.Hero.Health + f.Own.Hero.Armor);
+    // A spell whose simulated cast only spends the card and its mana: a buff for minions with none in play.
+    internal static bool ChangesNothing(FairBotState state, BotAction action)
+    {
+        var card = state.Facts.Own.Hand.FirstOrDefault(c => c.EntityId == action.Source);
+        if (card == null || card.Type != CardType.SPELL) return false;
+        try {
+            var after = state.Apply(action);
+            return !after.HasPendingChoice && after.InGraveyard(card.EntityId) && after.Facts.Own.Mana == state.Facts.Own.Mana - card.Cost
+                && Visible(after, card.EntityId) == Visible(state, card.EntityId);
+        }
+        catch (Exception error) when (!(error is OutOfMemoryException)) { return false; }
+    }
+    private static string Visible(FairBotState state, int except)
+    {
+        var f = state.Facts;
+        return string.Join("|", new[] { f.Own, f.Opponent }.Select(p => string.Join(":", (int)p.PlayState, p.BaseMana, p.DeckCount, p.OverloadOwed,
+            string.Join(",", p.SecretEntityIds), string.Join(";", new[] { p.Hero, p.HeroPower, p.Weapon }.Concat(p.Board).Concat(p.Hand).Concat(p.Locations)
+                .Concat(p.Auras).Concat(p.Quests).Concat(p.DeckUpgraded).Where(c => c != null && c.EntityId != except).Select(c => string.Join(",", c.EntityId, c.CardId, c.Cost, c.Attack,
+                    c.Health, c.Armor, c.Durability, c.Taunt, c.DivineShield, c.Frozen, c.Stealth, c.Immune, c.CantAttack, c.AttackLimit,
+                    string.Join(",", c.Tags.OrderBy(t => (int)t.Key).Select(t => (int)t.Key + "=" + t.Value))))))))
+            + "|" + state.OwnVisibleEffectsKey();
+    }
     internal static int UnusedResources(FairBotState state)
     {
         var useful = state.OrderedActions.TakeWhile(a => a.Type != SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.END_TURN).ToList();
@@ -209,7 +231,8 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
 #endif
         // Spending must not look better than keeping a card whose only effect expires unused; 10 exceeds any mana saved.
         int wasted = state.WastesTemporaryAttack ? 10 : 0;
-        if (useful.Count == 0) return wasted;
+        // Mana that only a play without any effect could use is not wasted.
+        if (useful.All(a => ChangesNothing(state, a))) return wasted;
         return wasted + state.Facts.Own.Mana + useful.Where(a => a.Type == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.HERO_POWER
 #if ENGINE_SOURCE
             || a.Type == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.ACTIVATE_LOCATION
