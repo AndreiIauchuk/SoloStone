@@ -1353,6 +1353,21 @@ public sealed class FairBotState
         for (int i = 0; i < slots.Length; i++) ReplaceUnknown(clone, enemy, slots[i], opponentHand[i]);
         return InheritReporter(new FairBotState(clone, owner, style, RewindKeep, opponentSecretCount, ownDeckKnowledge, materializeOwnDeckTriggers, opponentSecretSlots));
     }
+    // Ids only: the drawn cards may be masked.
+    internal int[] DrawnSince(FairBotState before) => Bot.HandZone.Select(c => c.Id).Intersect(before.Bot.DeckZone.Select(c => c.Id)).ToArray();
+    // What if the first of these cards, just drawn in this simulation, were this one? The others of the same draw are set aside.
+    internal FairBotState WithDrawnCard(string cardId, int[] drawn)
+    {
+#if ENGINE_SOURCE
+        var clone = game.CloneExact();
+        var own = clone.Player1.PlayerId == owner ? clone.Player1 : clone.Player2;
+        foreach (var other in own.HandZone.Where(c => c.Id != drawn[0] && drawn.Contains(c.Id)).ToArray()) { own.HandZone.Remove(other); own.SetasideZone.Add(other); }
+        ReplaceUnknown(clone, own, own.HandZone.Single(c => c.Id == drawn[0]), cardId);
+        return InheritReporter(new FairBotState(clone, owner, style, RewindKeep, opponentSecretCount, ownDeckKnowledge, materializeOwnDeckTriggers, opponentSecretSlots));
+#else
+        throw new NotSupportedException("Naming a drawn card requires the source engine.");
+#endif
+    }
     internal CardClass ReplyClass => Bot.Opponent.BaseClass;
 #if ENGINE_SOURCE
     internal TriggerEvidence OwnEvidence => TriggerEvidence.Of(game, Bot);
