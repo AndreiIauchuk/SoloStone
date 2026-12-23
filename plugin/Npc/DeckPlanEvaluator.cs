@@ -85,6 +85,8 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
                 .Sum(c => Math.Min(4, Math.Max(0, Cards.FromId(c.CardId).Cost - c.Cost)))) * k.Discount
             // Opponent resource value uses public capacity/debt only, never hidden hand demand.
             + (FutureMana(own, hand) - FutureMana(enemy, Array.Empty<FairCard>())) * k.Discount
+            + (ExtraCrystals(own, facts, !reversed || facts.CurrentPlayerId != own.PlayerId)
+                - ExtraCrystals(enemy, facts, !reversed && facts.CurrentPlayerId != enemy.PlayerId)) * k.Discount
             + Weapon(own.Weapon, enemy.Board, own.Board, w.EnemyLife * k.EnemyLife * Aggression(turn, int.MaxValue, int.MaxValue))
             - Weapon(enemy.Weapon, own.Board, enemy.Board, w.OwnLife * k.OwnLife)
             + secrets.Sum(Secret)
@@ -375,6 +377,18 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
             return 2 * Math.Sqrt(usable) - (demand <= usable ? 0 : .5 + (demand - usable) / (double)demand);
         };
         return access(capacity - locked) + .6 * access(Math.Min(10, capacity + 1) - nextDebt);
+    }
+    // FutureMana sees this turn and the next; a crystal gained early is one more mana on every turn until the normal 10.
+    // Only the difference to the normal crystals of that turn counts, so a turn that passes is not mistaken for ramp. Counting
+    // starts with each player's first turn after the decision, so neither ending the turn nor the reply changes the score by itself.
+    internal static double CrystalTurn = 5.4, CrystalFade = .85;
+    internal static double ExtraCrystals(FairPlayer own, FairFacts facts, bool fromNextTurn)
+    {
+        int next = fromNextTurn ? 1 : 0, normal = (facts.Turn + (facts.CurrentPlayerId == own.PlayerId ? 1 : 0)) / 2 + next;
+        double value = 0, weight = CrystalTurn;
+        for (int crystals = own.BaseMana + next; crystals < 10 || normal < 10; crystals++, normal++, weight *= CrystalFade)
+            value += weight * (Math.Min(10, crystals) - Math.Min(10, normal));
+        return value;
     }
     // Cheap public-board screen, not a proof against cards in hand or arbitrary triggers.
     internal static bool PublicBoardSurvives(FairFacts f) => f.Own.PlayState != PlayState.LOST

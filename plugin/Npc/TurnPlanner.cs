@@ -144,7 +144,10 @@ internal sealed class TurnLine
             .ThenByDescending(n => n.FaceDamage).ThenBy(n => n.UnusedResources)
             .ThenByDescending(n => n.Preference);
         if (face) ranked = ranked.ThenByDescending(n => n.TurnFace);
-        return ranked.ThenBy(n => n.Actions.Count).ThenBy(n => n.FirstDraw).ThenBy(n => n.Key, StringComparer.Ordinal);
+        // The same score after the reply says nothing about the reply that was not sampled: take the better position now
+        // (a minion next to an adjacent buff) before the action text decides.
+        return ranked.ThenBy(n => n.Actions.Count).ThenBy(n => n.FirstDraw).ThenByDescending(n => n.ValueBeforeReply ?? 0)
+            .ThenBy(n => n.Key, StringComparer.Ordinal);
     }
     internal string Key => string.Join(";", Actions.Select(a => a.ToString()));
 }
@@ -746,6 +749,7 @@ public sealed class TurnPlannerJob : INodeJob
         if (IsDone) return;
         if (spare != null) { StepSpare(); return; }
         if (rolls != null) { StepRolls(); return; }
+        if (draws != null) { StepDraws(); return; }
         steps++;
         if (!beam.IsDone) {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -967,7 +971,7 @@ public sealed class TurnPlannerJob : INodeJob
     }
     internal PlannedTurn StopSearch()
     {
-        if (rolls != null || spare != null) IsDone = true; // the verdict stands, only its order or a spare spell was still being compared
+        if (rolls != null || spare != null || draws != null) IsDone = true; // the verdict stands, only its order, a spare spell or a spare draw was still being compared
         if (!IsDone) Finish(stopped: true);
         return Result;
     }
@@ -1113,7 +1117,9 @@ public sealed class TurnPlannerJob : INodeJob
         if (settled && scored.Contains(best) && Result.Line.Last().Type == PlayerTaskType.END_TURN && SpareSpells.Applies(root.Facts, Result.Line))
             spare = new SpareSpells(root, best, state => state.Evaluate(evaluator), ScoreSpare);
         else if (settled) CompareRolls();
-        IsDone = spare == null && rolls == null;
+        verdict = settled ? best : null;
+        if (spare == null && rolls == null) CountDraws();
+        IsDone = spare == null && rolls == null && draws == null;
     }
     private void CompareRolls()
     {
@@ -1124,6 +1130,17 @@ public sealed class TurnPlannerJob : INodeJob
     private IEnumerable<bool> ScoreSpare(TurnLine line)
     {
         if (cap - steps < ReplyModel.NodeAllowance(replyK, replyNodes, root.HasOwnSecrets)) { yield return false; yield break; }
+        foreach (bool done in ScoreReplies(line)) yield return done;
+    }
+    // Often the search already scored the turn that stops after the draw. Otherwise the cap ends this scoring: the turn stays as it is.
+    private IEnumerable<bool> ScoreDraw(TurnLine line)
+    {
+        string key = line.Key; var known = scored.FirstOrDefault(n => n.Key == key);
+        if (known != null) { line.Survival = known.Survival; yield return true; yield break; }
+        foreach (bool done in ScoreReplies(line)) yield return done;
+    }
+    private IEnumerable<bool> ScoreReplies(TurnLine line)
+    {
         line.Value = line.State.Evaluate(evaluator); line.Survival = null; line.Resistance = 0; line.FaceDamage = 0; line.UnusedResources = 0;
         var job = ReplyModel.Job(line.State, profile, seed, evaluator, played, replyNodes, replyK);
         while (!job.IsDone) { job.StepNode(); yield return false; }
@@ -1137,7 +1154,8 @@ public sealed class TurnPlannerJob : INodeJob
         if (line.Actions.Count(a => a.Type != PlayerTaskType.END_TURN) < Result.Line.Count - 1)
             SetLine(line.Actions.Concat(new[] { Result.Line.Last() }), line.Value);
         if (steps < cap) CompareRolls();
-        IsDone = rolls == null;
+        if (rolls == null) CountDraws();
+        IsDone = rolls == null && draws == null;
     }
     private void SetLine(IEnumerable<BotAction> line, double value)
     {
@@ -1146,13 +1164,28 @@ public sealed class TurnPlannerJob : INodeJob
             Result.Candidates = GoldenData.Copy(Result.Candidates.Concat(new[] { new KeyValuePair<BotAction, double>(Result.Line[0], value) }));
     }
     private RollOrder rolls;
-    // The verdict is final; at most its order or a spare spell is still being compared.
-    internal bool Settled => IsDone || rolls != null || spare != null;
+    // The verdict is final; at most its order, a spare spell or a spare draw is still being compared.
+    internal bool Settled => IsDone || rolls != null || spare != null || draws != null;
+    private TurnLine verdict;
+    private WinningDraws draws;
+    private void CountDraws()
+    {
+        if (verdict == null || steps >= cap || Result.Line.LastOrDefault()?.Type != PlayerTaskType.END_TURN || !WinningDraws.Applies(root.Facts, Result.Line)) return;
+        draws = new WinningDraws(root, new TurnLine { Actions = Result.Line.ToList(), Survival = verdict.Survival, EndTurnAction = verdict.EndTurnAction }, ScoreDraw);
+    }
+    private void StepDraws()
+    {
+        Result.Nodes = ++steps;
+        if (draws.Step() && steps < cap) return;
+        if (draws.Line != null) SetLine(draws.Line, Result.Value);
+        IsDone = true;
+    }
     private void StepRolls()
     {
         Result.Nodes = ++steps;
         if (rolls.Step() && steps < cap) return;
         if (!ReferenceEquals(rolls.Line, Result.Line)) SetLine(rolls.Line, Result.Value);
-        IsDone = true;
+        rolls = null; CountDraws();
+        IsDone = draws == null;
     }
 }
