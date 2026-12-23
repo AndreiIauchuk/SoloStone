@@ -230,6 +230,7 @@ public sealed class LethalJob : INodeJob
             // A sampled win earns a bounded heuristic bonus, never a terminal score. Untested mass keeps the root estimate.
             double value = won == true ? baselineValue + 200 : Math.Max(-10000, Math.Min(10000, evaluate(replay)));
             replayValue += weight * value; replayWeight += weight;
+            if (won != true) RefutedValue = value;
         }
         // Certificates stop at one counterexample; reply risk measures the remaining holdouts within the same cap.
         if ((!measureReplies && won != true) || sample == 4 && secretWorld + 1 >= secretWorlds.Count)
