@@ -217,13 +217,14 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     }
     // Two ends of a turn that differ only in whether this card and its mana were spent.
     internal static bool SameExceptCard(FairBotState a, FairBotState b, int card) => Visible(a, card) == Visible(b, card);
+    // The card is left out only in hand: a Quest or an aura that is still in play did something.
     // The lists already keep the order; a position number would change for every card right of the one that is spent.
     private static string Visible(FairBotState state, int except)
     {
         var f = state.Facts;
         return string.Join("|", new[] { f.Own, f.Opponent }.Select(p => string.Join(":", (int)p.PlayState, p.BaseMana, p.DeckCount, p.OverloadOwed,
-            string.Join(",", p.SecretEntityIds), string.Join(";", new[] { p.Hero, p.HeroPower, p.Weapon }.Concat(p.Board).Concat(p.Hand).Concat(p.Locations)
-                .Concat(p.Auras).Concat(p.Quests).Concat(p.DeckUpgraded).Where(c => c != null && c.EntityId != except).Select(c => string.Join(",", c.EntityId, c.CardId, c.Cost, c.Attack,
+            string.Join(",", p.SecretEntityIds), string.Join(";", new[] { p.Hero, p.HeroPower, p.Weapon }.Concat(p.Board).Concat(p.Hand.Where(c => c.EntityId != except)).Concat(p.Locations)
+                .Concat(p.Auras).Concat(p.Quests).Concat(p.DeckUpgraded).Where(c => c != null).Select(c => string.Join(",", c.EntityId, c.CardId, c.Cost, c.Attack,
                     c.Health, c.Armor, c.Durability, c.Taunt, c.DivineShield, c.Frozen, c.Stealth, c.Immune, c.CantAttack, c.AttackLimit,
                     string.Join(",", c.Tags.Where(t => t.Key != GameTag.ZONE_POSITION).OrderBy(t => (int)t.Key).Select(t => (int)t.Key + "=" + t.Value))))))))
             + "|" + state.OwnVisibleEffectsKey();
