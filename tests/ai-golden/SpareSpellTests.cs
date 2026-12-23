@@ -59,6 +59,12 @@ public static class SpareSpellTests
         g = Position(CardClass.ROGUE, CardClass.PALADIN, 12, 15); Board(g, true, "EX1_095"); conceal = Hand(g, "EX1_128");
         Check(Trim(g, Act(conceal)).Contains(conceal.Id), "Conceal draws a card");
     }
+    // The Quest stays in play under the id it had in hand.
+    public static void TestKeepsAQuest()
+    {
+        var g = Position(CardClass.DEMONHUNTER, CardClass.MAGE, 12, 15); var quest = Hand(g, "TLC_631");
+        Check(Trim(g, Act(quest)).Contains(quest.Id), "the started Quest");
+    }
     // A spell without an effect can still draw out Counterspell before the spell that matters.
     public static void TestKeepsBaitForASecret()
     {
