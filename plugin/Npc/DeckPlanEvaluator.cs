@@ -98,7 +98,9 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         if (ZeroDoomed && !reversed) value -= DoomedSwing(enemy, facts) * k.EnemyBoard;
         if (DeathHeld) value -= EnemyHeld(enemy);
         // An own Secret that stops fatal damage (Ice Block) survives the threatened turn; the life already lost is still priced.
-        if (!secrets.Any(c => PreventsFatalDamage(c.CardId)))
+        // Once the opponent's reply is over, the bot has a full turn to answer the board; mid-reply, ready attackers still threaten.
+        bool answersNext = reversed && facts.CurrentPlayerId == own.PlayerId;
+        if (!answersNext && !secrets.Any(c => PreventsFatalDamage(c.CardId)))
             value -= Math.Min(200 * k.Threat, Math.Max(0, PublicThreatBound(facts, reversed) - life + 1) * (50.0 * k.Threat));
         foreach (var hold in GoldenAblation.NoHolds ? new HoldRule[0] : Plan.Holds) {
             var held = hand.Where(c => hold.CardIds.Contains(c.CardId)).ToArray();
