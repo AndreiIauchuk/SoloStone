@@ -144,7 +144,10 @@ internal sealed class TurnLine
             .ThenByDescending(n => n.FaceDamage).ThenBy(n => n.UnusedResources)
             .ThenByDescending(n => n.Preference);
         if (face) ranked = ranked.ThenByDescending(n => n.TurnFace);
-        return ranked.ThenBy(n => n.Actions.Count).ThenBy(n => n.FirstDraw).ThenBy(n => n.Key, StringComparer.Ordinal);
+        // The same score after the reply says nothing about the reply that was not sampled: take the better position now
+        // (a minion next to an adjacent buff) before the action text decides.
+        return ranked.ThenBy(n => n.Actions.Count).ThenBy(n => n.FirstDraw).ThenByDescending(n => n.ValueBeforeReply ?? 0)
+            .ThenBy(n => n.Key, StringComparer.Ordinal);
     }
     internal string Key => string.Join(";", Actions.Select(a => a.ToString()));
 }
