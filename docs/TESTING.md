@@ -57,7 +57,8 @@ dotnet run -c Release --project tests/npc-world/NpcWorldTests.csproj -- --classi
 ```
 
 Each headerless schedule row has five tab-separated fields: game label, first deck ID, second deck ID,
-integer seed and skill ID (such as `skilled` or `elite`). Swap the two decks on a second row with the
+integer seed and skill ID (such as `skilled` or `elite`). An optional sixth field, `1` or `2`, sets which
+deck starts. Swap the two decks on a second row with the
 same seed for a paired game. The recipe input may be empty for curated decks. For each installed
 recipe adaptation, supply its base NPC deck ID and the selected native template's 30 space-separated
 card IDs in ordinal order as two tab-separated fields. Keep these client-derived inputs private.
@@ -66,6 +67,10 @@ The output appends winner, half-turns, actions, driver fallbacks and diagnostics
 The adjacent `.actions` file records individual moves. To audit passes on selected games, use
 `--classic-bench-audit` with a separate output path. It searches for lethal before each end turn
 and records a witness only when the line also wins on an exact copy of the authoritative position.
+
+To also write each game as a match journal, use `--classic-bench-journal` and add a journal folder as the last
+argument. The second deck is recorded as the opponent bot. Game labels may then contain only letters, digits and
+dashes. Keep the journals private.
 
 ## Two tiers
 
