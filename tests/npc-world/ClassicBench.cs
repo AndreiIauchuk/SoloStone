@@ -29,7 +29,7 @@ internal static class ClassicBench
             trace.WriteLine(key + "\tconfirmed-pass-lethal\t" + game.Turn + "\t" + seat.PlayerId + "\t" + string.Join(" ", result.Line));
     }
 
-    internal static void Run(string schedule, string recipes, string log, bool audit)
+    internal static void Run(string schedule, string recipes, string log, bool audit, string journals = null)
     {
         if (LocalDecks.ClassicCards.Value.Length == 0)
             throw new InvalidOperationException("Set SOLOSTONE_CLASSIC_MATCH_CACHE to the installed Classic catalog before benchmarking.");
@@ -52,14 +52,16 @@ internal static class ClassicBench
                 int turn = 0, moves = 0, fallbacks = 0;
                 var diagnostics = new List<string>();
                 string result;
+                SelfPlayJournal journal = null;
                 try {
                     var pair = new[] { decks[fields[1]], decks[fields[2]] };
                     int seed = int.Parse(fields[3]);
                     var skill = tiers[fields[4]];
-                    var lists = pair.Select(d => NpcDeckLibrary.ToLocalDeck(d, d.Name).Build()).ToArray();
+                    var recipesOf = pair.Select(d => NpcDeckLibrary.ToLocalDeck(d, d.Name)).ToArray();
+                    var lists = recipesOf.Select(d => d.Build()).ToArray();
                     var game = new Game(new GameConfig { FormatType = FormatType.FT_CLASSIC, PoolFormat = GenerationFormat.Classic,
                         Player1HeroClass = LocalDecks.HeroClass(pair[0].Hero), Player2HeroClass = LocalDecks.HeroClass(pair[1].Hero),
-                        Player1Deck = lists[0], Player2Deck = lists[1], StartPlayer = 1, Shuffle = true, RandomSeed = seed,
+                        Player1Deck = lists[0], Player2Deck = lists[1], StartPlayer = fields.Length > 5 ? int.Parse(fields[5]) : 1, Shuffle = true, RandomSeed = seed,
                         SkipMulligan = false, History = true, Logging = false, EnableCorpses = false });
                     var plans = pair.Select(AutoDeckPlan.Derive).ToArray();
                     var profiles = pair.Select(d => new NpcProfile(d.Id, 1, d.Name, d.Id, null, 0,
@@ -68,23 +70,31 @@ internal static class ClassicBench
                     var indices = new int[2];
                     game.StartGame();
                     var seats = new[] { game.Player1, game.Player2 };
+                    if (journals != null) journal = new SelfPlayJournal(journals, fields[0], game, profiles[1], recipesOf[0], recipesOf[1], seed, skill);
                     for (int i = 0; i < seats.Length; i++) {
                         var seat = seats[i];
                         var view = new MulliganView(seat.Choice.Choices.Select(id => new MulliganCard(id,
                             game.IdEntityDic[id].Card.Id, game.IdEntityDic[id].Card.Cost)), seat != game.FirstPlayer,
                             pair[i].ExpandedCardIds(), seat.Opponent.Hero.Card.Class);
                         var policy = new SkilledMulligan(plans[i], skill, StableSeed.Derive(seed, SkilledPilot.StableHash(profiles[i].Id), 0x4D554C));
-                        if (!game.Process(ChooseTask.Mulligan(seat, BotDriver.Mulligan(view, policy).ToList())))
+                        var keeps = BotDriver.Mulligan(view, policy).ToList();
+                        if (!game.Process(ChooseTask.Mulligan(seat, keeps)))
                             throw new InvalidOperationException("mulligan rejected");
+                        journal?.Mulligan(i + 1, keeps);
                     }
-                    if (game.Step == Step.BEGIN_MULLIGAN) game.MainBegin();
+                    if (game.Step == Step.BEGIN_MULLIGAN) { game.MainBegin(); journal?.MainBegin(); }
                     while (game.State != State.COMPLETE && game.Turn <= 100 && moves < 1500) {
                         var seat = game.CurrentPlayer;
                         int i = seat == seats[0] ? 0 : 1;
                         turn = game.Turn;
                         var pilot = pilots[i];
+                        GoldenContext context = null; GoldenDecision golden = null;
+                        long began = System.Diagnostics.Stopwatch.GetTimestamp();
                         var decision = BotDriver.Decide(game, seat.PlayerId, NpcDeckLibrary.StyleFor(pair[i].Tags.Archetype),
-                            v => pilot.DecidePilot(v, new GoldenContext(turn, indices[i], unchecked(997 * turn + indices[i] * 31), profiles[i])),
+                            v => {
+                                context = new GoldenContext(turn, indices[i], unchecked(997 * turn + indices[i] * 31), profiles[i]);
+                                return (golden = pilot.Decide(v, context)).ToPilotDecision();
+                            },
                             ref indices[i], pilot.Options);
                         if (decision.Trace.FallbackReason != null) {
                             fallbacks++;
@@ -95,12 +105,17 @@ internal static class ClassicBench
                             decision.Task.Source?.Card.Id, decision.Task.Target?.Card.Id, decision.Trace.Kind));
                         if (audit && decision.Task.PlayerTaskType == PlayerTaskType.END_TURN)
                             AuditPass(game, NpcDeckLibrary.StyleFor(pair[i].Tags.Archetype), fields[0], trace);
+                        double milliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                         if (!game.Process(decision.Task)) throw new InvalidOperationException("rejected " + decision.Task);
+                        journal?.Action(i + 1, turn, decision.Task, decision.Trace, context, golden, milliseconds);
                         moves++;
                     }
                     result = game.State != State.COMPLETE ? "unfinished" : seats[0].PlayState == PlayState.WON ? "P1"
                         : seats[1].PlayState == PlayState.WON ? "P2" : "tie";
+                    if (result != "unfinished") journal?.Result(result == "P1" ? "WON" : result == "P2" ? "LOST" : "TIED");
+                    if (journal?.Problem != null) diagnostics.Add("journal: " + journal.Problem);
                 } catch (Exception ex) { result = "error"; diagnostics.Add(ex.ToString()); }
+                finally { journal?.Dispose(); }
                 output.WriteLine(line + "\t" + result + "\t" + turn + "\t" + moves + "\t" + fallbacks + "\t" +
                     string.Join("; ", diagnostics).Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' '));
                 trace.Flush();
