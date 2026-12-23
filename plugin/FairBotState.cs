@@ -1049,7 +1049,7 @@ public sealed class FairBotState
             .ToDictionary(f => f.CardId, f => f.Weight, StringComparer.Ordinal);
         var pool = new HashSet<string>(SecretPool(game.PoolFormat, Bot.Opponent.BaseClass), StringComparer.Ordinal);
         pool.UnionWith(prior.Keys);
-        bool broad = game.HistoryFacts.RecordCount > RootHistoryLimit;
+        bool broad = game.HistoryFacts.RecordCount > RootHistoryLimit, spellResolved = false;
         if (broad) complete = false; // The work cap must not turn a partial history into a certificate.
         else {
             var history = game.HistoryFacts.Query;
@@ -1061,6 +1061,9 @@ public sealed class FairBotState
             long firstTurn = history.Events<TurnStartedFact>().Select(f => f.Sequence).DefaultIfEmpty(0).First();
             var hiddenPlays = history.Plays().Where(f => f.ControllerId == Bot.Opponent.Id && !f.DefinitionKnown).ToArray();
             long lastSecretPlay = hiddenPlays.Length == opponentSecretCount ? hiddenPlays.Max(f => f.Sequence) : long.MaxValue;
+            // Our spell resolved while every Secret that is still hidden was already in play.
+            spellResolved = history.Events<SpellCastFact>().Any(f => f.Sequence > lastSecretPlay && f.ControllerId == Bot.Id
+                && f.CasterKind == HistoryCastKind.Player && f.Outcome == HistoryCastOutcome.Completed);
             // Coin and ordinary hero powers do not create off-class Secrets. Unexplained installation,
             // generation, transfer or shuffle widens to every implemented Secret, including historical sets.
             broad = firstTurn == 0
@@ -1073,6 +1076,7 @@ public sealed class FairBotState
         }
         if (broad || pool.Count < opponentSecretCount)
             pool.UnionWith(classic ? ClassicSecrets.Value.Select(card => card.Id) : AllImplementedSecrets.Value);
+        if (spellResolved) pool.RemoveWhere(StopsAnySpell);
         // Priors order work only: even tiny-prior blockers remain in exhaustive certification.
         var ordered = pool.OrderByDescending(id => prior.TryGetValue(id, out double weight) ? weight : 0)
             .ThenBy(id => id, StringComparer.Ordinal).ToArray();
@@ -1105,6 +1109,12 @@ public sealed class FairBotState
         secretWorldsComplete = complete;
         secretWorldPriorMass = priorMass;
         return secretWorlds = worlds;
+    }
+    // A Secret that goes off on any spell the opponent casts (Counterspell). One that also needs a target is not ruled out.
+    private static bool StopsAnySpell(string id)
+    {
+        var trigger = Cards.FromId(id).Power?.Trigger;
+        return trigger != null && trigger.Type == SabberStoneCore.Enums.TriggerType.CAST_SPELL && trigger.Condition == null;
     }
     private static readonly Lazy<EngineCard[]> ClassicSecrets = new Lazy<EngineCard[]>(() => Cards.All
         .Where(card => card.IsSecret && IsClassicSecret(card)).OrderBy(card => card.Id, StringComparer.Ordinal).ToArray());
