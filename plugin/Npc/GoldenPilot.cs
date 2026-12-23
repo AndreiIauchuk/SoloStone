@@ -32,6 +32,8 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
     // Common reply samples across one turn's decisions: replans compare lines on the same hands.
     internal int TurnSeed => turnSeed;
     private string expected;
+    // The plan's own simulated state at that point: its later steps were chosen for these rolls, not for fresh ones.
+    private FairBotState planned;
     // Plan reuse telemetry: the expected child's named parts and whether its step drew on randomness (two artificial
     // seeds disagree), so a miss can say why it replans. Never read by the search.
     private List<KeyValuePair<string, string>> expectedParts;
@@ -95,7 +97,7 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
     internal GoldenPilot ForkForRecheck(AiFixes fixes)
     {
         var copy = new GoldenPilot(Profile.WithFixes(fixes), Plan, mulligan);
-        copy.turn = turn; copy.turnSeed = turnSeed; copy.expected = expected; copy.cached = new List<BotAction>(cached);
+        copy.turn = turn; copy.turnSeed = turnSeed; copy.expected = expected; copy.planned = planned; copy.cached = new List<BotAction>(cached);
         copy.factoryInputs = factoryInputs; copy.RemainingNodes = RemainingNodes; copy.RemainingLethalNodes = RemainingLethalNodes;
         copy.LastLine = LastLine.ToArray(); copy.LastLineStamp = LastLineStamp; copy.CachedInterrupted = CachedInterrupted;
         copy.expectedParts = expectedParts; copy.expectedRandom = expectedRandom; copy.ReplanReason = ReplanReason; copy.emptyReason = emptyReason;
@@ -226,7 +228,8 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
         LastLine = line.ToArray(); LastLineStamp = System.Threading.Interlocked.Increment(ref lineStamp);
         RemainingNodes = Math.Max(0, RemainingNodes - nodes); LastLethal = lethal;
         CachedInterrupted = interrupted;
-        cached.Clear(); expected = null; expectedParts = null; expectedRandom = false;
+        var from = PlanReused && planned != null ? planned : view;
+        cached.Clear(); expected = null; expectedParts = null; expectedRandom = false; planned = null;
         emptyReason = line.Count < 2 && !ChoiceBoundary(view) ? "plan-end" : "not-cached";
         if (ChoiceBoundary(view) || line.Count < 2) return;
 #if ENGINE_SOURCE
@@ -237,18 +240,19 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
             && ((SabberStoneCore.Model.Entities.Entity)source).GetNativeGameTag(GameTag.REWIND) != 0) return;
 #endif
         // The continuation stays valid while the real post-action fair view equals the simulated child:
-        // draws, random outcomes and hidden triggers all change the public key and force a replan.
+        // draws, random outcomes and hidden triggers all change the public key and force a replan. A reused step is simulated
+        // from the plan's own state: a fresh roll could match the real one and keep steps planned for another outcome.
         try {
-            var child = view.Apply(line[0]);
+            var child = from.Apply(line[0]);
             if (ChoiceBoundary(child)) return;
-            cached = line.Skip(1).ToList(); expected = PlanKey(child); emptyReason = null;
+            cached = line.Skip(1).ToList(); expected = PlanKey(child); planned = child; emptyReason = null;
             expectedParts = KeyParts(child);
             // Telemetry only: a second artificial seed tells a random step (draw, random target/damage, generated card)
             // from a deterministic one when the real outcome later disagrees.
-            try { expectedRandom = PlanKey(view.WithArtificialSeed(0x52414E44).Apply(line[0])) != expected; }
+            try { expectedRandom = PlanKey(from.WithArtificialSeed(0x52414E44).Apply(line[0])) != expected; }
             catch (Exception error) when (!(error is OutOfMemoryException)) { expectedRandom = true; }
         }
-        catch (Exception error) when (!(error is OutOfMemoryException)) { cached.Clear(); expected = null; expectedParts = null; }
+        catch (Exception error) when (!(error is OutOfMemoryException)) { cached.Clear(); expected = null; expectedParts = null; planned = null; }
     }
     public bool KeepRewind(RewindView view)
     {

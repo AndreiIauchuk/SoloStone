@@ -27,6 +27,7 @@ internal sealed class TurnLine
     internal TurnLine Origin;
     internal TurnLine FreeFaceParent;
     internal double? ValueBeforeReply;
+    internal double? RefutedValue; // What the first world that stops this win leaves us with.
     internal double SettledValue => ValueBeforeReply ?? Value;
     private string effectsKey, combatKey, attacksKey, survivorsKey, combatOutcomeKey;
     private int[] handIds;
@@ -182,6 +183,8 @@ internal sealed class TurnBeam : INodeJob
     private bool projectedWin;
     internal readonly List<TurnLine> Leaves = new List<TurnLine>();
     internal bool SettleFallback { get; set; }
+    // Every free face hit the search built, also those its frontier had no room for.
+    internal readonly List<TurnLine> FreeFaceHits = new List<TurnLine>();
     internal IEnumerable<TurnLine> ScoredLeaves => Leaves.Where(n => n != pendingScore && n != pendingWin && !n.ManaSetup.Pending);
     internal IEnumerable<TurnLine> Progress => ScoredLeaves.Concat(next).Concat(frontier)
         .Where(n => n != pendingScore && n != pendingWin && n.Actions.Count > 0 && !n.ManaSetup.Pending);
@@ -389,7 +392,9 @@ internal sealed class TurnBeam : INodeJob
             ? node.FirstDraw : line.Actions.Count;
         if (keepAttacks && selected.Type == PlayerTaskType.MINION_ATTACK && selected.Target == node.State.Facts.Opponent.Hero.EntityId
             && child.CanExpand && !child.HasPendingChoice && FreeFaceHit(node.State.Facts, child.Facts, selected.Source))
-            line.FreeFaceParent = node;
+        {
+            line.FreeFaceParent = node; FreeFaceHits.Add(line);
+        }
         if (!endTurn) TurnSearchTrace.Observe?.Invoke("generated", line.Actions, line.Value);
         if (line.Actions.Count > Deepest) Deepest = line.Actions.Count;
         if (selected.Type == PlayerTaskType.CHOOSE && plan != null) {
@@ -456,7 +461,7 @@ internal sealed class TurnBeam : INodeJob
     }
     private void RejectWin(TurnLine line, double? refutedValue = null, double? secretValue = null)
     {
-        line.UnverifiedWin = true;
+        line.UnverifiedWin = true; line.RefutedValue = refutedValue;
         line.UncertifiedEndTurnWin = rootState.Facts.OpponentSecretCount > 0 && projectedWin;
         double fallback = line.Origin?.Value ?? evaluate(rootState);
         line.Value = secretValue ?? Math.Max(-998000, Math.Min(998000, Math.Min(fallback, refutedValue ?? fallback)));
@@ -1031,6 +1036,22 @@ public sealed class TurnPlannerJob : INodeJob
         return best;
     }
 
+    // A win that some hidden Secret stops is scored by the first world that refutes it; the untested worlds count as the
+    // decision root, without this line's own attacks. The same line without its last hit is scored in full, so it could rank
+    // higher and stop one hit short of winning. When that hit is free (an attack or the Hero Power), stopping short gains
+    // nothing, unless the world that stopped it leaves us worse off than the root. Worlds after that one are untested.
+    private TurnLine ExtendWithFinalHit(TurnLine best)
+    {
+        if (best == null || best.UnverifiedWin || root.Facts.OpponentSecretCount == 0 || Math.Abs(best.Value) >= 999000) return best;
+        string Steps(IEnumerable<BotAction> actions) => string.Join(";", actions.Select(a => a.ToString()).OrderBy(a => a, StringComparer.Ordinal));
+        string steps = Steps(best.Actions);
+        double floor = root.Evaluate(evaluator);
+        return TurnLine.Rank(beam.ScoredLeaves.Where(n => n.UnverifiedWin && !n.UncertifiedEndTurnWin && n.RefutedValue >= floor
+            && n.Actions.Count == best.Actions.Count + 1 && IsFreeHit(n.Actions[n.Actions.Count - 1])
+            && Steps(n.Actions.Take(best.Actions.Count)) == steps)).FirstOrDefault() ?? best;
+    }
+    private static bool IsFreeHit(BotAction action) => TurnLine.IsAttack(action) || action.Type == PlayerTaskType.HERO_POWER;
+
     private void Finish(bool stopped = false)
     {
         witnessParentEnd = null; witnessVerification = null;
@@ -1045,6 +1066,7 @@ public sealed class TurnPlannerJob : INodeJob
             best = profile.Arena.Pick(best, candidates, root.Facts);
         if (best != null) TurnSearchTrace.Finalists?.Invoke(original, candidates, best, comparable, root.Facts);
         best = ExtendWithFreeFaceHit(best, candidates);
+        if (!comparePass) best = ExtendWithFinalHit(best);
         if (best == null) {
             var action = root.OrderedActions.FirstOrDefault();
             if (action != null && TurnManaSetup.IsSetup(TurnManaSetup.PlayedCard(root.Facts, action)))
@@ -1056,9 +1078,9 @@ public sealed class TurnPlannerJob : INodeJob
             bool finished = (!best.UnverifiedWin || best.UncertifiedEndTurnWin) && best.Actions.LastOrDefault()?.Type != PlayerTaskType.END_TURN
                 && best.Actions.Count < TurnBeam.MaxLineActions
                 && (best.UncertifiedEndTurnWin || best.Completed);
-            // Replan after a prefix if the beam saw a useful hit that the final comparison omitted.
+            // Replan after a prefix if the beam saw a useful hit that its frontier or the final comparison omitted.
             if (finished && line.Count > 0 && profile.Fixes.On("attack-allocation")
-                && beam.ScoredLeaves.Any(n => n.FreeFaceParent == best && ImprovesWithFreeFaceHit(n))) finished = false;
+                && beam.FreeFaceHits.Any(n => n.FreeFaceParent == best && ImprovesWithFreeFaceHit(n))) finished = false;
             if (finished && best.EndTurnAction != null) line.Add(best.EndTurnAction);
             Result.Line = GoldenData.Copy(line); Result.Value = best.Value;
         }
