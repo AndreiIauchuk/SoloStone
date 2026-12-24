@@ -36,6 +36,15 @@ public static class FreedMinionTests
 
     public static void TestFreeingAnEvenAttackerIsNoGain() =>
         Check(Math.Abs(Silence("EX1_298")) < 1, "Ragnaros deals 8 a turn before and after a Silence: " + Silence("EX1_298"));
+    public static void TestFreezingAnUnusedAttackIsNoGain()
+    {
+        double Score(string id, bool frozen) {
+            var g = Fixture(); Board(g, false, id).IsFrozen = frozen;
+            return new DeckPlanEvaluator(Control) { RecurringValue = true, DeathFixes = InfiniteStatsTests.Elite().Fixes }.Evaluate(View(g).Facts);
+        }
+        Check(Math.Abs(Score("EX1_298", true) - Score("EX1_298", false)) < 1e-9, "a frozen Ragnaros still deals his damage");
+        Check(Score("CS2_182", true) > Score("CS2_182", false), "freezing an attacker still pays");
+    }
     public static void TestAWorkingEffectIsStillSilenced()
     {
         Check(Silence("EX1_597") > 0, "an attacker with an end-of-turn effect loses the effect only");

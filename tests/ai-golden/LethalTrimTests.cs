@@ -52,5 +52,26 @@ public static class LethalTrimTests
         }
         Check(g.Player1.PlayState == PlayState.WON, "the proven win is reached");
     }
+    // The live runner finishes a decision's lethal search before the decision's first step.
+    public static void TestTheRunnerPlaysAProvenWinWithoutSearching()
+    {
+        var g = Fixture(CardClass.PRIEST, CardClass.SHAMAN); g.Player2.Hero.Damage = 18; g.Player1.BaseMana = 6;
+        var attacker = Board(g, true, "CS2_182", true); attacker.AttackDamage = 4; attacker.Health = 6; Board(g, true, "CS2_231");
+        var shield = Hand(g, "CS2_004", 1); Hand(g, "CS2_236", 2); Hand(g, "CS1_129", 1);
+        var profile = InfiniteStatsTests.Elite(); var pilot = new GoldenPilot(profile); var played = new List<BotAction>();
+        double clock = 0; int decision = 0, lethal = 0; bool ended = false;
+        var runner = new NpcTurnRunner(profile, "proven-win", () => clock += .001, () => !ended, () => new GoldenContext(1, ++decision, 71, profile),
+            context => { var job = pilot.Job(View(g), context); lethal = pilot.RemainingLethalNodes; return job; },
+            reason => throw new System.InvalidOperationException("fallback " + reason),
+            result => {
+                Check(pilot.RemainingLethalNodes > 0, "fixture premise: lethal budget is left");
+                if (played.Count > 0) Check(pilot.RemainingLethalNodes == lethal && result.Nodes <= 1, "step " + (played.Count + 1) + " searched again: " + result.Nodes);
+                played.Add(result.Action); g.Process(g.Player1.Options().First(t => BotActionOf(t).Equals(result.Action)));
+                ended = g.State == State.COMPLETE || result.Action.Type == PlayerTaskType.END_TURN;
+            }, () => true, _ => { }, turnNodes: profile.Budget.TurnNodes);
+        runner.Start(); for (int i = 0; runner.Active && i < 100000; i++) { runner.Tick(); clock += 14; }
+        Check(g.Player1.PlayState == PlayState.WON, "the proven win is reached");
+        Check(played.Count == 3 && played.All(a => a.Source != shield.Id), "the trimmed draw stays out: " + string.Join(";", played.Select(a => a.ToString())));
+    }
     private static BotAction BotActionOf(PlayerTask t) => BotAction.From(t);
 }

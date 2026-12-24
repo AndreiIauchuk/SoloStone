@@ -89,12 +89,12 @@ public static class RandomFirstTests
         var view = View(g); var trade = view.Actions.Single(a => a.Source == wisp.Id && a.Target != view.Facts.Opponent.Hero.EntityId);
         var play = view.Apply(trade).Actions.First(a => a.Type == PlayerTaskType.PLAY_CARD && a.Source == flame.Id);
         var line = new[] { trade, play }; var evaluator = new DeckPlanEvaluator(DeckPlans.DragonWarrior);
-        // later: what the replies leave of the new order; null cannot be scored.
-        RollOrder Order(double? later, bool risky)
+        // later: what the replies leave of the new order; null cannot be scored. budget: how many ends can be scored.
+        RollOrder Order(double? later, bool risky, int budget = 99)
         {
             System.Collections.Generic.IEnumerable<bool> Score(TurnLine l)
             {
-                if (later == null) { yield return false; yield break; }
+                if (later == null || budget-- <= 0) { yield return false; yield break; }
                 l.Survival = TurnLine.IsAttack(l.Actions[0]) ? .7 : later; yield return true;
             }
             var order = new RollOrder(view, line, s => s.Evaluate(evaluator), Score, risky); while (order.Step()) {} return order;
@@ -103,7 +103,12 @@ public static class RandomFirstTests
         Check(!ReferenceEquals(Order(.9, true).Line, line), "safer: the play goes first");
         Check(ReferenceEquals(Order(.6, true).Line, line), "less safe: the searched order stays");
         Check(ReferenceEquals(Order(null, true).Line, line), "no budget to compare a turn that can lose: the searched order stays");
-        Check(!ReferenceEquals(Order(null, false).Line, line), "no budget, but no reply found that wins: the play goes first");
+        Check(ReferenceEquals(Order(null, false).Line, line), "nothing compared: the searched order stays");
+        Check(!ReferenceEquals(Order(1, false, 1).Line, line), "one roll compared, and safe: the play goes first");
+        Check(ReferenceEquals(Order(1, true, 1).Line, line), "a turn that can lose needs every roll");
+        Check(ReferenceEquals(Order(.6, false, 1).Line, line), "it dies on the only roll scored: the searched order stays");
+        Check(ReferenceEquals(Order(.6, false, 3).Line, line), "less safe on the rolls compared: the searched order stays");
+        Check(!ReferenceEquals(Order(1, true, 4).Line, line), "a safe order needs no score of the old one");
     }
     // A clock cut during the comparison keeps the searched line and does not call the search interrupted.
     public static void TestCutDuringTheComparisonKeepsTheVerdict()

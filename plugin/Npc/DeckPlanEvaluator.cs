@@ -268,7 +268,7 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         * (2 * k.MinionBase + (EffectReplacesAttack(c) ? 0 : c.Attack) * (W.BoardAttack * k.BoardAttack)
         + (HitPays(c) ? (double)c.Health + c.Damage : (DeathChip ? ChipShare(c) : 1) * c.Health) * (W.BoardHealth * k.BoardHealth)
         + c.Cost * (.6 * k.BoardCost) + (c.Taunt ? 2 * k.Taunt : 0) + (c.DivineShield ? W.DivineShield * k.DivineShield : 0)
-        - (c.Frozen ? Math.Min(6, c.Attack) * k.Frozen : 0));
+        - (c.Frozen && !EffectReplacesAttack(c) ? Math.Min(6, c.Attack) * k.Frozen : 0));
     private double OwnBoard(FairCard c) => Priced(c);
     internal static bool Deathrattle(FairCard c) => c.DeathValue.Any;
     private double BoardTotal(FairPlayer owner, FairPlayer enemy, ref double ownDraws, ref double enemyDraws, bool ownerIsBot)
