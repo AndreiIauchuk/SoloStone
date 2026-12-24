@@ -99,7 +99,7 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
         var copy = new GoldenPilot(Profile.WithFixes(fixes), Plan, mulligan);
         copy.turn = turn; copy.turnSeed = turnSeed; copy.expected = expected; copy.planned = planned; copy.cached = new List<BotAction>(cached);
         copy.factoryInputs = factoryInputs; copy.RemainingNodes = RemainingNodes; copy.RemainingLethalNodes = RemainingLethalNodes;
-        copy.LastLine = LastLine.ToArray(); copy.LastLineStamp = LastLineStamp; copy.CachedInterrupted = CachedInterrupted;
+        copy.LastLine = LastLine.ToArray(); copy.LastLineStamp = LastLineStamp; copy.CachedInterrupted = CachedInterrupted; copy.provenWin = provenWin;
         copy.expectedParts = expectedParts; copy.expectedRandom = expectedRandom; copy.ReplanReason = ReplanReason; copy.emptyReason = emptyReason;
         return copy;
     }
@@ -115,7 +115,7 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
     public IGoldenDecisionJob Begin(FairBotState view, GoldenContext context) => Job(view, context);
     public GoldenDecision Decide(FairBotState view, GoldenContext ctx)
     {
-        var job = Begin(view, ctx); var scheduler = new NodeScheduler(RemainingNodes + Profile.Budget.LethalNodes + GoldenDecisionJob.LethalRecheckNodes + GoldenDecisionJob.PassValidationNodes + 8); scheduler.Enqueue(job);
+        var job = Begin(view, ctx); var scheduler = new NodeScheduler(RemainingNodes + Profile.Budget.LethalNodes + GoldenDecisionJob.LethalRecheckNodes + LethalTrim.Nodes + GoldenDecisionJob.PassValidationNodes + 8); scheduler.Enqueue(job);
         try
         {
             while (!job.IsDone && !scheduler.IsBudgetExhausted)
@@ -143,6 +143,9 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
         !GoldenAblation.NoReuse && !ChoiceBoundary(view) && expected != null && cached.Count > 0
         && expected == PlanKey(view)
         && view.Actions.Any(a => a.Equals(cached[0]));
+    // The rest of a proven win, while the game still matches it: searching again would spend the turn's lethal budget on every step.
+    private bool provenWin;
+    internal bool WinInHand(FairBotState view) => provenWin && CanReuse(view);
     private static bool ChoiceBoundary(FairBotState view) => view.HasPendingChoice || view.RewindKeep != null;
     // reused | turn-start | choice | plan-end | not-cached | ablation | random-outcome:<part> |
     // divergence:<part> | illegal-next (plus lethal, set by the job). Telemetry only; never read by the search.
@@ -223,11 +226,11 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
     internal IReadOnlyList<BotAction> LastLine { get; private set; } = new BotAction[0];
     internal long LastLineStamp { get; private set; }
     private static long lineStamp;
-    internal void Accept(FairBotState view, IReadOnlyList<BotAction> line, int nodes, LethalOutcome lethal, bool interrupted = false)
+    internal void Accept(FairBotState view, IReadOnlyList<BotAction> line, int nodes, LethalOutcome lethal, bool interrupted = false, bool won = false)
     {
         LastLine = line.ToArray(); LastLineStamp = System.Threading.Interlocked.Increment(ref lineStamp);
         RemainingNodes = Math.Max(0, RemainingNodes - nodes); LastLethal = lethal;
-        CachedInterrupted = interrupted;
+        CachedInterrupted = interrupted; provenWin = won || lethal == LethalOutcome.Found || PlanReused && provenWin;
         var from = PlanReused && planned != null ? planned : view;
         cached.Clear(); expected = null; expectedParts = null; expectedRandom = false; planned = null;
         emptyReason = line.Count < 2 && !ChoiceBoundary(view) ? "plan-end" : "not-cached";
@@ -390,17 +393,19 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
             if (validation.IsDone) FinishValidation();
             return;
         }
-        if (Lethal.Outcome == LethalOutcome.Found && Lethal.Line.Count > 0)
-        { Complete(Lethal.Line, 1000000, SearchStop.Terminal, null); return; }
+        if (nodes == 1 && pilot.WinInHand(view)) {
+            var rest = pilot.Reuse(view); interrupted = pilot.CachedInterrupted;
+            Complete(rest, 1000000, SearchStop.Terminal, null); return;
+        }
+        if (Lethal.Outcome == LethalOutcome.Found && Lethal.Line.Count > 0) { FinishWin(Lethal.Line); return; }
         if (Preparing) { minimum.StepNode(); return; }
         if (recheck != null && !recheck.IsDone) { recheck.StepNode(); return; }
         if (parallel != null) parallel.Poll();
         else if (!serialLethal.IsDone) { serialLethal.StepNode(); return; }
-        if (Lethal.Outcome == LethalOutcome.Found && Lethal.Line.Count > 0) {
-            Complete(Lethal.Line, 1000000, SearchStop.Terminal, null); return;
-        }
+        if (Lethal.Outcome == LethalOutcome.Found && Lethal.Line.Count > 0) { FinishWin(Lethal.Line); return; }
         if (planner != null && planner.IsDone) {
             if (parallel != null && !parallel.IsDone) return;
+            if (PlannerWon) { FinishWin(planner.Result.Line); return; }
             Complete(planner.Result.Line, planner.Result.Value, planner.Result.Stop, planner.Result.Candidates); return;
         }
         if (planner == null) {
@@ -416,6 +421,14 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
             pilot.ObservePlanner?.Invoke(planner);
         }
         planner.StepNode();
+    }
+    private LethalTrim trim;
+    private bool PlannerWon => planner != null && planner.HasVerifiedLethal && planner.Result.Value >= 999000;
+    private void FinishWin(IReadOnlyList<BotAction> win)
+    {
+        if (trim == null) { parallel?.Stop(); trim = new LethalTrim(view, Lethal.Outcome == LethalOutcome.Found ? Lethal.Line : win); }
+        if (!trim.IsDone) trim.StepNode();
+        if (trim.IsDone) Complete(trim.Line, 1000000, SearchStop.Terminal, null);
     }
     public GoldenDecision StopSearch(SearchStop stop)
     {
@@ -469,7 +482,7 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
         // Joining can collect a late worker witness; select proof only after all workers have stopped.
         parallel?.Stop();
         if (Lethal.Outcome == LethalOutcome.Found && Lethal.Line.Count > 0) {
-            line = Lethal.Line; value = 1000000; pilot.MarkReplanned(); searchInfo.ValidationFallback = false; searchInfo.FallbackWhy = null;
+            line = trim?.Line ?? Lethal.Line; value = 1000000; pilot.MarkReplanned(); searchInfo.ValidationFallback = false; searchInfo.FallbackWhy = null;
         }
         if (line.Count == 0) searchInfo.FallbackWhy = "first-legal:" + stop + ":empty-line";
         if (line.Count == 0) line = new[] { FallbackAction(view, new DeckPlanEvaluator(pilot.Plan, pilot.Profile.Budget.Brain) { DeathFixes = pilot.Profile.Fixes }) };
@@ -483,7 +496,7 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
             return;
         }
         PlanReused = pilot.PlanReused;
-        pilot.Accept(view, line, (minimum?.Nodes ?? 0) + (planner == null ? 0 : planner.Result.Nodes), Lethal.Outcome, validation != null ? searchInfo.ValidationFallback || searchInfo.ValidationDeadline || validation.Result.Interrupted : interrupted);
+        pilot.Accept(view, line, (minimum?.Nodes ?? 0) + (planner == null ? 0 : planner.Result.Nodes), Lethal.Outcome, validation != null ? searchInfo.ValidationFallback || searchInfo.ValidationDeadline || validation.Result.Interrupted : interrupted, won: PlannerWon);
         pilot.LastDeepest = Deepest;
         Result = new GoldenDecision(line[0], value, nodes + BackgroundNodes, line.Count, stop.ToString(), null, candidates);
         searchInfo.PlanNodeCap = PlanningCap; searchInfo.Interrupted = interrupted; searchInfo.Reused = PlanReused;
