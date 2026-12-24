@@ -192,6 +192,9 @@ namespace SabberStoneCore.Model
 
 		public void SetRandomSeed(long seed) => Random.SetSeed(seed);
 
+		/// <summary>Random numbers drawn since the last seeding.</summary>
+		public long RandomDraws => Random.DrawCount;
+
 		///// <summary>
 		///// Gets or sets the list of splitted (and fully resolved) games, derived from this game.
 		///// The values hold the derived game instances and split meta information.

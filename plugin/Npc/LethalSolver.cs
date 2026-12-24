@@ -5,7 +5,8 @@ using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Tasks.PlayerTasks;
 
-// Bounded own-turn search. Found is checked on four artificial seeds; this is sampling, not a proof.
+// Bounded own-turn search. Found is checked on four artificial seeds, or on RandomSamples when chance had a part in the line;
+// this is sampling, not a proof.
 public enum LethalOutcome { None, Found, Incomplete }
 
 public sealed class LethalResult
@@ -27,6 +28,8 @@ public sealed class LethalJob : INodeJob
         internal readonly Node Parent;
         internal readonly int Depth;
         internal TurnManaSetup ManaSetup;
+        // State is already the one after Action.
+        internal bool Applied;
         internal Node(FairBotState state, BotAction action = null, Node parent = null)
         { State = state; Action = action; Parent = parent; Depth = parent == null ? 0 : parent.Depth + 1; }
     }
@@ -34,6 +37,13 @@ public sealed class LethalJob : INodeJob
     private readonly Stack<Node> frontier = new Stack<Node>();
     private readonly int turn;
     private int nodes, sample, replayIndex;
+    private const int Samples = 4;
+    // A line that wins half the time passes four samples once in 16, and a search tries many such lines.
+    internal const int RandomSamples = 32;
+    private bool randomLine;
+    private Node luckyWin;
+    // Hidden Secrets have their own worlds, and a reply share is weighted for four samples.
+    private int SamplesNeeded => randomLine && secretWorlds.Count == 0 && !measureReplies && evaluate == null ? RandomSamples : Samples;
     private bool unknownBoundary;
     private BotAction[] candidate;
     private FairBotState replay;
@@ -113,7 +123,7 @@ public sealed class LethalJob : INodeJob
     {
         var node = frontier.Pop();
         if (node.Depth > Deepest) Deepest = node.Depth;
-        if (node.Action != null)
+        if (node.Action != null && !node.Applied)
         {
             var before = node.State.Facts;
             node.State = node.State.Apply(node.Action);
@@ -137,7 +147,7 @@ public sealed class LethalJob : INodeJob
             line.Reverse();
             candidate = line.ToArray();
             if (candidate.Length == 0) Finish(LethalOutcome.Found);
-            else { sample = 1; replayIndex = 0; replay = null; }
+            else { sample = 1; replayIndex = 0; replay = null; randomLine = false; luckyWin = node; }
             return;
         }
         // The domain ends after END_TURN (including its triggers), even when it grants an extra turn.
@@ -191,7 +201,13 @@ public sealed class LethalJob : INodeJob
         var action = candidate[replayIndex];
         if (!replay.Actions.Contains(action)) { ReplayFailed(); return; }
         var before = requiresSecretProbe ? replay.Facts : null;
+#if ENGINE_SOURCE
+        long draws = replay.RandomDraws;
         replay = replay.Apply(action);
+        randomLine |= replay.RandomDraws != draws;
+#else
+        replay = replay.Apply(action);
+#endif
         replayIndex++;
         var facts = replay.Facts;
         if (before != null && facts.Opponent.SecretEntityIds.Count < before.Opponent.SecretEntityIds.Count
@@ -214,7 +230,13 @@ public sealed class LethalJob : INodeJob
     private void ReplayFailed()
     {
         if (measureReplies) { AdvanceReplay(false); return; }
-        if (worldWeights == null) { RejectCandidate(); return; }
+        if (worldWeights == null) {
+            // Only luck ended the game here, so nothing after this line was searched. Go on from the sample that did not win.
+            if (randomLine && luckyWin != null && secretWorlds.Count == 0 && replayIndex == candidate.Length)
+                frontier.Push(new Node(replay, luckyWin.Action, luckyWin.Parent) { ManaSetup = luckyWin.ManaSetup, Applied = true });
+            luckyWin = null;
+            RejectCandidate(); return;
+        }
         AdvanceReplay(false);
     }
     private void AdvanceReplay(bool? won)
@@ -233,14 +255,14 @@ public sealed class LethalJob : INodeJob
             if (won != true) RefutedValue = value;
         }
         // Certificates stop at one counterexample; reply risk measures the remaining holdouts within the same cap.
-        if ((!measureReplies && won != true) || sample == 4 && secretWorld + 1 >= secretWorlds.Count)
+        if ((!measureReplies && won != true) || sample >= SamplesNeeded && secretWorld + 1 >= secretWorlds.Count)
         {
             if (requiresSecretProbe && !observedSecretProbe) { RejectCandidate(); return; }
             Finish((measureReplies ? unknownBoundary : SecretCoverageUnavailable) ? LethalOutcome.Incomplete
                 : won == true && (!measureReplies || allRepliesWon) ? LethalOutcome.Found : LethalOutcome.None);
         }
         else {
-            if (sample == 4) { secretWorld++; sample = 1; } else sample++;
+            if (sample >= SamplesNeeded) { secretWorld++; sample = 1; } else sample++;
             replayIndex = 0; replay = null;
         }
     }
