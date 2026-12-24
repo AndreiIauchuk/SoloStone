@@ -25,7 +25,7 @@ internal sealed class RollOrder
     // Of the new order over the compared rolls; null when no reply wins or none was compared.
     internal double? Survival { get; private set; }
 
-    // risky: some reply to the line wins, so an order that cannot be compared is not worth the risk.
+    // risky: some reply to the line wins, so an order that cannot be compared on every roll is not worth the risk.
     internal RollOrder(FairBotState root, IReadOnlyList<BotAction> line, Func<FairBotState, double> evaluate,
         Func<TurnLine, IEnumerable<bool>> score = null, bool risky = false)
     { this.root = root; this.evaluate = evaluate; this.score = score; this.risky = risky; Line = line; steps = Compare(line).GetEnumerator(); }
@@ -69,17 +69,24 @@ internal sealed class RollOrder
         // Without a roll the search already compared both orders, with replies.
         if (!orders[1].Rolled || orders[1].Total <= orders[0].Total + Margin * Samples) yield break;
         if (score != null) {
-            var survival = new double[2]; bool compared = true;
-            for (int i = 0; i < Replies && compared; i++) for (int o = 0; o < 2 && compared; o++) {
-                var last = orders[o].Ends[i]; var play = last.Facts.Own.PlayState;
-                if (play == PlayState.WON) { survival[o]++; continue; }
-                if (play != PlayState.PLAYING) continue;
-                var tried = new TurnLine { State = last, Actions = (o == 0 ? line : reordered).ToList(), Completed = true };
-                compared = false; foreach (bool done in score(tried)) { compared = done; yield return true; }
-                survival[o] += tried.Survival ?? 1;
+            double before = 0, after = 0; int rolls = 0; bool compared = true;
+            for (; rolls < Replies; rolls++) {
+                // The new order first: when it survives every reply, the old one cannot be safer on this roll.
+                var survival = new[] { 1d, 1d };
+                for (int o = 1; o >= 0 && compared && (o == 1 || survival[1] < 1); o--) {
+                    var last = orders[o].Ends[rolls]; var play = last.Facts.Own.PlayState;
+                    if (play != PlayState.PLAYING) { survival[o] = play == PlayState.WON ? 1 : 0; continue; }
+                    var tried = new TurnLine { State = last, Actions = (o == 0 ? line : reordered).ToList(), Completed = true };
+                    compared = false; foreach (bool done in score(tried)) { compared = done; yield return true; }
+                    if (compared) survival[o] = tried.Survival ?? 1;
+                }
+                // Out of budget: a new order that dies on this roll still counts, against an old one taken as safe.
+                if (!compared && survival[1] >= 1) break;
+                before += survival[0]; after += survival[1];
+                if (!compared) { rolls++; break; }
             }
-            if (compared ? survival[1] < survival[0] - 1e-9 : risky) yield break;
-            if (compared && survival[1] < Replies) Survival = survival[1] / Replies;
+            if (rolls == 0 || risky && !compared || after < before - 1e-9) yield break;
+            if (after < rolls) Survival = after / rolls;
         }
         Line = reordered;
     }
