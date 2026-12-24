@@ -82,6 +82,29 @@ public static class RandomFirstTests
         var order = new RollOrder(view, line, s => s.Evaluate(evaluator)); while (order.Step()) {}
         Check(ReferenceEquals(order.Line, line), "order changed without a roll: " + string.Join(";", order.Line));
     }
+    // The order that looks better at once is not played when the opponent's replies then win more often.
+    public static void TestAnOrderThatDiesMoreOftenIsRejected()
+    {
+        var g = Position(3); var wisp = Board(g, true, "CS2_231", true); Board(g, false, "NEW1_020").Damage = 1; var flame = Hand(g, "AT_094");
+        var view = View(g); var trade = view.Actions.Single(a => a.Source == wisp.Id && a.Target != view.Facts.Opponent.Hero.EntityId);
+        var play = view.Apply(trade).Actions.First(a => a.Type == PlayerTaskType.PLAY_CARD && a.Source == flame.Id);
+        var line = new[] { trade, play }; var evaluator = new DeckPlanEvaluator(DeckPlans.DragonWarrior);
+        // later: what the replies leave of the new order; null cannot be scored.
+        RollOrder Order(double? later, bool risky)
+        {
+            System.Collections.Generic.IEnumerable<bool> Score(TurnLine l)
+            {
+                if (later == null) { yield return false; yield break; }
+                l.Survival = TurnLine.IsAttack(l.Actions[0]) ? .7 : later; yield return true;
+            }
+            var order = new RollOrder(view, line, s => s.Evaluate(evaluator), Score, risky); while (order.Step()) {} return order;
+        }
+        Check(!ReferenceEquals(Order(.7, true).Line, line) && Order(.7, true).Survival == .7, "as safe: the play goes first");
+        Check(!ReferenceEquals(Order(.9, true).Line, line), "safer: the play goes first");
+        Check(ReferenceEquals(Order(.6, true).Line, line), "less safe: the searched order stays");
+        Check(ReferenceEquals(Order(null, true).Line, line), "no budget to compare a turn that can lose: the searched order stays");
+        Check(!ReferenceEquals(Order(null, false).Line, line), "no budget, but no reply found that wins: the play goes first");
+    }
     // A clock cut during the comparison keeps the searched line and does not call the search interrupted.
     public static void TestCutDuringTheComparisonKeepsTheVerdict()
     {
