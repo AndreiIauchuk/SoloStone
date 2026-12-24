@@ -115,7 +115,7 @@ public sealed class GoldenPilot : IFrameSlicedGoldenPilot, IGoldenPilotHost
     public IGoldenDecisionJob Begin(FairBotState view, GoldenContext context) => Job(view, context);
     public GoldenDecision Decide(FairBotState view, GoldenContext ctx)
     {
-        var job = Begin(view, ctx); var scheduler = new NodeScheduler(RemainingNodes + Profile.Budget.LethalNodes + GoldenDecisionJob.LethalRecheckNodes + LethalTrim.Nodes + GoldenDecisionJob.PassValidationNodes + 8); scheduler.Enqueue(job);
+        var job = Begin(view, ctx); var scheduler = new NodeScheduler(RemainingNodes + Profile.Budget.LethalNodes + GoldenDecisionJob.LethalExtraNodes + LethalTrim.Nodes + GoldenDecisionJob.PassValidationNodes + 8); scheduler.Enqueue(job);
         try
         {
             while (!job.IsDone && !scheduler.IsBudgetExhausted)
@@ -299,6 +299,8 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
     // miss on 2026-11-02, turn 19: the parallel lethal search was cancelled within about 5 nodes when a cached plan step
     // was reused, so a 20/10 attacked into a 7/7 while exact face lethal was available.
     internal const int LethalRecheckNodes = 128;
+    // What the recheck and the search may use beyond the lethal budget itself.
+    internal const int LethalExtraNodes = LethalRecheckNodes + 2 * LethalJob.RandomAllowance;
     private readonly ParallelLethalSearch parallel;
     private readonly BoundedFallbackJob minimum;
     public bool Preparing => minimum != null && !minimum.IsDone && minimum.Nodes < cap;
