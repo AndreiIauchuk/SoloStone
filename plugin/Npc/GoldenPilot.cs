@@ -376,6 +376,8 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
         this.pilot = pilot; this.view = view; this.context = context; this.inputs = inputs ?? new GoldenPublicInputs();
         cap = pilot.RemainingNodes;
         int decisionLethalCap = GoldenAblation.LethalNodesOverride > 0 ? GoldenAblation.LethalNodesOverride : pilot.Profile.Budget.LethalNodes;
+        // The runner finishes the lethal search before the first step here, so a win that is only played on must not start one.
+        if (pilot.WinInHand(view)) decisionLethalCap = 0;
         // A capped turn-start search must not spend later decisions' ability to notice an immediate win.
         int recheckCap = pilot.Profile.Fixes.On("lethal-recheck") && decisionLethalCap > 0 && !view.HasPendingChoice && LethalBound.Plausible(view.Facts)
             ? LethalRecheckNodes : 0;
