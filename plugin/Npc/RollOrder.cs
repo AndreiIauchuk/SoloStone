@@ -7,19 +7,28 @@ using SabberStoneCore.Tasks.PlayerTasks;
 // The beam simulates every random effect with one fixed roll, so it cannot see that an attack made after the roll may still
 // react to it, nor that an attack made first may remove a bad target from the roll. For a finished line that attacks before
 // its last play, this compares that order with "plays first, attacks after" over several artificial seeds and keeps the
-// better average. Runs one simulation per step.
+// better average, unless the opponent's replies to it win more often. Runs one simulation per step.
 internal sealed class RollOrder
 {
     private const int Samples = 8;
     private const double Margin = .01;
+    // Rolls whose end is compared after the reply, which costs far more than the position itself.
+    private const int Replies = 4;
     private readonly FairBotState root;
     private readonly Func<FairBotState, double> evaluate;
+    // Like SpareSpells: its last value is false when the line could not be scored.
+    private readonly Func<TurnLine, IEnumerable<bool>> score;
+    private readonly bool risky;
     private readonly IEnumerator<bool> steps;
     // The order to play; the original one until a better one is proven.
     internal IReadOnlyList<BotAction> Line { get; private set; }
+    // Of the new order over the compared rolls; null when no reply wins or none was compared.
+    internal double? Survival { get; private set; }
 
-    internal RollOrder(FairBotState root, IReadOnlyList<BotAction> line, Func<FairBotState, double> evaluate)
-    { this.root = root; this.evaluate = evaluate; Line = line; steps = Compare(line).GetEnumerator(); }
+    // risky: some reply to the line wins, so an order that cannot be compared is not worth the risk.
+    internal RollOrder(FairBotState root, IReadOnlyList<BotAction> line, Func<FairBotState, double> evaluate,
+        Func<TurnLine, IEnumerable<bool>> score = null, bool risky = false)
+    { this.root = root; this.evaluate = evaluate; this.score = score; this.risky = risky; Line = line; steps = Compare(line).GetEnumerator(); }
     // Hidden secrets are not simulated, and an attack may be there to test for one.
     internal static bool Applies(FairFacts facts, IReadOnlyList<BotAction> line) => facts.OpponentSecretCount == 0
         && line.All(a => a.Type != PlayerTaskType.CHOOSE) && line.Take(LastPlay(line)).Any(TurnLine.IsAttack);
@@ -58,7 +67,21 @@ internal sealed class RollOrder
             if (orders.Any(o => o.Failed)) yield break;
         }
         // Without a roll the search already compared both orders, with replies.
-        if (orders[1].Rolled && orders[1].Total > orders[0].Total + Margin * Samples) Line = reordered;
+        if (!orders[1].Rolled || orders[1].Total <= orders[0].Total + Margin * Samples) yield break;
+        if (score != null) {
+            var survival = new double[2]; bool compared = true;
+            for (int i = 0; i < Replies && compared; i++) for (int o = 0; o < 2 && compared; o++) {
+                var last = orders[o].Ends[i]; var play = last.Facts.Own.PlayState;
+                if (play == PlayState.WON) { survival[o]++; continue; }
+                if (play != PlayState.PLAYING) continue;
+                var tried = new TurnLine { State = last, Actions = (o == 0 ? line : reordered).ToList(), Completed = true };
+                compared = false; foreach (bool done in score(tried)) { compared = done; yield return true; }
+                survival[o] += tried.Survival ?? 1;
+            }
+            if (compared ? survival[1] < survival[0] - 1e-9 : risky) yield break;
+            if (compared && survival[1] < Replies) Survival = survival[1] / Replies;
+        }
+        Line = reordered;
     }
     private sealed class Order
     {
@@ -66,6 +89,7 @@ internal sealed class RollOrder
         internal string Expected;
         internal double Bias, Total;
         internal bool Failed, Rolled;
+        internal readonly List<FairBotState> Ends = new List<FairBotState>();
     }
     // Like the pilot, an order keeps its remaining attacks while the roll is the expected one and otherwise chooses them again.
     // What that new choice gains on the expected roll is only this evaluation disagreeing with the full search: subtracted.
@@ -87,7 +111,7 @@ internal sealed class RollOrder
                 after = Try(after, legal); yield return true;
                 if (after == null) yield break;
             }
-            follow = evaluate(after);
+            follow = evaluate(after); if (!expected) order.Ends.Add(after);
         }
         if (expected || key != order.Expected) {
             choose = evaluate(state);
@@ -102,6 +126,7 @@ internal sealed class RollOrder
                 if (top == null) break;
                 state = top;
             }
+            if (!expected) order.Ends.Add(state);
         }
         if (expected) order.Bias = Math.Max(0, choose - follow);
         else order.Total += key == order.Expected ? follow : choose - order.Bias;
