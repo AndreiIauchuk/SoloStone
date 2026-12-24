@@ -265,7 +265,7 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     }
     private static int AuraTicks(FairCard c) => Math.Max(0, Tag(c, GameTag.QUEST_PROGRESS_TOTAL) - Tag(c, GameTag.QUEST_PROGRESS));
     private double Board(FairCard c) => (c.PassiveCantAttack ? .1 : 1)
-        * (2 * k.MinionBase + c.Attack * (W.BoardAttack * k.BoardAttack)
+        * (2 * k.MinionBase + (EffectReplacesAttack(c) ? 0 : c.Attack) * (W.BoardAttack * k.BoardAttack)
         + (HitPays(c) ? (double)c.Health + c.Damage : (DeathChip ? ChipShare(c) : 1) * c.Health) * (W.BoardHealth * k.BoardHealth)
         + c.Cost * (.6 * k.BoardCost) + (c.Taunt ? 2 * k.Taunt : 0) + (c.DivineShield ? W.DivineShield * k.DivineShield : 0)
         - (c.Frozen ? Math.Min(6, c.Attack) * k.Frozen : 0));
