@@ -89,7 +89,7 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
                 - ExtraCrystals(enemy, facts, !reversed && facts.CurrentPlayerId != enemy.PlayerId)) * k.Discount
             + Weapon(own.Weapon, enemy.Board, own.Board, w.EnemyLife * k.EnemyLife * Aggression(turn, int.MaxValue, int.MaxValue))
             - Weapon(enemy.Weapon, own.Board, enemy.Board, w.OwnLife * k.OwnLife)
-            + secrets.Sum(Secret)
+            + secrets.Sum(Secret) + WaitingValue(own, enemy, hand, reversed && facts.CurrentPlayerId == own.PlayerId)
             + QuestAssets(own, hand, true) - QuestAssets(enemy, enemy.Hand, false)
             + (w.ActiveAura * k.Aura) * (own.Auras.Sum(c => (long)AuraTicks(c)) - enemy.Auras.Sum(c => (long)AuraTicks(c)))
             + (3 * k.Location) * (own.Locations.Sum(c => (long)c.Durability) - enemy.Locations.Sum(c => (long)c.Durability));
