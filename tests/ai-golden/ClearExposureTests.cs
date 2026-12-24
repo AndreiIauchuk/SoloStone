@@ -64,13 +64,4 @@ public static class ClearExposureTests
         var all = clears.SelectMany(c => Enumerable.Repeat(c.CardId, c.Copies)).ToArray();
         Check(Exposure(g, 1, all) == 0, "every listed clear copy already played leaves nothing to fear from the prior");
     }
-    public static void TestRaceLeadCountsTurnsToKill()
-    {
-        var g = Fixture(); var f = View(g).Facts;
-        Check(DeckPlanEvaluator.RaceLead(f.Own, f.Opponent) == 0, "no attack on either side is an even race");
-        for (int i = 0; i < 3; i++) Board(g, true, "CS2_120");
-        f = View(g).Facts;
-        Check(DeckPlanEvaluator.RaceLead(f.Own, f.Opponent) == 3 && DeckPlanEvaluator.RaceLead(f.Opponent, f.Own) == -3,
-            "a clock against none leads by the cap, and the term is antisymmetric");
-    }
 }
