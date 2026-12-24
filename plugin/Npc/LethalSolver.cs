@@ -40,6 +40,9 @@ public sealed class LethalJob : INodeJob
     private const int Samples = 4;
     // A line that wins half the time passes four samples once in 16, and a search tries many such lines.
     internal const int RandomSamples = 32;
+    // The samples beyond the first four have their own allowance: a search budget covers finding a line, not repeating it 32 times.
+    internal const int RandomAllowance = 512;
+    private int extra;
     private bool randomLine;
     private Node luckyWin;
     // Hidden Secrets have their own worlds, and a reply share is weighted for four samples.
@@ -99,7 +102,9 @@ public sealed class LethalJob : INodeJob
     public void StepNode()
     {
         if (IsDone) return;
-        nodes++; charge?.Invoke();
+        nodes++;
+        if (candidate != null && randomLine && sample > Samples && extra < RandomAllowance) extra++;
+        else charge?.Invoke();
         // Also expose honest accounting when a shared scheduler stops before this job's own cap.
         Result = new LethalResult(LethalOutcome.Incomplete, null, nodes);
         try {
@@ -116,7 +121,7 @@ public sealed class LethalJob : INodeJob
         if (IsDone) return;
         if (candidate == null && frontier.Count == 0)
             Finish(unknownBoundary ? LethalOutcome.Incomplete : LethalOutcome.None);
-        else if (nodes == Cap) Finish(LethalOutcome.Incomplete);
+        else if (nodes - extra >= Cap) Finish(LethalOutcome.Incomplete);
     }
 
     private void ExpandNode()
@@ -347,7 +352,7 @@ public static class LethalSolver
     public static LethalResult Find(FairBotState state, int cap)
     {
         var job = Job(state, cap);
-        var scheduler = new NodeScheduler(cap);
+        var scheduler = new NodeScheduler(cap + LethalJob.RandomAllowance);
         scheduler.Enqueue(job);
         while (scheduler.Step(cap) == NodeStepResult.Running) { }
         return job.Result;
