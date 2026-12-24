@@ -38,6 +38,25 @@ public static class SpareSpellTests
         var pass = new SpareSpells(root, line, s => s.Evaluate(evaluator), Steps); while (pass.Step()) {}
         return pass.Line.Actions.Select(a => a.Source).ToArray();
     }
+    // The passes after this one judge the turn that is played, not the one it replaced: WinningDraws weighs a draw against its survival.
+    public static void TestThePlannerKeepsTheSurvivalOfTheShorterLine()
+    {
+        var g = Position(CardClass.DRUID, CardClass.MAGE, 10, 8); var war = Minion(g, true, "EX1_178", 5, 10); Minion(g, false, "CS2_182", 4, 5);
+        var starfall = Hand(g, "NEW1_007"); var root = View(g); var evaluator = new DeckPlanEvaluator(DeckPlans.DragonWarrior);
+        var cast = root.Actions.First(a => a.Source == starfall.Id && a.Target == war.Id); var state = root.Apply(cast);
+        var end = state.Actions.First(a => a.Type == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.END_TURN);
+        var line = new TurnLine { State = state, EndTurnAction = end, Survival = .3 }; line.Actions.Add(cast);
+        System.Collections.Generic.IEnumerable<bool> Score(TurnLine l) { l.Survival = .9; yield return true; }
+        var profile = NpcCatalog.All[0]; var job = new TurnPlannerJob(root, profile, DeckPlans.DragonWarrior, 71, profile.Budget.PlanNodes, null);
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        System.Reflection.FieldInfo Field(string name) => typeof(TurnPlannerJob).GetField(name, hidden);
+        job.Result.Line = new[] { cast, end }; job.Result.Candidates = new System.Collections.Generic.KeyValuePair<BotAction, double>[0];
+        Field("verdict").SetValue(job, line); Field("spare").SetValue(job, new SpareSpells(root, line, s => s.Evaluate(evaluator), Score));
+        var step = typeof(TurnPlannerJob).GetMethod("StepSpare", hidden);
+        while (Field("spare").GetValue(job) != null) step.Invoke(job, null);
+        Check(job.Result.Line.Single().Equals(end), "fixture premise: the spell is dropped");
+        Check(((TurnLine)Field("verdict").GetValue(job)).Survival == .9, "the survival of the replaced line is still used");
+    }
     private static Func<FairBotState, BotAction> Act(IEntity source, IEntity target = null) =>
         s => s.Actions.First(a => a.Source == source.Id && (target == null || a.Target == target.Id));
 

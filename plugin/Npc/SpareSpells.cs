@@ -29,10 +29,10 @@ internal sealed class SpareSpells
 
     private IEnumerable<bool> Trim()
     {
+        var full = new Replay(); foreach (var _ in Play(full, root, Line.Actions, -1)) yield return true;
+        if (full.End == null) yield break;
         for (int at = Line.Actions.Count - 1; at >= 0; at--) {
             if (Line.Actions[at].Type != PlayerTaskType.PLAY_CARD) continue;
-            var full = new Replay(); foreach (var _ in Play(full, root, Line.Actions, -1)) yield return true;
-            if (full.End == null) yield break;
             // An earlier spell may be there to draw out a Secret that would stop a later one.
             if (!full.Spells[at] || root.Facts.OpponentSecretCount > 0 && full.Spells.Skip(at + 1).Any(s => s)) continue;
             var without = new Replay(); foreach (var _ in Play(without, root, Line.Actions, at)) yield return true;
@@ -43,7 +43,7 @@ internal sealed class SpareSpells
             var shorter = new TurnLine { State = without.End, Actions = without.Actions, Completed = true, EndTurnAction = Line.EndTurnAction,
                 Value = Line.Value, Preference = Line.Preference, Survival = Line.Survival, Resistance = Line.Resistance,
                 FaceDamage = Line.FaceDamage, UnusedResources = Line.UnusedResources };
-            if (kept && DeckPlanEvaluator.SameExceptCard(full.End, without.End, card)) { Line = shorter; continue; }
+            if (kept && DeckPlanEvaluator.SameExceptCard(full.End, without.End, card)) { Line = shorter; full = without; continue; }
             double gain = evaluate(without.End) - evaluate(full.End);
             if (gain <= 0) continue;
             for (int i = 1; i < Samples && gain > 0; i++) {
@@ -54,7 +54,7 @@ internal sealed class SpareSpells
             }
             if (gain <= 0) continue;
             bool scored = false; foreach (bool done in score(shorter)) { scored = done; yield return true; }
-            if (scored && TurnLine.Rank(new[] { Line, shorter }).First() == shorter) Line = shorter;
+            if (scored && TurnLine.Rank(new[] { Line, shorter }).First() == shorter) { Line = shorter; full = without; }
         }
     }
     private sealed class Replay

@@ -1107,14 +1107,14 @@ public sealed class TurnPlannerJob : INodeJob
         // Only a line scored by the same replies compares with a shorter one, and only one that ends the turn is final.
         if (settled && scored.Contains(best) && Result.Line.Last().Type == PlayerTaskType.END_TURN && SpareSpells.Applies(root.Facts, Result.Line))
             spare = new SpareSpells(root, best, state => state.Evaluate(evaluator), ScoreSpare);
-        else if (settled) CompareRolls();
         verdict = settled ? best : null;
+        if (settled && spare == null) CompareRolls();
         if (spare == null && rolls == null) CountDraws();
         IsDone = spare == null && rolls == null && draws == null;
     }
     private void CompareRolls()
     {
-        if (RollOrder.Applies(root.Facts, Result.Line)) rolls = new RollOrder(root, Result.Line, state => state.Evaluate(evaluator));
+        if (RollOrder.Applies(root.Facts, Result.Line)) rolls = new RollOrder(root, Result.Line, state => state.Evaluate(evaluator), ScoreSpare, verdict.Survival.HasValue);
     }
     private readonly bool forced;
     private SpareSpells spare;
@@ -1142,8 +1142,9 @@ public sealed class TurnPlannerJob : INodeJob
         Result.Nodes = ++steps;
         if (spare.Step() && steps < cap) return;
         var line = spare.Line; spare = null;
-        if (line.Actions.Count(a => a.Type != PlayerTaskType.END_TURN) < Result.Line.Count - 1)
-            SetLine(line.Actions.Concat(new[] { Result.Line.Last() }), line.Value);
+        if (line.Actions.Count(a => a.Type != PlayerTaskType.END_TURN) < Result.Line.Count - 1) {
+            SetLine(line.Actions.Concat(new[] { Result.Line.Last() }), line.Value); verdict = line;
+        }
         if (steps < cap) CompareRolls();
         if (rolls == null) CountDraws();
         IsDone = rolls == null && draws == null;
@@ -1157,6 +1158,7 @@ public sealed class TurnPlannerJob : INodeJob
     private RollOrder rolls;
     // The verdict is final; at most its order, a spare spell or a spare draw is still being compared.
     internal bool Settled => IsDone || rolls != null || spare != null || draws != null;
+    // The turn that is played, with its own survival.
     private TurnLine verdict;
     private WinningDraws draws;
     private void CountDraws()
@@ -1175,7 +1177,10 @@ public sealed class TurnPlannerJob : INodeJob
     {
         Result.Nodes = ++steps;
         if (rolls.Step() && steps < cap) return;
-        if (!ReferenceEquals(rolls.Line, Result.Line)) SetLine(rolls.Line, Result.Value);
+        if (!ReferenceEquals(rolls.Line, Result.Line)) {
+            SetLine(rolls.Line, Result.Value);
+            verdict = new TurnLine { Survival = rolls.Survival, EndTurnAction = verdict.EndTurnAction };
+        }
         rolls = null; CountDraws();
         IsDone = draws == null;
     }
