@@ -1323,6 +1323,10 @@ public sealed class FairBotState
 #endif
     }
     // Sample indices derive distinct seeds from the fair simulation's artificial root seed, never live RNG.
+#if ENGINE_SOURCE
+    // Random numbers drawn since seeding: more after an action means that chance had a part in it.
+    internal long RandomDraws => game.RandomDraws;
+#endif
     public FairBotState WithArtificialSeed(int sampleIndex)
     {
 #if ENGINE_SOURCE
