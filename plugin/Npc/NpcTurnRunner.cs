@@ -381,7 +381,7 @@ public sealed class NpcTurnRunner
                     if (lethalSearch != null)
                     {
                         // The fresh probe has its own small allowance; ordinary lethal strength is unchanged.
-                        lethalScheduler = new NodeScheduler(profile.Budget.LethalNodes + GoldenDecisionJob.LethalRecheckNodes);
+                        lethalScheduler = new NodeScheduler(profile.Budget.LethalNodes + GoldenDecisionJob.LethalExtraNodes);
                         lethalScheduler.Enqueue(lethalSearch);
                     }
                     scheduler.Enqueue(job);
@@ -413,7 +413,7 @@ public sealed class NpcTurnRunner
                 if (currentLethal != null && !currentLethal.IsDone
                     && ((job as INpcPreparedDecision)?.Preparing != true || scheduler.RemainingNodes == 0))
                 {
-                    if (lethalScheduler == null) lethalScheduler = new NodeScheduler(profile.Budget.LethalNodes + GoldenDecisionJob.LethalRecheckNodes);
+                    if (lethalScheduler == null) lethalScheduler = new NodeScheduler(profile.Budget.LethalNodes + GoldenDecisionJob.LethalExtraNodes);
                     // Wrappers can replace a finished search, including behind a stable forwarder already dequeued.
                     // Refresh the queue, retaining the decision's spent nodes and original bounded allowance.
                     lethalScheduler.DiscardJobs();
