@@ -1979,7 +1979,7 @@ internal static class NpcTurnRunnerTests
         // 2. Idle frame gap after worker finishes early is NOT billed and does NOT trigger a false ClockCut,
         //    and Deepest / PlanReused / Result are published cleanly before IsDone.
         {
-            var profile = WithLiveBudget(NpcCatalog.All[0], 0.1, 0); // 100 ms decision limit
+            var profile = WithLiveBudget(NpcCatalog.All[0], 0.1, 0); // 100 ms turn budget -> 300 ms LateDecisionMilliseconds floor
             var game = BuildSimpleParityGame(123);
             var end = BotAction.From(EndTurnTask.Any(game.Player1));
             var clock = new FakeClock();
@@ -2005,8 +2005,8 @@ internal static class NpcTurnRunnerTests
             while (active.OffloadRunning && spin.ElapsedMilliseconds < 5000) System.Threading.Thread.Sleep(1);
             Check(active.IsDone && active.Deepest == 7 && active.PlanReused && active.Result != null,
                 "final snapshots must be published before IsDone");
-            // Simulate a 60 ms idle frame gap after worker exit (pushing wall to thinkStart + 150 > 100 ms limit!).
-            clock.Set(thinkStart + 150);
+            // Simulate a 260 ms idle frame gap after worker exit (pushing wall to thinkStart + 350 > 300 ms floor!).
+            clock.Set(thinkStart + 350);
             runner.Tick(); // consumes finished decision -> WaitForIdle
             while (runner.Active) { clock.Advance(16); runner.Tick(); }
             Check(acted == 1 && !runner.ClockCut && runner.ClockCuts == 0,
@@ -2099,6 +2099,8 @@ internal static class NpcTurnRunnerTests
             Check(acted == 1 && chosen != null, "StopValidation race failed to produce decision (finishes=" + finishesOnExit + ")");
             Check(finishesOnExit ? !chosen.SearchInfo.ValidationDeadline : chosen.Stop == "Clock",
                 "StopValidation race unexpected outcome (finishes=" + finishesOnExit + "): stop=" + chosen.Stop + " deadline=" + chosen.SearchInfo.ValidationDeadline);
+            Check(finishesOnExit ? (!runner.ClockCut && runner.ClockCuts == 0) : (runner.ClockCut && runner.ClockCuts == 1),
+                "StopValidation ClockCut mismatch (finishes=" + finishesOnExit + "): cut=" + runner.ClockCut + " cuts=" + runner.ClockCuts);
         }
 
         // 2. Concurrent runner.Tick() / SyncOffload() while worker is inside StepNode() right before DeferPlanCap.
@@ -2234,7 +2236,118 @@ internal static class NpcTurnRunnerTests
             Check(bgTurnNodes == syncTurnNodes,
                 "real SkilledPilot offload node accounting mismatch: sync=" + syncTurnNodes + " bg=" + bgTurnNodes);
         }
-        Console.WriteLine("PASS BackgroundDecisionJob adversarial regressions: StopValidation race, monotonic DeferPlanCap, overflow lethal pool, expired begin, and real SkilledPilot parity");
+
+        // 6. SyncOffload + UsedLatePool re-run AFTER observing job.IsDone (worker publishes final step + UsedLatePool between PollOffload and IsDone).
+        {
+            var profile = WithLiveBudget(NpcCatalog.All[0], 45, 1);
+            var clock = new FakeClock();
+            int acted = 0;
+            GoldenDecision chosen = null;
+            double completeAt = 0;
+            var stub = new PostPollCompletionJob(end, clock, () => completeAt);
+            var runner = new NpcTurnRunner(profile, "bg-post-poll-isdone", () => clock.Now, () => acted < 1,
+                () => new GoldenContext(2, 1, 71, profile),
+                c => stub,
+                reason => throw new Exception("unexpected post-poll fallback: " + reason),
+                d => { chosen = d; acted++; }, () => true);
+            runner.Start();
+            for (int i = 0; runner.State != NpcTurnState.Thinking && i < 200; i++) { clock.Advance(100); runner.Tick(); }
+            // Move past TurnWallSeconds (1000 ms) so late-lethal pool applies.
+            double pastWall = Math.Max(clock.Now, 1500);
+            completeAt = pastWall + 450;
+            clock.Set(pastWall);
+            runner.Tick(); // launches stub at pastWall; stub finishes at pastWall + 450 (450 ms > 200 ms nominal).
+            clock.Set(completeAt);
+            runner.Tick(); // PollOffload sees old counters (0, UsedLatePool=false), then IsDone flips final counts + UsedLatePool=true!
+            while (runner.Active) { clock.Advance(16); runner.Tick(); }
+            Check(acted == 1 && chosen != null, "post-poll completion did not produce decision");
+            Check(runner.TurnSearchNodes == 12, "post-IsDone SyncOffload missed final owner/lethal nodes: " + runner.TurnSearchNodes);
+            Check(runner.LatePoolSpentMilliseconds > 0, "post-IsDone SyncOffload missed UsedLatePool: " + runner.LatePoolSpentMilliseconds);
+        }
+
+        // 7. OffloadSearchWindow clamps late-lethal pool extension to hard-deadline headroom (never enters 5 s reserve).
+        {
+            var profile = WithLiveBudget(NpcCatalog.All[0], 45, 1); // wall guard at 1000 ms
+            var clock = new FakeClock();
+            int acted = 0;
+            double turnEndAt = 100000;
+            BackgroundDecisionJob active = null;
+            var runner = new NpcTurnRunner(profile, "bg-hard-deadline-clamp", () => clock.Now, () => acted < 1,
+                () => new GoldenContext(2, 1, 71, profile),
+                c =>
+                {
+                    var inner = new PlausibleLethalThenEndlessPlanJob(end, lethalSteps: 200, onStep: () => clock.Advance(10.0));
+                    return active = new BackgroundDecisionJob(inner, null, null);
+                },
+                reason => new GoldenDecision(end, 0, 0, 0, "Clock", reason, null),
+                d => acted++, () => true,
+                turnDeadlineLeft: () => turnEndAt - clock.Now);
+            runner.Start();
+            for (int i = 0; runner.State != NpcTurnState.Thinking && i < 200; i++) { clock.Advance(100); runner.Tick(); }
+            double pastWall = Math.Max(clock.Now, 1500);
+            turnEndAt = pastWall + NpcTurnRunner.DeadlineReserveMilliseconds + 250; // 250 ms hard headroom (< 1500 ms pool!)
+            clock.Set(pastWall);
+            runner.Tick(); // starts worker: nominalRemaining (~200 ms) + clamped pool = 250 ms total -> stops at pastWall + 250!
+            var spin = System.Diagnostics.Stopwatch.StartNew();
+            while (active.OffloadRunning && spin.ElapsedMilliseconds < 5000) System.Threading.Thread.Sleep(1);
+            Check(clock.Now >= pastWall + 240 && clock.Now <= pastWall + 260,
+                "OffloadSearchWindow hard-deadline clamp wrong: stopped at +" + (clock.Now - pastWall) + " ms (expected ~250 ms)");
+            active.StopOffload();
+            runner.Cancel();
+        }
+        Console.WriteLine("PASS BackgroundDecisionJob adversarial regressions: StopValidation race, monotonic DeferPlanCap, overflow lethal pool, expired begin, real SkilledPilot parity, post-IsDone sync, and hard-deadline clamp");
+    }
+
+    private sealed class PostPollCompletionJob : IGoldenDecisionJob, INpcOffloadSearch, INpcLethalBound
+    {
+        private readonly BotAction action;
+        private readonly FakeClock clock;
+        private readonly Func<double> completeAt;
+        private int state; // 0=idle, 1=running, 2=done
+        private int ownerNodes, lethalNodes;
+        private bool usedLatePool;
+        private double finishedAt = -1;
+        internal PostPollCompletionJob(BotAction action, FakeClock clock, Func<double> completeAt)
+        { this.action = action; this.clock = clock; this.completeAt = completeAt; }
+        public bool LethalPlausible => true;
+        public bool OffloadRunning => state == 1;
+        public bool HasInnerLethalSearch => true;
+        public bool LethalActive => state == 1;
+        public bool NeedsPlanCap => false;
+        public bool OwnerBudgetExhausted => false;
+        public bool UsedLatePool => usedLatePool;
+        public bool LastStopCutWork => false;
+        public int WorkerOwnerNodes => ownerNodes;
+        public int WorkerLethalNodes => lethalNodes;
+        public int WorkerValidationNodes => 0;
+        public int InnerBackgroundNodes => 0;
+        public double WorkerFinishedAt => finishedAt;
+        public void ConfigureOffload(Func<double> c, int ob, int lb) { }
+        public void ProvidePlanCap(int cap) { }
+        public void StartOffload(double windowMs, bool validationMode, double nominalWindowMs) { state = 1; }
+        public void PollOffload() { }
+        public void StopOffload() { state = 2; }
+        public bool IsDone
+        {
+            get
+            {
+                double target = completeAt();
+                if (state == 1 && clock.Now >= target)
+                {
+                    // Simulate worker publishing final step + UsedLatePool + StateCompleted between PollOffload() and IsDone!
+                    ownerNodes = 5;
+                    lethalNodes = 7;
+                    usedLatePool = true;
+                    finishedAt = target;
+                    state = 2;
+                }
+                return state == 2;
+            }
+        }
+        public GoldenDecision Result => state == 2 ? new GoldenDecision(action, 0, 5, 1, "Nodes", null, null) : null;
+        public string LethalResult => "none";
+        public bool PlanReused => false;
+        public void StepNode() { }
     }
 
     private sealed class RacingValidationJob : IGoldenDecisionJob, INpcPassValidation, INpcSearchContinuation

@@ -49,6 +49,7 @@ internal interface INpcOffloadSearch
     bool NeedsPlanCap { get; }
     bool OwnerBudgetExhausted { get; }
     bool UsedLatePool { get; }
+    bool LastStopCutWork { get; }
     int WorkerOwnerNodes { get; }
     int WorkerLethalNodes { get; }
     int WorkerValidationNodes { get; }
@@ -158,8 +159,8 @@ public sealed class NpcTurnRunner
     private double latePoolSpent, decisionPoolStart, decisionPoolNominal, decisionPoolUsed;
     private bool decisionPlausible, decisionExtended, decisionClockCut;
     // Lethal workers search between frames: wall since the previous slice of this decision while they were still running
-    // (-1: they were not), charged with the next slice.
-    private double workersSince = -1, sliceGap;
+    // (-1: they were not), charged with the next slice. offloadBilledUntil is the single monotonic cursor for off-thread jobs.
+    private double workersSince = -1, offloadBilledUntil = -1, sliceGap;
     public double LatePoolSpentMilliseconds => latePoolSpent;
     public int LateExtendedDecisions { get; private set; }
     internal bool SpendFallbackNode() { if (fallbackNodes <= 0 || SearchLimitReached(sliceStart, true, false)) return false; fallbackNodes--; return true; }
@@ -254,7 +255,7 @@ public sealed class NpcTurnRunner
         SearchMilliseconds = FreezeSearchMilliseconds = CoveredSearchMilliseconds = ArtificialDelayMilliseconds = MaxSliceMilliseconds = 0;
         ClockCut = IdleTimedOut = false; job = null; decision = null;
         ClockCuts = Decisions = CappedDecisions = TurnSearchNodes = ownerNodes = SearchFrames = LateExtendedDecisions = 0; ThinkWallMilliseconds = 0; turnBeamMs = turnReplyMs = 0;
-        latePoolSpent = 0; workersSince = -1;
+        latePoolSpent = 0; workersSince = offloadBilledUntil = -1;
         IdleWaits = IdleTimeouts = 0; IdleWaitedMilliseconds = 0;
         turnStarted = sliceStart = clock(); pausedMilliseconds = 0; pausedAt = -1;
         fastFinishing = false; clockLimitedTurn = null;
@@ -276,17 +277,13 @@ public sealed class NpcTurnRunner
         {
             offload.StopOffload();
             SyncOffload(offload);
-            if (decision == null && workersSince >= 0)
+            if (decision == null && offloadBilledUntil >= 0)
             {
                 double activeEnd = offload.WorkerFinishedAt;
-                double extra = activeEnd >= 0 ? Math.Max(0, Math.Min(clock(), activeEnd) - workersSince) : 0;
+                double extra = activeEnd >= 0 ? Math.Max(0, Math.Min(clock(), activeEnd) - offloadBilledUntil) : 0;
                 SearchMilliseconds += extra; decisionSearch += extra;
             }
-            if (offload.UsedLatePool && !decisionExtended && decisionPoolStart > 0 && decisionPlausible)
-            {
-                decisionExtended = true;
-                decisionPoolNominal = NominalWindow(true);
-            }
+            offloadBilledUntil = -1;
             workersSince = -1;
         }
         // Discard queued continuations, but never refund work consumed before an interrupt.
@@ -398,10 +395,10 @@ public sealed class NpcTurnRunner
         bool selectingFallback = false;
         int fallbackBefore = fallbackNodes;
         Func<string, GoldenDecision> chooseFallback = reason => { selectingFallback = true; return fallback(reason); };
-        if (job is INpcOffloadSearch offloadGap && workersSince >= 0)
+        if (job is INpcOffloadSearch offloadGap && offloadBilledUntil >= 0)
         {
             double activeEnd = offloadGap.OffloadRunning ? start : offloadGap.WorkerFinishedAt;
-            sliceGap = activeEnd >= 0 ? Math.Max(0, Math.Min(start, activeEnd) - workersSince) : 0;
+            sliceGap = activeEnd >= 0 ? Math.Max(0, Math.Min(start, activeEnd) - offloadBilledUntil) : 0;
         }
         else
         {
@@ -417,7 +414,7 @@ public sealed class NpcTurnRunner
                 decisionLimit = Math.Max(LateDecisionMilliseconds, TurnSearchBudgetMilliseconds - SearchMilliseconds);
                 decisionCap = -1; validationReserveNodes = 0; Decisions++; thinkStarted = start;
                 decisionHeapStart = decisionHeapPeak = GC.GetTotalMemory(false); decisionDeepest = 0;
-                workersSince = -1; decisionPoolUsed = 0; decisionExtended = decisionPlausible = decisionClockCut = false;
+                workersSince = offloadBilledUntil = -1; decisionPoolUsed = 0; decisionExtended = decisionPlausible = decisionClockCut = false;
                 decisionPoolStart = UsesLatePool && WallGuarded ? Math.Max(0, LateLethalPoolMilliseconds - latePoolSpent) : 0;
                 // Wall guard (elite+ only): search must also end before the guard, in search time at the measured share.
                 double wallSearchLeft = WallGuarded ? WallSearchLeft(start, 0) : -1;
@@ -469,18 +466,15 @@ public sealed class NpcTurnRunner
                 while (decision == null)
                 {
                     SyncOffload(offload);
-                    if (offload.UsedLatePool && !decisionExtended && decisionPoolStart > 0 && decisionPlausible)
-                    {
-                        decisionExtended = true;
-                        decisionPoolNominal = NominalWindow(true);
-                    }
                     offload.PollOffload();
                     SyncOffload(offload);
 
                     // Consume an already-finished worker decision before checking SearchLimitReached so an idle
-                    // post-completion gap can never trigger a false clock cut.
+                    // post-completion gap can never trigger a false clock cut. Re-sync AFTER acquiring job.IsDone
+                    // so the worker's final node step and UsedLatePool flag are never missed.
                     if (job.IsDone)
                     {
+                        SyncOffload(offload);
                         decision = job.Result;
                         if (offload.WorkerLethalNodes > 0)
                             decision = new GoldenDecision(decision.Action, decision.Value, decision.Nodes + offload.WorkerLethalNodes,
@@ -496,7 +490,7 @@ public sealed class NpcTurnRunner
                         {
                             decision = ((INpcPassValidation)job).StopValidation();
                             SyncOffload(offload);
-                            MarkClockCut();
+                            if (offload.LastStopCutWork) MarkClockCut();
                             if (decision != null) { lethal = job.LethalResult; reuse = job.PlanReused; }
                             break;
                         }
@@ -522,6 +516,13 @@ public sealed class NpcTurnRunner
                         System.Threading.Thread.Sleep(1);
                         continue;
                     }
+
+                    // Worker is not running now; re-sync after acquiring the non-running state so LivePlanNodes()
+                    // and restart checks never observe pre-pause node counts or miss a concurrent completion/cut.
+                    offload.PollOffload();
+                    SyncOffload(offload);
+                    if (job.IsDone || (job as INpcPassValidation)?.Validating == true || SearchLimitReached(start, freeze))
+                        continue;
 
                     if (offload.NeedsPlanCap)
                     {
@@ -634,22 +635,34 @@ public sealed class NpcTurnRunner
         }
         finally
         {
-            double elapsed = Charged(start);
+            double now = clock();
+            double elapsed = Charged(start, now);
             SearchMilliseconds += elapsed; decisionSearch += elapsed;
-            double ownerMs = Math.Min(elapsed, Math.Max(0, clock() - start));
+            double ownerMs = Math.Min(elapsed, Math.Max(0, now - start));
             decisionMainMs += ownerMs; decisionBeyondMainMs += elapsed - ownerMs; decisionFrames++;
             if (job is INpcOffloadSearch) decisionMode = "offload";
             else if ((job as INpcBackgroundSearch)?.BackgroundClock == true) decisionMode = "parallel-lethal";
             else if (job != null && decisionMode == "none") decisionMode = "main";
-            workersSince = decision == null && (
-                job is INpcBackgroundSearch workers && workers.BackgroundClock && workers.BackgroundRunning
-                || job is INpcOffloadSearch runningOffload && runningOffload.OffloadRunning)
-                ? clock() : -1;
+            if (decision == null && job is INpcOffloadSearch runningOffload)
+            {
+                workersSince = -1;
+                bool running = runningOffload.OffloadRunning;
+                double finishedAt = running ? -1 : runningOffload.WorkerFinishedAt;
+                offloadBilledUntil = running || finishedAt > now
+                    ? (offloadBilledUntil >= 0 ? Math.Max(offloadBilledUntil, now) : now)
+                    : -1;
+            }
+            else
+            {
+                offloadBilledUntil = -1;
+                workersSince = decision == null && job is INpcBackgroundSearch workers && workers.BackgroundClock && workers.BackgroundRunning
+                    ? now : -1;
+            }
             if (freeze) { FreezeSearchMilliseconds += elapsed; decisionFreeze += elapsed; }
             else CoveredSearchMilliseconds += elapsed;
             decisionSlice = Math.Max(decisionSlice, elapsed); MaxSliceMilliseconds = Math.Max(MaxSliceMilliseconds, elapsed);
             decisionHeapPeak = Math.Max(decisionHeapPeak, GC.GetTotalMemory(false));
-            if (!synchronous) lastThinkEnd = clock();
+            if (!synchronous) lastThinkEnd = now;
         }
         if (decision != null)
         {
@@ -694,6 +707,11 @@ public sealed class NpcTurnRunner
             syncedOffloadValidationNodes = valTotal;
         }
         lethalNodes = offload.WorkerLethalNodes + offload.InnerBackgroundNodes;
+        if (offload.UsedLatePool && !decisionExtended && decisionPoolStart > 0 && decisionPlausible)
+        {
+            decisionExtended = true;
+            decisionPoolNominal = NominalWindow(true);
+        }
     }
     private double OffloadSearchWindow(double start)
     {
@@ -714,7 +732,15 @@ public sealed class NpcTurnRunner
         }
         else
         {
-            total = NominalWindow(true) + LatePoolLeft();
+            double nominal = NominalWindow(true);
+            double nominalRemaining = Math.Max(0, nominal - spent);
+            double pool = LatePoolLeft();
+            if (pool <= 0) return nominalRemaining;
+            double window = Math.Max(0, nominal + pool - spent);
+            double deadline = turnDeadlineLeft?.Invoke() ?? double.PositiveInfinity;
+            if (!double.IsNaN(deadline) && !double.IsInfinity(deadline))
+                window = Math.Max(nominalRemaining, Math.Min(window, Math.Max(0, deadline - DeadlineReserveMilliseconds)));
+            return window;
         }
         return Math.Max(0, total - spent);
     }
@@ -818,15 +844,16 @@ public sealed class NpcTurnRunner
         || (job as INpcBackgroundSearch)?.BackgroundRunning == true
         || (job as INpcOffloadSearch)?.LethalActive == true;
     // Search charged for the slice that began at start.
-    private double Charged(double start)
+    private double Charged(double start) => Charged(start, clock());
+    private double Charged(double start, double now)
     {
-        double elapsed = Math.Max(0, clock() - start);
+        double elapsed = Math.Max(0, now - start);
         if (job is INpcOffloadSearch) return elapsed + sliceGap;
         if ((job as INpcBackgroundSearch)?.BackgroundClock != true) return elapsed;
         // Workers keep searching between frames: charge that wall once (not per worker), and only while they still run;
         // after they finish only the owner's slices count, as on the serial path.
         if (GoldenAblation.LateLethal == GoldenAblation.LateLethalTiming.Shipped) return elapsed + sliceGap;
-        return Math.Max(elapsed, Math.Max(0, clock() - thinkStarted - decisionSearch));
+        return Math.Max(elapsed, Math.Max(0, now - thinkStarted - decisionSearch));
     }
     // This decision's nominal limit: the late-decision slice past the guard, else its window (fallback reserve inside).
     private double NominalWindow(bool reserveFallback)
@@ -887,16 +914,27 @@ public sealed class NpcTurnRunner
     }
     private void CutClock(Func<string, GoldenDecision> chooseFallback)
     {
-        log?.Invoke(string.Format(CultureInfo.InvariantCulture, "npc={0} clock-cut=1 turn={1} decisionMs={2:F0} limit={3:F0} turnSearchMs={4:F0}",
-            profile.Id, current?.Turn ?? -1, decisionSearch + Charged(sliceStart), decisionLimit, SearchMilliseconds));
-        MarkClockCut();
         var continuation = job as INpcSearchContinuation;
-        decision = job != null && job.IsDone ? job.Result
-            : continuation?.StopSearch(SearchStop.Clock);
-        if (decision == null && (job as INpcPassValidation)?.Validating != true) decision = chooseFallback("clock-cut");
-        if (continuation != null && decision?.FallbackReason == "clock-cut") decision = chooseFallback("clock-cut");
+        bool alreadyDone = job != null && job.IsDone;
+        if (!alreadyDone && continuation == null && job is INpcOffloadSearch stopOnly) stopOnly.StopOffload();
+        decision = alreadyDone ? job.Result : continuation?.StopSearch(SearchStop.Clock);
         if (job is INpcOffloadSearch cutOffload) SyncOffload(cutOffload);
         else if (job is INpcBackgroundSearch background && background.BackgroundClock) lethalNodes = background.BackgroundNodes + (lethalScheduler?.Nodes ?? 0);
+        bool cutWork = !alreadyDone && (continuation == null || !(job is INpcOffloadSearch cutCheck) || cutCheck.LastStopCutWork);
+        if (cutWork)
+        {
+            log?.Invoke(string.Format(CultureInfo.InvariantCulture, "npc={0} clock-cut=1 turn={1} decisionMs={2:F0} limit={3:F0} turnSearchMs={4:F0}",
+                profile.Id, current?.Turn ?? -1, decisionSearch + Charged(sliceStart), decisionLimit, SearchMilliseconds));
+            MarkClockCut();
+        }
+        else if (job is INpcOffloadSearch doneOffload && decision != null && doneOffload.WorkerLethalNodes > 0)
+        {
+            decision = new GoldenDecision(decision.Action, decision.Value, decision.Nodes + doneOffload.WorkerLethalNodes,
+                decision.Depth, decision.Stop, decision.FallbackReason, decision.Candidates, decision.DriverKind) { SearchInfo = decision.SearchInfo };
+        }
+        if (decision == null && (job as INpcPassValidation)?.Validating != true) decision = chooseFallback("clock-cut");
+        if (continuation != null && decision?.FallbackReason == "clock-cut") decision = chooseFallback("clock-cut");
+        if (!cutWork && decision?.FallbackReason == "turn-nodes") decision = chooseFallback("turn-nodes");
         lethal = job?.LethalResult ?? "incomplete"; reuse = job?.PlanReused ?? false;
     }
     private void Pause(bool preTurn)
