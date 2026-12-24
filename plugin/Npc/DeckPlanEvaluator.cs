@@ -133,19 +133,9 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
         if (own.Board.Count + own.Locations.Count >= 7 && hand.Any(c => Roles(c.CardId, CardRole.Rush | CardRole.Payoff))) value -= w.BoardSpace;
         value -= ClearExposure(own, enemy, enemy.PlayerId == facts.CurrentPlayerId);
         if (Brain != null && Brain.ClearBonus > 0 && enemy.Board.Count == 0) value += Brain.ClearBonus * Math.Min(10, turn);
-        if (Brain != null && Brain.Race > 0) value += Brain.Race * RaceLead(own, enemy);
         if (Brain?.Value != null) value += Brain.ValueBlend * Brain.Value.Correction(own, enemy, turn, hand);
         if (TrackClamps && (value < -998000 || value > 998000)) ClampHits++;
         return Math.Max(-998000, Math.Min(998000, value));
-    }
-    // Race (BrainOptions): enemy turns to kill us minus our turns to kill it, from the attack already on board (taunts
-    // ignored), capped at 3 either way. A clock that needs no answer scores before the damage lands.
-    internal static int RaceLead(FairPlayer own, FairPlayer enemy)
-    {
-        Func<FairPlayer, long> attack = p => p.Board.Where(c => !c.CantAttack && !c.CantAttackHeroes && !c.PassiveCantAttack)
-            .Sum(c => Math.Max(0L, c.Attack) * Math.Max(1, c.AttackLimit)) + Math.Max(0, p.Weapon?.Attack ?? 0);
-        Func<long, long, long> turns = (life, damage) => damage <= 0 ? 10 : Math.Min(10, (Math.Max(1, life) + damage - 1) / damage);
-        return (int)Math.Max(-3, Math.Min(3, turns(own.EffectiveLife, attack(enemy)) - turns(enemy.EffectiveLife, attack(own))));
     }
     // Overextension: expected board value that the opponent's best plausible area clear next turn would destroy,
     // excusing the `2 + enemy board` most valuable victims (the minions needed to contest anyway). The clear prior is
@@ -381,7 +371,7 @@ public sealed partial class DeckPlanEvaluator : IStateEvaluator
     // FutureMana sees this turn and the next; a crystal gained early is one more mana on every turn until the normal 10.
     // Only the difference to the normal crystals of that turn counts, so a turn that passes is not mistaken for ramp. Counting
     // starts with each player's first turn after the decision, so neither ending the turn nor the reply changes the score by itself.
-    internal static double CrystalTurn = 5.4, CrystalFade = .85;
+    private const double CrystalTurn = 5.4, CrystalFade = .85;
     internal static double ExtraCrystals(FairPlayer own, FairFacts facts, bool fromNextTurn)
     {
         int next = fromNextTurn ? 1 : 0, normal = (facts.Turn + (facts.CurrentPlayerId == own.PlayerId ? 1 : 0)) / 2 + next;

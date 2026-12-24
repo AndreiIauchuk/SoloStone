@@ -39,8 +39,6 @@ public sealed class BrainOptions
     public bool SqrtLife { get; }
     // ClearBonus: per turn (capped at 10) while the enemy board is empty.
     public double ClearBonus { get; }
-    // Race: per turn of lead in the race (enemy turns to kill us minus ours, capped at 3 either way), from public attack only.
-    public double Race { get; }
     // Prune: TurnBeam expands one action per equivalence class (identical copies, attackers, targets), own and reply beams.
     public bool Prune { get; }
     // Per-deck overlay: scales multiplied onto the tier scales when the evaluator's plan is for that deck id.
@@ -48,7 +46,7 @@ public sealed class BrainOptions
     public BrainOptions(IDictionary<string, double> scales = null, double? clearRisk = null, bool clearRiskByLife = false,
         ReplyPrior replyPrior = ReplyPrior.Class, double inferenceFloor = .15, IEnumerable<string> excludedDecks = null,
         LearnedValue value = null, double valueBlend = 1, double? handFlat = null, double handTail = 0, bool sqrtLife = false,
-        double clearBonus = 0, bool prune = false, IDictionary<string, IDictionary<string, double>> deckScales = null, double race = 0)
+        double clearBonus = 0, bool prune = false, IDictionary<string, IDictionary<string, double>> deckScales = null)
     {
         Prune = prune;
         var decks = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
@@ -59,8 +57,8 @@ public sealed class BrainOptions
             decks[deck.Key] = new Dictionary<string, double>(deck.Value, StringComparer.Ordinal);
         }
         DeckScales = decks;
-        if (handFlat.HasValue && !(handFlat.Value >= 0) || !(handTail >= 0) || !(clearBonus >= 0) || !(race >= 0)) throw new ArgumentException("hand/clear/race values must be >= 0.");
-        HandFlat = handFlat; HandTail = handTail; SqrtLife = sqrtLife; ClearBonus = clearBonus; Race = race;
+        if (handFlat.HasValue && !(handFlat.Value >= 0) || !(handTail >= 0) || !(clearBonus >= 0)) throw new ArgumentException("hand/clear values must be >= 0.");
+        HandFlat = handFlat; HandTail = handTail; SqrtLife = sqrtLife; ClearBonus = clearBonus;
         this.scales = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var pair in scales ?? new Dictionary<string, double>()) {
             if (!ScaleNames.Contains(pair.Key)) throw new ArgumentException("Unknown brain scale: " + pair.Key);
@@ -80,13 +78,13 @@ public sealed class BrainOptions
         foreach (var pair in extra) merged[pair.Key] = Scale(pair.Key) * pair.Value;
         return new BrainOptions(merged, ClearRisk, ClearRiskByLife, ReplyPrior, InferenceFloor, ExcludedDecks, Value, ValueBlend,
             HandFlat, HandTail, SqrtLife, ClearBonus, Prune,
-            DeckScales.ToDictionary(d => d.Key, d => (IDictionary<string, double>)d.Value.ToDictionary(p => p.Key, p => p.Value)), Race);
+            DeckScales.ToDictionary(d => d.Key, d => (IDictionary<string, double>)d.Value.ToDictionary(p => p.Key, p => p.Value)));
     }
     // Copy with this reply prior; every other field kept (the experimental Options switch, NpcWorldRuntime.Begin).
     public BrainOptions WithReplyPrior(ReplyPrior prior) =>
         new BrainOptions(new Dictionary<string, double>(scales, StringComparer.Ordinal), ClearRisk, ClearRiskByLife, prior, InferenceFloor, ExcludedDecks, Value, ValueBlend,
             HandFlat, HandTail, SqrtLife, ClearBonus, Prune,
-            DeckScales.ToDictionary(d => d.Key, d => (IDictionary<string, double>)d.Value.ToDictionary(p => p.Key, p => p.Value)), Race);
+            DeckScales.ToDictionary(d => d.Key, d => (IDictionary<string, double>)d.Value.ToDictionary(p => p.Key, p => p.Value)));
     public double Scale(string name)
     {
         double value;
