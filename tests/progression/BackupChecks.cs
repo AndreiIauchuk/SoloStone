@@ -121,27 +121,6 @@ internal static class BackupChecks
     static void Background(string root)
     {
         string path = ProfilePath(root, "background"); Seed(path);
-<<<<<<< HEAD
-        byte[] saved = File.ReadAllBytes(path);
-        LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
-        LocalProfileBackups.WaitForBackground();
-        var entry = LocalProfileBackups.List(path)[0];
-        Check(entry.Reason == "match", "Background backup missing");
-        Exact(path, entry, saved);
-        using (var profile = new LocalProfile(path)) profile.CreateDraft("Other", "HERO_08");
-        int count = LocalProfileBackups.List(path).Count;
-        var messages = new List<string>();
-        LocalProfileBackups.Log = messages.Add;
-        LocalProfileBackups.FaultHook = stage => { if (stage == "data-written") throw new IOException("injected"); };
-        try
-        {
-            LocalProfileBackups.AutomaticInBackground(path, "match", LocalProfile.SaveVersion);
-            LocalProfileBackups.WaitForBackground();
-        }
-        finally { LocalProfileBackups.FaultHook = null; LocalProfileBackups.Log = null; }
-        Check(messages.Any(message => message.Contains("Automatic backup failed")) && LocalProfileBackups.LastError != null
-            && LocalProfileBackups.List(path).Count == count, "Background backup failure was not reported without a partial backup");
-=======
         var profile = new LocalProfile(path);
         // The hook blocks the worker inside the backup write, so what the main thread does meanwhile is deterministic.
         var entered = new ManualResetEventSlim();
@@ -242,7 +221,6 @@ internal static class BackupChecks
             LocalProfileBackups.Log = null;
             LocalProfileBackups.BackgroundMatchBackups = false;
         }
->>>>>>> main
     }
 
     static void CommitReplaceFault(string root)
