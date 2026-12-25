@@ -115,6 +115,10 @@ internal static class PluginSourcePins
             failures.Add("Creation portrait hook is not installed by ClientBridge");
         if (!bridge.Contains("NativeChoiceHistoryTile.Install(harmony, log)"))
             failures.Add("Choose One history tile hook is not installed by ClientBridge");
+        if (!bridge.Contains("NativeChooseOneLayout.Install(harmony, log)"))
+            failures.Add("Choose One layout hook is not installed by ClientBridge");
+        if (!File.ReadAllText(Path.Combine(root, "plugin/NativeChooseOneLayout.cs")).Contains("finalizer: new HarmonyMethod(typeof(NativeChooseOneLayout), nameof(RestoreHandSlot))"))
+            failures.Add("Choose One layout hook no longer restores the card's hand slot");
         var presence = ReleaseSource(File.ReadAllText(Path.Combine(root, "plugin/NativeNpcPresence.cs")));
         if (!bridge.Contains("match.NativeHumanSorrySupported = NativeNpcPresence.HumanSorrySupported")
             || !presence.Contains("\"DetermineAvailableEmotes\"), nameof(SelectSorryEmote)")
