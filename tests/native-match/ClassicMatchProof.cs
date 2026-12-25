@@ -10,13 +10,14 @@ using EngineEntity = SabberStoneCore.Model.Entities.Entity;
 internal static partial class Program
 {
     // PLAY names the option by its place in the choice (the history tile), POWER by the client's effect list: Starfall's and
-    // Power of the Wild's lists follow the card text, Ancient of War's runs health first.
+    // Power of the Wild's lists follow the card text, Ancient of War's runs health first. Druid of the Claw changes form as it is played.
     private static void ClassicSubOptionHistory(string deck)
     {
         foreach (bool bot in new[] { false, true })
         foreach (int branch in new[] { 1, 2 })
         foreach (var (id, effect) in new[] { ("VAN_NEW1_007", branch - 1), ("VAN_EX1_160", branch - 1), ("VAN_EX1_178", 2 - branch),
-            ("NEW1_007", branch - 1), ("EX1_160", branch - 1), ("EX1_178", 2 - branch) })
+            ("NEW1_007", branch - 1), ("EX1_160", branch - 1), ("EX1_178", 2 - branch),
+            ("VAN_EX1_165", branch - 1), ("EX1_165", branch - 1) })
         {
             var (match, capture) = AnimationMatch(bot, deck);
             var owner = match.Game.CurrentPlayer;
@@ -30,6 +31,13 @@ internal static partial class Program
                 && (int)e.PowerStart.Type == block).PowerStart.SubOption;
             Check(SubOption(7) == branch - 1, id + " PLAY names the chosen option");
             Check(SubOption(3) == effect, id + " POWER selects the option's native effect");
+            var body = History(capture, cursor).SkipWhile(e => !e.HasPowerStart).ToList();
+            int shown = body.FindIndex(e => e.HasShowEntity && e.ShowEntity.Entity == source.Id);
+            int removed = body.FindIndex(e => e.HasMetaData && e.MetaData.Type == PegasusGame.HistoryMeta.Type.HISTORY_REMOVE_ENTITIES);
+            Check(bot || shown >= 0, id + " reveals the human's card inside PLAY");
+            Check(shown < 0 ? removed < 0 : removed == shown + 1 && body[removed].MetaData.Info.SequenceEqual(new[] { source.Id }),
+                id + " leaves the played card out of its own tile's affected cards");
+            Check(body.FindLastIndex(e => e.HasShowEntity && e.ShowEntity.Entity == source.Id) == shown, id + " is revealed once");
         }
     }
 

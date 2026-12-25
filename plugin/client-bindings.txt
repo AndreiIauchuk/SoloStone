@@ -627,6 +627,7 @@ F	Assembly-CSharp	Hearthstone.UI.VisualController	m_stateCollection	*
 F	Assembly-CSharp	Hearthstone.UI.WeakAssetReference	AssetString	System.String
 F	Assembly-CSharp	HeroPickerButton	m_heroClassIcon	UnityEngine.GameObject
 F	Assembly-CSharp	HistoryItem	m_mainCardActor	Actor
+F	Assembly-CSharp	HistoryItemInitInfo	m_entity	Entity
 F	Assembly-CSharp	HistoryManager	m_currentBigCard	*
 F	Assembly-CSharp	HistoryManager	m_pendingBigCardEntry	*
 F	Assembly-CSharp	HistoryManager	m_showingBigCard	*
@@ -4292,8 +4293,10 @@ T	Assembly-CSharp	HeroSkinUtils+HeroSkinProductData
 T	Assembly-CSharp	HistoryCard		
 T	Assembly-CSharp	HistoryInfo		
 T	Assembly-CSharp	HistoryItem		
+T	Assembly-CSharp	HistoryItemInitInfo		
 T	Assembly-CSharp	HistoryManager		
 T	Assembly-CSharp	HistoryManager+BigCardFinishedCallback		
+T	Assembly-CSharp	HistoryTileInitInfo		
 T	Assembly-CSharp	Hub		
 T	Assembly-CSharp	IDraggableCollectionVisual		
 T	Assembly-CSharp	IGamemodeAvailabilityService		

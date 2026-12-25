@@ -4306,6 +4306,15 @@ public sealed class NativeMatch
                 AppendHandFullEntityPosition(packet, native, entries, index);
 #endif
                 TrackVisibility(native);
+#if ENGINE_SOURCE
+                // The client files a Choose One play under the chosen option, so this reveal would list the played card itself among
+                // the cards it affected.
+                if (native.HasShowEntity && IsPublicExitReveal(entries, index) && visualBlockSources.Count > 0
+                    && visualBlockSources.Peek() == native.ShowEntity.Entity && LookupCard(native.ShowEntity.Name)?.ChooseOne == true)
+                    packet.List.Add(new PowerHistoryData { MetaData = new PegasusGame.PowerHistoryMetaData {
+                        Type = HistoryMeta.Type.HISTORY_REMOVE_ENTITIES, Data = 0, Info = new List<int> { native.ShowEntity.Entity }
+                    } });
+#endif
                 if (firstPowerTransfer && native.HasTagChange)
                     AppendTransferredPowerIdentity(packet, native.TagChange.Entity);
                 if (native.CreateGame != null || native.ResetGame != null) {
