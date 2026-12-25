@@ -428,15 +428,21 @@ internal static class NativeHomeUI
     {
         var widget = box.m_journalButtonWidget?.transform;
         var storeIcon = box.m_StoreButton?.transform;
-        if (journal == null || widget == null || storeIcon == null || widget.parent == journal) return;
-        Quaternion rotation = widget.rotation;
-        Vector3 size = (widget.parent?.lossyScale ?? Vector3.one) * FeatsScaleFor(UniversalInputManager.UsePhoneUI);
-        widget.SetParent(journal, false);
-        widget.rotation = rotation;
-        widget.localPosition = storeIcon.localPosition;
-        Vector3 slot = journal.lossyScale;
-        widget.localScale = new Vector3(size.x / slot.x, size.y / slot.y, size.z / slot.z);
-        // Retail drawer refreshes send DISABLE_INTERACTION while journal data is missing; re-enable after placement.
+        if (journal == null || widget == null || storeIcon == null) return;
+        if (widget.parent != journal)
+        {
+            Vector3 slot = journal.lossyScale;
+            // A zero axis would write Infinity/NaN; retry on a later frame once the slot has a real scale.
+            if (slot.x == 0f || slot.y == 0f || slot.z == 0f) return;
+            Quaternion rotation = widget.rotation;
+            Vector3 size = (widget.parent?.lossyScale ?? Vector3.one) * FeatsScaleFor(UniversalInputManager.UsePhoneUI);
+            widget.SetParent(journal, false);
+            widget.rotation = rotation;
+            widget.localPosition = storeIcon.localPosition;
+            widget.localScale = new Vector3(size.x / slot.x, size.y / slot.y, size.z / slot.z);
+        }
+        // Retail drawer refreshes send DISABLE_INTERACTION while journal data is missing. The widget may have been
+        // placed while the drawer was still opening, so re-enable whenever the settled drawer is synced.
         if (DrawerFeatsVisible(box)) box.m_journalButtonWidget.TriggerEvent("ENABLE_INTERACTION");
     }
 
