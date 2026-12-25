@@ -113,6 +113,16 @@ internal static class PluginSourcePins
         var bridge = ReleaseSource(File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs")));
         if (!bridge.Contains("NativeCreationPortrait.Install(harmony, log)"))
             failures.Add("Creation portrait hook is not installed by ClientBridge");
+        if (!bridge.Contains("NativeChoiceHistoryTile.Install(harmony, log)"))
+            failures.Add("Choose One history tile hook is not installed by ClientBridge");
+        if (!File.ReadAllText(Path.Combine(root, "plugin/NativeChoiceHistoryTile.cs")).Contains("harmony.Patch(load, postfix: new HarmonyMethod(typeof(NativeChoiceHistoryTile), nameof(RestoreOptionPortrait)))"))
+            failures.Add("Choose One history tile hook no longer puts the option's art back for the hover preview");
+        if (!File.ReadAllText(Path.Combine(root, "plugin/NativeChoiceHistoryTile.cs")).Contains("harmony.Patch(load, prefix: new HarmonyMethod(typeof(NativeChoiceHistoryTile), nameof(UsePlayedCardTile)))"))
+            failures.Add("Choose One history tile hook no longer gives a card that changed form its own tile");
+        if (!bridge.Contains("NativeChooseOneLayout.Install(harmony, log)"))
+            failures.Add("Choose One layout hook is not installed by ClientBridge");
+        if (!File.ReadAllText(Path.Combine(root, "plugin/NativeChooseOneLayout.cs")).Contains("finalizer: new HarmonyMethod(typeof(NativeChooseOneLayout), nameof(RestoreHandSlot))"))
+            failures.Add("Choose One layout hook no longer restores the card's hand slot");
         var presence = ReleaseSource(File.ReadAllText(Path.Combine(root, "plugin/NativeNpcPresence.cs")));
         if (!bridge.Contains("match.NativeHumanSorrySupported = NativeNpcPresence.HumanSorrySupported")
             || !presence.Contains("\"DetermineAvailableEmotes\"), nameof(SelectSorryEmote)")
@@ -286,8 +296,9 @@ internal static class PluginSourcePins
         if (!sync.Contains("if (NativeHomeUI.DrawerFeatsPresent(box))", StringComparison.Ordinal)
             || !sync.Contains("NativeHomeUI.SyncJournalPosition(box);", StringComparison.Ordinal)
             || !sync.Contains("NativeHomeUI.ShowJournalWidget(box, null);", StringComparison.Ordinal)
-            || sync.Contains("widget.Hide();", StringComparison.Ordinal))
-            failures.Add("SyncDrawerButton must counter retail's hide through NativeHomeUI.ShowJournalWidget and never hide the slot-parented widget itself, which vanished during hub transitions (#489)");
+            || !sync.Contains("!NativeHomeUI.JournalWidgetParented(box)", StringComparison.Ordinal)
+            || !sync.Contains("widget.Hide();", StringComparison.Ordinal))
+            failures.Add("SyncDrawerButton must counter retail's hide through NativeHomeUI.ShowJournalWidget and hide the widget itself only while it is not parented to its slot (#425); a slot-parented widget vanished during hub transitions (#489)");
         int settled = sync.IndexOf("// Settled drawer:", StringComparison.Ordinal);
         int throttle = sync.IndexOf("if (Time.realtimeSinceStartup < nextDrawerCheck) return;", StringComparison.Ordinal);
         if (settled < 0 || throttle < 0 || sync.IndexOf("NativeHomeUI.ShowJournalWidget(box, null);", settled, StringComparison.Ordinal) > throttle)
