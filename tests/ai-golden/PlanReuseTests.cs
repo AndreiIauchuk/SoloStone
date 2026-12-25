@@ -139,7 +139,7 @@ public static class PlanReuseTests
         throw new Exception("no seed produced a different Arcane Missiles split");
     }
 
-    // Self-play 2026-12-23 (Savannah Midrange turn 5): "end the turn" was planned for a companion that cannot attack, and Huffer
+    // "End the turn" was planned for a companion that cannot attack, and Huffer
     // stayed home. A plan's later steps are only valid for the roll the plan itself saw, on every step of it.
     public static void TestReusedStepKeepsThePlansOwnRoll()
     {

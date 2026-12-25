@@ -4,12 +4,12 @@ using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 using static ReplyTests;
 
-// Playtest 2026-12-23: a combo Freeze Mage spent both Frostbolts, an Ice Lance, both Fireballs and Pyroblast on minions.
+// A combo Freeze Mage spent both Frostbolts, an Ice Lance, both Fireballs and Pyroblast on minions.
 public static class BurnReserveTests
 {
     private const int Any = int.MaxValue;
     private static HoldRule Reserve(string id, double damage) => new HoldRule(HoldCondition.BurnReserve, damage, new[] { id });
-    // The plan AutoDeckPlan derives for a combo burn deck; without the reserve it is the plan of that playtest.
+    // The plan AutoDeckPlan derives for a combo burn deck; without the reserve it is the plan that spent the burn on minions.
     private static DeckPlan Combo(bool reserve)
     {
         var holds = new[] { new HoldRule(HoldCondition.ThreatOrLethal, 2, new[] { "CS2_029", "CS2_031", "EX1_279" }) };

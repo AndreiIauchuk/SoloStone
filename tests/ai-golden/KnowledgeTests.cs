@@ -117,7 +117,7 @@ public static class KnowledgeTests
         Check(two == null || two.All(w => w.Length == 2 && w.Distinct().Count() == 2
             && two.Any(other => other.SequenceEqual(w.Reverse()))), "multi-Secret order omitted");
     }
-    // Self-play b6-1-molten-handlock turn 30: Mortal Coil had resolved, yet the bot still paid to draw out a Counterspell.
+    // Mortal Coil had resolved, yet the bot still paid to draw out a Counterspell.
     public static void TestResolvedSpellRulesOutCounterspell()
     {
         bool Feared(Game game) => View(game).OpponentSecretWorlds().Any(w => w.Any(id => id.EndsWith("EX1_287", StringComparison.Ordinal)));

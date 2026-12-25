@@ -8,7 +8,7 @@ using static ReplyTests;
 // A wide turn has more lines than the search keeps. A free hit on the enemy hero must not be lost with the dropped ones.
 public static class MissedHitTests
 {
-    // Self-play 2026-12-23 (Stormcaller turn 19): Spirit Wolf stayed home with the way to the hero open and no Secret in play.
+    // Spirit Wolf stayed home with the way to the hero open and no Secret in play.
     private static Game Position()
     {
         var g = Fixture(CardClass.SHAMAN, CardClass.DRUID); g.Turn = 19;

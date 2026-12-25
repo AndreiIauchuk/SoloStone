@@ -7,7 +7,7 @@ using static ReplyTests;
 public static class ConcealTests
 {
     private const int Any = int.MaxValue;
-    // The live Miracle Rogue's derived combo weights and aggression.
+    // A Miracle Rogue's derived combo weights and aggression.
     private static readonly DeckPlan Miracle = new DeckPlan("auto:miracle", DeckPlans.Miracle, null, null,
         new[] { new CardRoleEntry("EX1_095", CardRole.Refill) }, null, null,
         new[] { new AggressionPoint(1, Any, Any, .6), new AggressionPoint(1, Any, 12, 1.6), new AggressionPoint(1, 10, Any, .4), new AggressionPoint(1, 10, 8, 1.8) },
@@ -27,7 +27,7 @@ public static class ConcealTests
         Check(job.Result.Line.Any(a => a.Source == conceal.Id) == cast, "Conceal: " + string.Join(";", job.Result.Line)
             + " of " + string.Join(", ", job.Result.Candidates.Select(c => c.Key + "=" + c.Value)));
     }
-    // Playtest 2026-12-22 turn 18: Auctioneer out, 2 mana left, and the bot ended its turn instead of drawing.
+    // With Auctioneer out and 2 mana left, the bot ended its turn instead of drawing.
     public static void TestConcealIsCastWithAuctioneerOut()
     {
         var g = Position();
@@ -37,7 +37,7 @@ public static class ConcealTests
         Board(g, false, "CS2_088").HasTaunt = true; Board(g, false, "EX1_058");
         CheckConceal(g, true);
     }
-    // Playtest 2026-12-22 turn 22: a lost bot cast Conceal with no minion in play.
+    // A lost bot cast Conceal with no minion in play.
     public static void TestLostTurnKeepsConcealOnEmptyBoard()
     {
         var g = Position(); g.Player1.Hero.Damage = 29;

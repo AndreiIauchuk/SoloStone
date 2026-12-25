@@ -6,13 +6,13 @@ using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using static ReplyTests;
 
-// Match 7c0a1bf9 turn 13: Harrison Jones went out as a plain body against a Paladin who equipped a weapon three turns later.
-// Match 5fb060a8 turn 2: The Coin paid for a hero power with three 3-mana minions in hand.
+// Harrison Jones went out as a plain body against a Paladin who equipped a weapon three turns later.
+// The Coin paid for a hero power with three 3-mana minions in hand.
 public static class WaitingCardTests
 {
     private static readonly string[] PriestHand = { "EX1_558", "EX1_622", "CS1_112", "EX1_624", "CS2_235", "CS2_117" };
     private static readonly string[] ShamanHand = { "EX1_556", "EX1_012", "EX1_575", "EX1_258", "GAME_005", "EX1_093" };
-    // The costs and stats of the reviewed Classic matches.
+    // The Classic costs and stats.
     private static readonly (string Id, int Cost, int Attack, int Health)[] Classic = {
         ("CS2_235", 1, 1, 3), ("EX1_558", 5, 5, 4), ("EX1_622", 3, 0, 0), ("CS1_112", 5, 0, 0), ("EX1_624", 6, 0, 0), ("CS2_117", 3, 3, 3),
         ("EX1_556", 3, 2, 3), ("EX1_012", 2, 1, 1), ("EX1_575", 3, 0, 3), ("EX1_258", 3, 2, 4), ("EX1_093", 4, 2, 3), ("EX1_066", 2, 3, 2) };
