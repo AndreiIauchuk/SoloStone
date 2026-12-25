@@ -467,6 +467,9 @@ public sealed class FairBotState
     }
     // False for a spell that stays in play, such as a Sigil or Quest.
     internal bool InGraveyard(int id) => game.IdEntityDic.TryGetValue(id, out var card) && card.Zone?.Type == EngineZone.GRAVEYARD;
+    // A spell in play that the facts do not show, such as a Sigil or an objective: its effect is still to come.
+    internal bool WaitsUnseen(int id) => game.IdEntityDic.TryGetValue(id, out var card) && card.Zone?.Type == EngineZone.SECRET
+        && !Facts.Own.Secrets.Concat(Facts.Own.Quests).Concat(Facts.Own.Auras).Any(c => c.EntityId == id);
     internal string OwnVisibleEffectsKey()
     {
 #if ENGINE_SOURCE
