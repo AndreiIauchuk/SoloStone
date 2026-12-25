@@ -7,8 +7,9 @@ using UnityEngine;
 // The history tile of a Choose One play shows the chosen option's art. The first postfix gives the tile the played card's art
 // instead. The hover preview shows both cards and draws the option with the picture the tile keeps, so the second postfix puts the
 // option's art back once the tile is built. A card that changed form when it was played (Druid of the Claw) also gets its own tile
-// material back, since the client takes that from the card as it is now. A Titan ability keeps its own art, as the client intends. The hooks are optional: a miss
-// logs one warning and leaves the stock tile.
+// material back, since the client takes that from the card as it is now. Its art is set only then: the client keeps the first picture
+// an empty material gets, so the new form's materials get the form's own art first. A Titan ability keeps its own art, as the client intends.
+// The hooks are optional: a miss logs one warning and leaves the stock tile.
 internal static class NativeChoiceHistoryTile
 {
     private static ManualLogSource log;
@@ -17,6 +18,7 @@ internal static class NativeChoiceHistoryTile
     private static MethodInfo fullTileOf, halfTileOf;
     private static Entity replacedOption, changedCard;
     private static object optionPortrait;
+    private static Texture changedPortrait;
 
     internal static void Install(Harmony harmony, ManualLogSource logger)
     {
@@ -59,7 +61,12 @@ internal static class NativeChoiceHistoryTile
             replacedOption = option;
             var now = GameState.Get()?.GetEntity(played.GetEntityId());
             changedCard = now != null && now.GetCardId() != played.GetCardId() ? played : null;
-            portrait.SetValue(__args[1], texture);
+            if (changedCard != null)
+            {
+                changedPortrait = texture;
+                texture = NativeCreationPortrait.PortraitOf(GameUtils.TranslateCardIdToDbId(now.GetCardId()), now.GetPremiumType());
+            }
+            if (texture != null) portrait.SetValue(__args[1], texture);
         }
         catch (Exception error) { Warn(error); }
     }
@@ -69,6 +76,7 @@ internal static class NativeChoiceHistoryTile
         if (changedCard == null || __0.m_entity != replacedOption) return;
         try
         {
+            portrait.SetValue(__0, changedPortrait);
             // PortraitOf keeps this CardDef loaded.
             using (var def = DefLoader.Get().GetCardDef(GameUtils.TranslateCardIdToDbId(changedCard.GetCardId())))
             {
@@ -98,7 +106,7 @@ internal static class NativeChoiceHistoryTile
             if (replacedOption != null && __instance.GetEntity() == replacedOption) hoverPortrait.SetValue(__instance, optionPortrait);
         }
         catch (Exception error) { Warn(error); }
-        finally { replacedOption = changedCard = null; optionPortrait = null; }
+        finally { replacedOption = changedCard = null; optionPortrait = changedPortrait = null; }
     }
 
     private static void Warn(Exception error)

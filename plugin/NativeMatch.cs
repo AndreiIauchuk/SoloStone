@@ -7012,10 +7012,11 @@ public sealed class NativeMatch
                 }
             };
 #if ENGINE_SOURCE
-            // The native FX slots of Dark Wispers and of Classic and Wild Ancient of War are in the opposite order from their choices.
+            // The native FX slots of Dark Wispers, of Classic and Wild Ancient of War and of Standard Power of the Wild are in the
+            // opposite order from their choices.
             // PLAY still names the selected choice in the client's history.
             if (start.BlockType == BlockType.POWER && start.Index is 0 or 1
-                && IdentityAt(identityPosition, start.Source, true, true, definitionOnly: true)?.Name is "GVG_041" or "EX1_178" or "VAN_EX1_178")
+                && IdentityAt(identityPosition, start.Source, true, true, definitionOnly: true)?.Name is "GVG_041" or "EX1_178" or "VAN_EX1_178" or "CORE_EX1_160")
                 native.PowerStart.SubOption = 1 - start.Index;
             if (start.EffectIndex.HasValue) native.PowerStart.EffectIndex = start.EffectIndex.Value;
             if (start.TriggerKeyword.HasValue) native.PowerStart.TriggerKeyword = start.TriggerKeyword.Value;
