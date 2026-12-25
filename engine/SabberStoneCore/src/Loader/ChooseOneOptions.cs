@@ -49,7 +49,7 @@ namespace SabberStoneCore.Loader
                 case "TRL_343": return new[] { Cards.FromId("TRL_343at1"), Cards.FromId("TRL_343ct1"), Cards.FromId("TRL_343dt1"), Cards.FromId("TRL_343bt1") };
                 case "CORE_AT_037": return new[] { Cards.FromId("AT_037a"), Cards.FromId("AT_037b") };
                 case "CORE_EX1_154": return new[] { Cards.FromId("EX1_154a"), Cards.FromId("EX1_154b") };
-                case "CORE_EX1_160": return new[] { Cards.FromId("EX1_160a"), Cards.FromId("EX1_160b") };
+                case "CORE_EX1_160": return new[] { Cards.FromId("EX1_160b"), Cards.FromId("EX1_160a") };
                 case "CORE_OG_047": return new[] { Cards.FromId("OG_047a"), Cards.FromId("OG_047b") };
                 case "CORE_ONY_018": return new[] { Cards.FromId("ONY_018t"), Cards.FromId("ONY_018t2") };
                 case "CORE_TSC_650": return new[] { Cards.FromId("TSC_650a"), Cards.FromId("TSC_650d") };
@@ -84,9 +84,9 @@ namespace SabberStoneCore.Loader
             }
         }
 
-        // Classic and Wild cards that list option b first in their text.
+        // Cards that list option b first in their text.
         private static bool IdsRunAgainstText(string id) =>
-            id is "EX1_160" or "EX1_178" or "NEW1_007" or "VAN_EX1_160" or "VAN_EX1_178" or "VAN_NEW1_007";
+            id is "EX1_160" or "EX1_178" or "NEW1_007" or "VAN_EX1_160" or "VAN_EX1_178" or "VAN_NEW1_007" or "CORE_EX1_160";
 
         // The order in which both options resolve when they are combined (Fandral Staghelm): option a first, so Power of the Wild
         // also buffs its own Panther.
