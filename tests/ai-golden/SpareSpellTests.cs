@@ -84,6 +84,14 @@ public static class SpareSpellTests
         var g = Position(CardClass.DEMONHUNTER, CardClass.MAGE, 12, 15); var quest = Hand(g, "TLC_631");
         Check(Trim(g, Act(quest)).Contains(quest.Id), "the started Quest");
     }
+    // The final match on 2026-12-24: Sigil of the Seas was cast in 18 of 50 games instead of 39.
+    public static void TestKeepsASpellThatWaitsForTheNextTurn()
+    {
+        foreach (string id in new[] { "CATA_528", "DINO_405" }) {
+            var g = Position(CardClass.DEMONHUNTER, CardClass.MAGE, 12, 15); var waiting = Hand(g, id);
+            Check(Trim(g, Act(waiting)).Contains(waiting.Id), id + " takes effect later");
+        }
+    }
     // A spell without an effect can still draw out Counterspell before the spell that matters.
     public static void TestKeepsBaitForASecret()
     {

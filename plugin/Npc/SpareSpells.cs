@@ -35,9 +35,11 @@ internal sealed class SpareSpells
             if (Line.Actions[at].Type != PlayerTaskType.PLAY_CARD) continue;
             // An earlier spell may be there to draw out a Secret that would stop a later one.
             if (!full.Spells[at] || root.Facts.OpponentSecretCount > 0 && full.Spells.Skip(at + 1).Any(s => s)) continue;
+            int card = Line.Actions[at].Source;
+            // Neither comparison below would see what it does later.
+            if (full.End.WaitsUnseen(card)) continue;
             var without = new Replay(); foreach (var _ in Play(without, root, Line.Actions, at)) yield return true;
             if (without.End == null) continue;
-            int card = Line.Actions[at].Source;
             // A full hand would burn the next draw.
             bool kept = without.End.Facts.Own.Hand.Any(c => c.EntityId == card) && without.End.Facts.Own.Hand.Count < 10;
             var shorter = new TurnLine { State = without.End, Actions = without.Actions, Completed = true, EndTurnAction = Line.EndTurnAction,
