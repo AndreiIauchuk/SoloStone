@@ -419,6 +419,7 @@ var hooks = new[] {
     ("ThinkEmoteManager", "Update", "ClientBridge", "AllowIdleThinkEmotes"),
     ("Actor", "UpdatePortraitTexture", "NativeCreationPortrait", "UseFirstDragonPortrait"),
     ("ChoiceCardMgr", "DisplaySubOptions", "NativeChooseOneLayout", "UseCentredSlot"),
+    ("HistoryCard", "LoadTile", "NativeChoiceHistoryTile", "RestoreOptionPortrait"),
     ("GameEntity", "NotifyOfMulliganInitialized", "NativeNpcPresence", "LoadEnemyEmoteHandler"),
     ("RemoteActionHandler", "CanReceiveEnemyEmote", "NativeNpcPresence", "CanReceiveEnemyEmote"),
     ("Player", "UpdateName", "NativeNpcPresence", "UpdateOpponentName"),

@@ -205,8 +205,13 @@ internal static class RetailEngineStabilityProof
         Core2026Proof.Check(mapped[0].Id == "EDR_525A" && mapped[1].Id == "EDR_525B",
             "reprint of a mapped base resolves on the base mapping");
         // The default path for an unmapped plain parent is unchanged.
-        Card[] plain = ChooseOneOptions.Resolve(Cards.FromId("EX1_160"));
-        Core2026Proof.Check(plain[0].Id == "EX1_160a" && plain[1].Id == "EX1_160b", "unmapped plain parent keeps direct option IDs");
+        Card[] plain = ChooseOneOptions.Resolve(Cards.FromId("EX1_154"));
+        Core2026Proof.Check(plain[0].Id == "EX1_154a" && plain[1].Id == "EX1_154b", "unmapped plain parent keeps direct option IDs");
+        // These Wild cards list option b first in their text; the Standard reprints keep the ID order.
+        foreach (string id in new[] { "EX1_160", "EX1_178", "NEW1_007" })
+            Core2026Proof.Check(ChooseOneOptions.Resolve(Cards.FromId(id)).Select(c => c.Id).SequenceEqual(new[] { id + "b", id + "a" }), id + " offers its options in text order");
+        foreach (string id in new[] { "EX1_160", "EX1_178" })
+            Core2026Proof.Check(ChooseOneOptions.Resolve(Renamed("EX1_154", "CORE_" + id)).Select(c => c.Id).SequenceEqual(new[] { id + "a", id + "b" }), "CORE_" + id + " keeps its option order");
     }
 
     private static void LocationSurvivesAoeDamageList()

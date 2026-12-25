@@ -115,6 +115,8 @@ internal static class PluginSourcePins
             failures.Add("Creation portrait hook is not installed by ClientBridge");
         if (!bridge.Contains("NativeChoiceHistoryTile.Install(harmony, log)"))
             failures.Add("Choose One history tile hook is not installed by ClientBridge");
+        if (!File.ReadAllText(Path.Combine(root, "plugin/NativeChoiceHistoryTile.cs")).Contains("harmony.Patch(load, postfix: new HarmonyMethod(typeof(NativeChoiceHistoryTile), nameof(RestoreOptionPortrait)))"))
+            failures.Add("Choose One history tile hook no longer puts the option's art back for the hover preview");
         if (!bridge.Contains("NativeChooseOneLayout.Install(harmony, log)"))
             failures.Add("Choose One layout hook is not installed by ClientBridge");
         if (!File.ReadAllText(Path.Combine(root, "plugin/NativeChooseOneLayout.cs")).Contains("finalizer: new HarmonyMethod(typeof(NativeChooseOneLayout), nameof(RestoreHandSlot))"))

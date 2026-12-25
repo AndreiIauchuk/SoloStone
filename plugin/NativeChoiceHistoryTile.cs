@@ -3,14 +3,17 @@ using System.Reflection;
 using BepInEx.Logging;
 using HarmonyLib;
 
-// The history tile of a Choose One play shows the chosen option's art. This postfix gives the tile the played card's art instead;
-// the hover preview still shows both cards. A Titan ability keeps its own art, as the client intends. The hook is optional: a miss
+// The history tile of a Choose One play shows the chosen option's art. The first postfix gives the tile the played card's art
+// instead. The hover preview shows both cards and draws the option with the picture the tile keeps, so the second postfix puts the
+// option's art back once the tile is built. A Titan ability keeps its own art, as the client intends. The hooks are optional: a miss
 // logs one warning and leaves the stock tile.
 internal static class NativeChoiceHistoryTile
 {
     private static ManualLogSource log;
     private static bool warned;
-    private static FieldInfo ownerInfo, portrait;
+    private static FieldInfo ownerInfo, portrait, hoverPortrait;
+    private static Entity replacedOption;
+    private static object optionPortrait;
 
     internal static void Install(Harmony harmony, ManualLogSource logger)
     {
@@ -22,6 +25,11 @@ internal static class NativeChoiceHistoryTile
             var info = original.GetParameters()[1].ParameterType.GetElementType();
             ownerInfo = AccessTools.Field(info, "m_ownerInfo") ?? throw new MissingFieldException(info.Name, "m_ownerInfo");
             portrait = AccessTools.Field(info, "m_portraitTexture") ?? throw new MissingFieldException(info.Name, "m_portraitTexture");
+            hoverPortrait = AccessTools.Field(typeof(HistoryCard), "m_portraitTexture") ?? throw new MissingFieldException("HistoryCard", "m_portraitTexture");
+            var load = AccessTools.Method(typeof(HistoryCard), "LoadTile") ?? throw new MissingMethodException("HistoryCard", "LoadTile");
+            // First, so the tile's art is never replaced without being put back for the hover preview.
+            harmony.Patch(load, postfix: new HarmonyMethod(typeof(NativeChoiceHistoryTile), nameof(RestoreOptionPortrait)));
+            ClientChecks.NoteSelfAdapting(load);
             harmony.Patch(original, postfix: new HarmonyMethod(typeof(NativeChoiceHistoryTile), nameof(UsePlayedCardPortrait)));
             ClientChecks.NoteSelfAdapting(original);
         }
@@ -38,13 +46,28 @@ internal static class NativeChoiceHistoryTile
             var played = owner?.GetDuplicatedEntity() ?? owner?.GetOriginalEntity();
             if (played == null || played.GetEntityId() != option.GetTag(GAME_TAG.PARENT_CARD) || played.IsActivatableMinion()) return;
             var texture = NativeCreationPortrait.PortraitOf(GameUtils.TranslateCardIdToDbId(played.GetCardId()), option.GetPremiumType());
-            if (texture != null) portrait.SetValue(__args[1], texture);
+            if (texture == null) return;
+            optionPortrait = portrait.GetValue(__args[1]);
+            replacedOption = option;
+            portrait.SetValue(__args[1], texture);
         }
-        catch (Exception error)
+        catch (Exception error) { Warn(error); }
+    }
+
+    private static void RestoreOptionPortrait(HistoryCard __instance)
+    {
+        try
         {
-            if (warned) return;
-            warned = true;
-            log?.LogWarning("Choose One history tile kept its stock art: " + error.Message);
+            if (replacedOption != null && __instance.GetEntity() == replacedOption) hoverPortrait.SetValue(__instance, optionPortrait);
         }
+        catch (Exception error) { Warn(error); }
+        finally { replacedOption = null; optionPortrait = null; }
+    }
+
+    private static void Warn(Exception error)
+    {
+        if (warned) return;
+        warned = true;
+        log?.LogWarning("Choose One history tile art is incomplete: " + error.Message);
     }
 }
