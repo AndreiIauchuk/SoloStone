@@ -113,6 +113,8 @@ internal static class PluginSourcePins
         var bridge = ReleaseSource(File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs")));
         if (!bridge.Contains("NativeCreationPortrait.Install(harmony, log)"))
             failures.Add("Creation portrait hook is not installed by ClientBridge");
+        if (!bridge.Contains("NativeChoiceHistoryTile.Install(harmony, log)"))
+            failures.Add("Choose One history tile hook is not installed by ClientBridge");
         var presence = ReleaseSource(File.ReadAllText(Path.Combine(root, "plugin/NativeNpcPresence.cs")));
         if (!bridge.Contains("match.NativeHumanSorrySupported = NativeNpcPresence.HumanSorrySupported")
             || !presence.Contains("\"DetermineAvailableEmotes\"), nameof(SelectSorryEmote)")
