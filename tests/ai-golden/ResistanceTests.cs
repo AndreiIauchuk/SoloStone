@@ -22,7 +22,7 @@ public static class ResistanceTests
         var spent = new TurnLine { Survival = .99, Resistance = 10000, FaceDamage = 100, UnusedResources = -1 };
         Check(TurnLine.Rank(new[] { loss, spent }).First() == spent, "unused resources ignored");
     }
-    // Playtest 2026-12-22: a lost Shaman cast Rockbiter Weapon on a minion that could not attack.
+    // A lost Shaman cast Rockbiter Weapon on a minion that could not attack.
     public static void TestLostTurnKeepsTemporaryAttackItCannotUse()
     {
         foreach (bool usable in new[] { false, true }) {
@@ -37,7 +37,7 @@ public static class ResistanceTests
                 + string.Join(";", plan.Line) + " of " + string.Join(", ", plan.Candidates.Select(c => c.Key + "=" + c.Value)));
         }
     }
-    // Playtest 2026-12-22 (Miracle Rogue turn 22): a lost bot cast Conceal with no minion in play. With one it still may.
+    // A lost bot cast Conceal with no minion in play. With one it still may.
     public static void TestLostTurnKeepsASpellThatDoesNothing()
     {
         foreach (bool minion in new[] { false, true }) {
@@ -135,7 +135,7 @@ public static class ResistanceTests
             "clock cut ignored best in-progress beam");
         Check(job.IsDone && pilot.RemainingLethalNodes == lethalLeft, "clock cut ran extra lethal search");
     }
-    // Playtest 2026-12-22: a lost turn played Azure Drake last, so the drawn card could not be used.
+    // A lost turn played Azure Drake last, so the drawn card could not be used.
     public static void TestLostTurnDrawsFirstOnExactTie()
     {
         var game = Fixture(); game.Player1.Hero.Damage = 29;

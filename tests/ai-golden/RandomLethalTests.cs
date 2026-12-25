@@ -4,7 +4,7 @@ using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 using static ReplyTests;
 
-// Self-play b8-2-doomguard-zoo turn 15: with a charge minion in hand and the opponent on 1 health, the bot played Knife Juggler and
+// With a charge minion in hand and the opponent on 1 health, the bot played Knife Juggler and
 // another minion as a proven win. The knife had two targets and hit the wrong one.
 public static class RandomLethalTests
 {

@@ -8,7 +8,7 @@ using static ReplyTests;
 // A final hit that only some of the opponent's possible Secrets stop.
 public static class SecretLethalTests
 {
-    // An attacking deck prices each point of damage to a low opponent highly, as the live Hound Pack plan does.
+    // An attacking deck prices each point of damage to a low opponent highly, as the derived Hound Pack plan does.
     private static readonly DeckPlan Aggressive = new DeckPlan("auto:aggressive", DeckPlans.Miracle, null, null, null, null, null,
         new[] { new AggressionPoint(1, int.MaxValue, int.MaxValue, 1.6), new AggressionPoint(1, int.MaxValue, 12, 2.6) },
         null, null, null, new EvaluatorWeights(1.0, .8, 2.2, 1.2, 1.8, 1.5, 0, 0, 0, 1, 0, 0));
@@ -40,7 +40,7 @@ public static class SecretLethalTests
         if (attack) Check(attackers.All(id => line.Any(a => a.Source == id)), "an attacker stayed home: " + text);
         else Check(!line.Any(a => attackers.Contains(a.Source)), "the attack loses to the likely Secret: " + text);
     }
-    // Self-play 2026-12-23 (Hound Pack turn 10): the last 2 damage stayed home against an unknown Mage Secret.
+    // The last 2 damage stayed home against an unknown Mage Secret.
     public static void TestLastHitIsMadeIntoAnUnknownSecret() => CheckAllAttack(Position("EX1_289", 2, "CS2_171"));
     public static void TestWholeLethalIsMadeIntoAnUnknownSecret() => CheckAllAttack(Position("EX1_289", 6, "EX1_028", "CS2_171"));
     public static void TestIceBlockIsStillAttacked() => CheckAllAttack(Position("EX1_295", 2, "CS2_171"));

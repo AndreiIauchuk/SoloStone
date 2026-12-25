@@ -6,7 +6,7 @@ using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using static ReplyTests;
 
-// Match 1a3c9e1f: Wild Growth stayed in hand on turns 3 and 5 for a hero power, and Nourish took three cards over two crystals on turn 9.
+// Wild Growth stayed in hand on turns 3 and 5 for a hero power, and Nourish took three cards over two crystals on turn 9.
 public static class CrystalTests
 {
     private static Game Position(int crystals, params string[] hand)
@@ -15,7 +15,7 @@ public static class CrystalTests
         g.Player1.BaseMana = crystals; g.Player2.BaseMana = crystals - 1;
         foreach (var id in hand) {
             var card = Entity.FromCard(g.Player1, Cards.FromId(id), zone: g.Player1.HandZone);
-            // The costs of the reviewed Classic match.
+            // The Classic costs.
             if (id == "CS2_013") card[GameTag.COST] = 2; else if (id == "EX1_164") card[GameTag.COST] = 5;
         }
         return g;

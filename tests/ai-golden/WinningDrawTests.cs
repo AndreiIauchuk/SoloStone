@@ -7,7 +7,7 @@ using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using static ReplyTests;
 
-// Match 8cbdfd3a turn 20: the human was at 4 health after the attacks, both Soulfires were among the last 12 cards, and the
+// The opponent was at 4 health after the attacks and both Soulfires were among the last 12 cards, but the
 // bot ended the turn with 6 mana and an unused Life Tap.
 public static class WinningDrawTests
 {

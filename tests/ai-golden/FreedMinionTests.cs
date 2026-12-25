@@ -6,7 +6,7 @@ using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using static ReplyTests;
 
-// Match 5ccea4d2 turn 12: Keeper of the Grove silenced the enemy Ragnaros. His 8 damage was counted as an attack and as a turn effect, so a
+// Keeper of the Grove silenced the enemy Ragnaros. His 8 damage was counted as an attack and as a turn effect, so a
 // Silence looked like a free gain. Play-outs did not show that silencing was wrong there, so no test forbids it.
 public static class FreedMinionTests
 {

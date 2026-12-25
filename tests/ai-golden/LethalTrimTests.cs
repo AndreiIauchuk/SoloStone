@@ -6,7 +6,7 @@ using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using static ReplyTests;
 
-// Self-play b7-2-divine-spirit turn 15: a proven win began with needless steps. One drew a card, so the changed hand ended the plan,
+// A proven win began with needless steps. One drew a card, so the changed hand ended the plan,
 // the lethal budget was gone, and the opponent lived on 2 health.
 public static class LethalTrimTests
 {

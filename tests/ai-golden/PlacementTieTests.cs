@@ -5,7 +5,7 @@ using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 using static ReplyTests;
 
-// Match 8cbdfd3a turn 6: Argent Squire went to the far left, away from the Dire Wolf Alpha that would have buffed it.
+// Argent Squire went to the far left, away from the Dire Wolf Alpha that would have buffed it.
 public static class PlacementTieTests
 {
     private static Game Position(out Minion wolf, out IPlayable squire)

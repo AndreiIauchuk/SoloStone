@@ -37,7 +37,7 @@ public static class RandomFirstTests
             Check(rollFirst ? waits || attack >= 0 && last < attack : attack >= 0 && attack < last, (rollFirst ? "roll first: " : "attack first: ") + text);
         }
     }
-    // Playtest 2026-12-23 turn 5: the Squire traded into a 3/1 before Knife Juggler's knife could kill it.
+    // The Squire traded into a 3/1 before Knife Juggler's knife could kill it.
     public static void TestKnifeIsThrownBeforeTheTrade()
     {
         var g = Position(3);
@@ -53,7 +53,7 @@ public static class RandomFirstTests
         var flame = Hand(g, "AT_094");
         CheckOrder(g, true, wisp.Id, flame.Id);
     }
-    // Turn 7 of the same match: the Worgen died into a 3/3 before two knives and a buffed Juggler that could kill it alone.
+    // The Worgen died into a 3/3 before two knives and a buffed Juggler that could kill it alone.
     public static void TestKnivesAreThrownBeforeTheWorgenTrade()
     {
         var g = Position(4);

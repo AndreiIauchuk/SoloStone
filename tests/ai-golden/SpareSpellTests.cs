@@ -60,13 +60,13 @@ public static class SpareSpellTests
     private static Func<FairBotState, BotAction> Act(IEntity source, IEntity target = null) =>
         s => s.Actions.First(a => a.Source == source.Id && (target == null || a.Target == target.Id));
 
-    // Self-play b3-2-miracle-rogue turn 21: Conceal on an empty board, then Leeroy Jenkins.
+    // Conceal on an empty board, then Leeroy Jenkins.
     public static void TestDropsASpellThatChangesNothing()
     {
         var g = Position(CardClass.ROGUE, CardClass.PALADIN, 12, 15);
         var leeroy = Hand(g, "EX1_116"); var conceal = Hand(g, "EX1_128"); var enemy = Minion(g, false, "CS2_182", 4, 5);
         Check(Trim(g, Act(conceal), Act(leeroy), Act(leeroy, enemy)).SequenceEqual(new[] { leeroy.Id, leeroy.Id }), "Conceal on an empty board");
-        // Self-play b4-2-miracle-rogue turn 17: cards right of the spell only move up in hand.
+        // Cards right of the spell only move up in hand.
         g = Position(CardClass.ROGUE, CardClass.PALADIN, 12, 15); conceal = Hand(g, "EX1_128"); Hand(g, "EX1_144"); var sap = Hand(g, "EX1_581"); enemy = Minion(g, false, "CS2_182", 4, 5);
         Check(Trim(g, Act(conceal), Act(sap, enemy)).SequenceEqual(new[] { sap.Id }), "Conceal left of another card");
     }
@@ -84,7 +84,7 @@ public static class SpareSpellTests
         var g = Position(CardClass.DEMONHUNTER, CardClass.MAGE, 12, 15); var quest = Hand(g, "TLC_631");
         Check(Trim(g, Act(quest)).Contains(quest.Id), "the started Quest");
     }
-    // The final match on 2026-12-24: Sigil of the Seas was cast in 18 of 50 games instead of 39.
+    // The end of the turn looks the same with and without a Sigil, so it was left out as useless.
     public static void TestKeepsASpellThatWaitsForTheNextTurn()
     {
         foreach (string id in new[] { "CATA_528", "DINO_405" }) {
@@ -102,7 +102,7 @@ public static class SpareSpellTests
             Check(Trim(g, Act(conceal), Act(kill, enemy)).Contains(conceal.Id) == secret, "secret=" + secret);
         }
     }
-    // Self-play b3-2-ancient-ramp turn 25: Starfall hit the bot's own Ancient of War.
+    // Starfall hit the bot's own Ancient of War.
     public static void TestDropsASpellThatOnlyHurtsItsOwner()
     {
         foreach (bool own in new[] { false, true }) {
