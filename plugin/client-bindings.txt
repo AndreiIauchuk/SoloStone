@@ -1778,6 +1778,7 @@ M	Assembly-CSharp	EntityBase	GetCost	System.Int32()
 M	Assembly-CSharp	EntityBase	GetDamage	System.Int32()
 M	Assembly-CSharp	EntityBase	GetEntityId	System.Int32()
 M	Assembly-CSharp	EntityBase	GetHealth	System.Int32()
+M	Assembly-CSharp	EntityBase	GetPremiumType	TAG_PREMIUM()
 M	Assembly-CSharp	EntityBase	GetReferencedTag	(GAME_TAG)
 M	Assembly-CSharp	EntityBase	GetReferencedTag	*
 M	Assembly-CSharp	EntityBase	GetReferencedTag	System.Int32(GAME_TAG)
@@ -1787,6 +1788,7 @@ M	Assembly-CSharp	EntityBase	GetZone	TAG_ZONE()
 M	Assembly-CSharp	EntityBase	HasReferencedTag	(GAME_TAG)
 M	Assembly-CSharp	EntityBase	HasReferencedTag	*
 M	Assembly-CSharp	EntityBase	HasTag	System.Boolean(GAME_TAG)
+M	Assembly-CSharp	EntityBase	IsActivatableMinion	System.Boolean()
 M	Assembly-CSharp	EntityBase	IsDormant	System.Boolean()
 M	Assembly-CSharp	EntityBase	IsHero	System.Boolean()
 M	Assembly-CSharp	EntityBase	IsSecret	System.Boolean()
@@ -2306,6 +2308,8 @@ M	Assembly-CSharp	HeroSkinUtils+HeroSkinProductData	set_IsDelayedRelease	System.
 M	Assembly-CSharp	HeroSkinUtils+HeroSkinProductData	set_ProductId	System.Void(System.Int32)
 M	Assembly-CSharp	HistoryCard	GetDisplayTimeMS	System.Int32()
 M	Assembly-CSharp	HistoryCard	HasBigCardPostTransformedEntity	System.Boolean()
+M	Assembly-CSharp	HistoryInfo	GetDuplicatedEntity	Entity()
+M	Assembly-CSharp	HistoryInfo	GetOriginalEntity	Entity()
 M	Assembly-CSharp	HistoryItem	GetEntity	Entity()
 M	Assembly-CSharp	HistoryManager	BigCardLoadedCallback	*
 M	Assembly-CSharp	HistoryManager	CutoffBigCardTransformEffects	()
@@ -3750,6 +3754,7 @@ M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_EffectCardId	System.Strin
 M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_EffectIndex	System.Int32()
 M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_ShowInHistory	System.Boolean()
 M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_Source	System.Int32()
+M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_SubOption	System.Int32()
 M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_Target	System.Int32()
 M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_TriggerKeyword	System.Int32()
 M	blizzard.bgsclient	PegasusGame.PowerHistoryStart	get_Type	PegasusGame.HistoryBlock+Type()
@@ -4283,6 +4288,7 @@ T	Assembly-CSharp	HeroSkinInfoManager
 T	Assembly-CSharp	HeroSkinUtils		
 T	Assembly-CSharp	HeroSkinUtils+HeroSkinProductData		
 T	Assembly-CSharp	HistoryCard		
+T	Assembly-CSharp	HistoryInfo		
 T	Assembly-CSharp	HistoryItem		
 T	Assembly-CSharp	HistoryManager		
 T	Assembly-CSharp	HistoryManager+BigCardFinishedCallback		
