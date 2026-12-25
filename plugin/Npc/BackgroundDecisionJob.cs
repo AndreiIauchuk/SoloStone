@@ -68,6 +68,7 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
     private bool publishedLethalActive;
     private bool publishedValidating;
     private GoldenDecision publishedResult;
+    private bool lastStopCutWork;
 
     internal BackgroundDecisionJob(IGoldenDecisionJob inner,
         Action<Action<string>> rebindFaultReporter, Action<string> originalFaultReporter)
@@ -391,6 +392,7 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
     public bool OwnerBudgetExhausted => Volatile.Read(ref workerState) == StatePaused
         && Volatile.Read(ref pauseReason) == PauseOwnerBudgetExhausted;
     public bool UsedLatePool => Volatile.Read(ref usedLatePool) != 0;
+    public bool LastStopCutWork => lastStopCutWork;
     public int WorkerOwnerNodes => Volatile.Read(ref workerOwnerNodes);
     public int WorkerLethalNodes => Volatile.Read(ref workerLethalNodes);
     public int WorkerValidationNodes => Volatile.Read(ref workerValidationNodes);
@@ -418,6 +420,7 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
     {
         int state = Volatile.Read(ref workerState);
         if (state == StateCompleted || state == StateRunning || state == StateFaulted) return;
+        lastStopCutWork = false;
         double now = clock();
         double deadline = double.IsPositiveInfinity(windowMilliseconds) || double.IsNaN(windowMilliseconds)
             ? double.PositiveInfinity
@@ -451,6 +454,7 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
     // INpcSearchContinuation
     public GoldenDecision StopSearch(SearchStop stop)
     {
+        lastStopCutWork = false;
         JoinWorker();
         RethrowIfFaulted();
         if (inner.IsDone)
@@ -458,9 +462,11 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
             PublishSnapshots();
             var done = inner.Result;
             Volatile.Write(ref publishedResult, done);
+            Volatile.Write(ref pauseReason, PauseNone);
             Volatile.Write(ref workerState, StateCompleted);
             return done;
         }
+        lastStopCutWork = true;
         var decision = (inner as INpcSearchContinuation)?.StopSearch(stop);
         PublishSnapshots();
         if (decision != null || inner.IsDone)
@@ -480,6 +486,7 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
     public bool Validating => Volatile.Read(ref publishedValidating);
     public GoldenDecision StopValidation()
     {
+        lastStopCutWork = false;
         JoinWorker();
         RethrowIfFaulted();
         if (inner.IsDone)
@@ -491,6 +498,7 @@ internal sealed class BackgroundDecisionJob : IGoldenDecisionJob, INpcThinkingCa
             Volatile.Write(ref workerState, StateCompleted);
             return done;
         }
+        lastStopCutWork = true;
         GoldenDecision decision = (inner as INpcPassValidation)?.Validating == true
             ? ((INpcPassValidation)inner).StopValidation()
             : (inner as INpcSearchContinuation)?.StopSearch(SearchStop.Clock);

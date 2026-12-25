@@ -5,9 +5,33 @@ using System.Linq;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Tasks.PlayerTasks;
+using EngineEntity = SabberStoneCore.Model.Entities.Entity;
 
 internal static partial class Program
 {
+    // PLAY names the option by its place in the choice (the history tile), POWER by the client's effect list: Starfall's and
+    // Power of the Wild's lists follow the card text, Ancient of War's runs health first.
+    private static void ClassicSubOptionHistory(string deck)
+    {
+        foreach (bool bot in new[] { false, true })
+        foreach (int branch in new[] { 1, 2 })
+        foreach (var (id, effect) in new[] { ("VAN_NEW1_007", branch - 1), ("VAN_EX1_160", branch - 1), ("VAN_EX1_178", 2 - branch) })
+        {
+            var (match, capture) = AnimationMatch(bot, deck);
+            var owner = match.Game.CurrentPlayer;
+            EngineEntity.FromCard(owner.Opponent, Cards.FromId("VAN_CS2_182"), zone: owner.Opponent.BoardZone);
+            var source = EngineEntity.FromCard(owner, Cards.FromId(id), zone: owner.HandZone);
+            FlushFieldHistory(match); int cursor = capture.Packets.Count;
+            InvokeProcess(match, owner.Options().First(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD
+                && t.Source?.Id == source.Id && t.ChooseOne == branch));
+            FlushFieldHistory(match);
+            int SubOption(int block) => History(capture, cursor).Single(e => e.HasPowerStart && e.PowerStart.Source == source.Id
+                && (int)e.PowerStart.Type == block).PowerStart.SubOption;
+            Check(SubOption(7) == branch - 1, id + " PLAY names the chosen option");
+            Check(SubOption(3) == effect, id + " POWER selects the option's native effect");
+        }
+    }
+
     private static void ClassicMatchProof()
     {
         const int seed = 4242;
@@ -22,6 +46,7 @@ internal static partial class Program
             "installed Classic definitions stay out of Standard generation");
         var first = Play();
         Check(first.SequenceEqual(Play()), "repeat seed reproduces action trace and result");
+        ClassicSubOptionHistory(key);
         Console.WriteLine("Classic seed=" + seed + " " + string.Join(" ", first));
 
         List<string> Play()
