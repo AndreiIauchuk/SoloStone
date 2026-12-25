@@ -56,9 +56,9 @@ namespace SabberStoneCore.Loader
                 case "Core_LOE_115": return new[] { Cards.FromId("LOE_115a"), Cards.FromId("LOE_115b") };
                 case "EDR_525": return new[] { Cards.FromId("EDR_525A"), Cards.FromId("EDR_525B") };
                 case "EDR_570": return new[] { Cards.FromId("EDR_570A"), Cards.FromId("EDR_570B") };
-                // Classic options in the order of the card text; their IDs run the other way.
-                case "VAN_EX1_160": case "VAN_EX1_178": case "VAN_NEW1_007":
-                    return new[] { Cards.FromId(parent.Id + "b"), Cards.FromId(parent.Id + "a") };
+                // The Standard reprint keeps the ID order.
+                case "CORE_EX1_178": return new[] { Cards.FromId("EX1_178a"), Cards.FromId("EX1_178b") };
+                case string id when IdsRunAgainstText(id): return new[] { Cards.FromId(id + "b"), Cards.FromId(id + "a") };
                 case "EDR_872": return new[] { Cards.FromId("EDR_872A"), Cards.FromId("EDR_872B") };
                 default:
                 {
@@ -83,6 +83,15 @@ namespace SabberStoneCore.Loader
                 }
             }
         }
+
+        // Classic and Wild cards that list option b first in their text.
+        private static bool IdsRunAgainstText(string id) =>
+            id is "EX1_160" or "EX1_178" or "NEW1_007" or "VAN_EX1_160" or "VAN_EX1_178" or "VAN_NEW1_007";
+
+        // The order in which both options resolve when they are combined (Fandral Staghelm): option a first, so Power of the Wild
+        // also buffs its own Panther.
+        internal static T[] CombinedOrder<T>(Card parent, T[] options) =>
+            IdsRunAgainstText(parent.Id) ? Enumerable.Reverse(options).ToArray() : options;
 
         // Longest first, so CORE_VAN_ is stripped before CORE_.
         private static readonly string[] ReprintPrefixes = { "CORE_VAN_", "CORE_", "VAN_", "LEGACY_", "LEG_", "WON_" };

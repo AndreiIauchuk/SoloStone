@@ -15,7 +15,8 @@ internal static partial class Program
     {
         foreach (bool bot in new[] { false, true })
         foreach (int branch in new[] { 1, 2 })
-        foreach (var (id, effect) in new[] { ("VAN_NEW1_007", branch - 1), ("VAN_EX1_160", branch - 1), ("VAN_EX1_178", 2 - branch) })
+        foreach (var (id, effect) in new[] { ("VAN_NEW1_007", branch - 1), ("VAN_EX1_160", branch - 1), ("VAN_EX1_178", 2 - branch),
+            ("NEW1_007", branch - 1), ("EX1_160", branch - 1), ("EX1_178", 2 - branch) })
         {
             var (match, capture) = AnimationMatch(bot, deck);
             var owner = match.Game.CurrentPlayer;
