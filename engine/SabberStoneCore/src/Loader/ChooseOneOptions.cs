@@ -57,7 +57,7 @@ namespace SabberStoneCore.Loader
                 case "EDR_525": return new[] { Cards.FromId("EDR_525A"), Cards.FromId("EDR_525B") };
                 case "EDR_570": return new[] { Cards.FromId("EDR_570A"), Cards.FromId("EDR_570B") };
                 // Classic options in the order of the card text; their IDs run the other way.
-                case "VAN_EX1_160": case "VAN_NEW1_007":
+                case "VAN_EX1_160": case "VAN_EX1_178": case "VAN_NEW1_007":
                     return new[] { Cards.FromId(parent.Id + "b"), Cards.FromId(parent.Id + "a") };
                 case "EDR_872": return new[] { Cards.FromId("EDR_872A"), Cards.FromId("EDR_872B") };
                 default:

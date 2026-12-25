@@ -9,13 +9,13 @@ using EngineEntity = SabberStoneCore.Model.Entities.Entity;
 
 internal static partial class Program
 {
-    // PLAY names the option by its place in the choice (the history tile), POWER by the client's effect list, which
-    // follows the card text for Starfall and Power of the Wild.
+    // PLAY names the option by its place in the choice (the history tile), POWER by the client's effect list: Starfall's and
+    // Power of the Wild's lists follow the card text, Ancient of War's runs health first.
     private static void ClassicSubOptionHistory(string deck)
     {
         foreach (bool bot in new[] { false, true })
         foreach (int branch in new[] { 1, 2 })
-        foreach (var (id, effect) in new[] { ("VAN_NEW1_007", branch - 1), ("VAN_EX1_160", branch - 1) })
+        foreach (var (id, effect) in new[] { ("VAN_NEW1_007", branch - 1), ("VAN_EX1_160", branch - 1), ("VAN_EX1_178", 2 - branch) })
         {
             var (match, capture) = AnimationMatch(bot, deck);
             var owner = match.Game.CurrentPlayer;
