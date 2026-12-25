@@ -11,18 +11,22 @@ internal static partial class Program
 {
     // PLAY names the option by its place in the choice (the history tile), POWER by the client's effect list: Starfall's and
     // Power of the Wild's lists follow the card text, Ancient of War's runs health first. Druid of the Claw changes form as it is played.
-    private static void ClassicSubOptionHistory(string deck)
+    // Standard Power of the Wild offers its options the other way round. A Classic match would turn the Wild cards into Classic ones,
+    // so those use another deck.
+    private static void ClassicSubOptionHistory(string classicDeck)
     {
         foreach (bool bot in new[] { false, true })
         foreach (int branch in new[] { 1, 2 })
         foreach (var (id, effect) in new[] { ("VAN_NEW1_007", branch - 1), ("VAN_EX1_160", branch - 1), ("VAN_EX1_178", 2 - branch),
             ("NEW1_007", branch - 1), ("EX1_160", branch - 1), ("EX1_178", 2 - branch),
-            ("VAN_EX1_165", branch - 1), ("EX1_165", branch - 1) })
+            ("VAN_EX1_165", branch - 1), ("EX1_165", branch - 1),
+            ("CORE_EX1_160", 2 - branch) })
         {
-            var (match, capture) = AnimationMatch(bot, deck);
+            var (match, capture) = AnimationMatch(bot, id.StartsWith("VAN_", StringComparison.Ordinal) ? classicDeck : "mage");
             var owner = match.Game.CurrentPlayer;
-            EngineEntity.FromCard(owner.Opponent, Cards.FromId("VAN_CS2_182"), zone: owner.Opponent.BoardZone);
+            EngineEntity.FromCard(owner.Opponent, Cards.FromId("CS2_182"), zone: owner.Opponent.BoardZone);
             var source = EngineEntity.FromCard(owner, Cards.FromId(id), zone: owner.HandZone);
+            Check(source.Card.Id == id, id + " is played as itself");
             FlushFieldHistory(match); int cursor = capture.Packets.Count;
             InvokeProcess(match, owner.Options().First(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD
                 && t.Source?.Id == source.Id && t.ChooseOne == branch));
