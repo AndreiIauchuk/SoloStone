@@ -45,15 +45,20 @@ internal sealed class WinningDraws
         var facts = end.Facts;
         if (!end.CanExpand || facts.Own.DeckCount == 0 || facts.Opponent.EffectiveLife
             > DeckPlanEvaluator.PublicFaceDamage(facts.Own, facts.Opponent, facts.CurrentPlayerId) + CardReach) yield break;
-        double best = 0;
+        double best = 0; FairBotState hidden = null;
         foreach (var draw in end.Actions.Where(a => a.Type != PlayerTaskType.END_TURN && !TurnLine.IsAttack(a))
             .GroupBy(a => a.WithoutPosition).Select(g => g.First()).ToList()) {
             var after = RollOrder.Try(end, draw); yield return true;
             if (after == null || after.HasPendingChoice || !after.CanExpand || after.Facts.Own.DeckCount >= facts.Own.DeckCount) continue;
-            var drawn = after.DrawnSince(end); if (drawn.Length == 0) continue;
+            // Any deck card can be the next one, but not for a play that searches the deck for one kind of card: with a hidden deck
+            // that play finds nothing, and is left out.
+            hidden = hidden ?? end.WithHiddenDeck();
+            var unseen = RollOrder.Try(hidden, draw); yield return true;
+            if (unseen == null || unseen.HasPendingChoice) continue;
+            var drawn = unseen.DrawnSince(hidden); if (drawn.Length == 0) continue;
             int winning = 0;
             foreach (var card in facts.OwnDeckKnowledge) {
-                var known = after.WithDrawnCard(card.Key, drawn);
+                var known = unseen.WithDrawnCard(card.Key, drawn);
                 var plays = known.OrderedActions.Where(a => a.Source == drawn[0]).ToArray(); yield return true;
                 if (plays.Length == 0) continue;
                 var lethal = new LethalJob(known, LethalNodes, null, plays);

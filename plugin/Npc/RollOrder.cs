@@ -51,7 +51,8 @@ internal sealed class RollOrder
             yield return true;
             if (next == null && TurnLine.IsAttack(action)) continue;
             // A drawn card is no roll to attack around: it differs in every sample and may itself change the plan.
-            if (next == null || next.Facts.Own.DeckCount < state.Facts.Own.DeckCount) yield break;
+            // After a choice the turn is planned again, so nothing behind it can be compared.
+            if (next == null || next.HasPendingChoice || next.Facts.Own.DeckCount < state.Facts.Own.DeckCount) yield break;
             reordered.Add(legal); state = next;
         }
         var end = line[line.Count - 1];
@@ -106,7 +107,7 @@ internal sealed class RollOrder
         foreach (var action in order.Fixed) {
             var legal = Legal(state, action); if (legal == null) continue;
             state = Try(state, legal); yield return true;
-            if (state == null) yield break;
+            if (state == null || state.HasPendingChoice) yield break;
         }
         string key = GoldenPublicKey.For(state); if (expected) order.Expected = key;
         order.Rolled |= key != order.Expected;
@@ -116,7 +117,7 @@ internal sealed class RollOrder
             foreach (var attack in order.Attacks) {
                 var legal = Legal(after, attack); if (legal == null) continue;
                 after = Try(after, legal); yield return true;
-                if (after == null) yield break;
+                if (after == null || after.HasPendingChoice) yield break;
             }
             follow = evaluate(after); if (!expected) order.Ends.Add(after);
         }
@@ -127,6 +128,7 @@ internal sealed class RollOrder
                 foreach (var attack in state.Actions.Where(TurnLine.IsAttack).ToList()) {
                     var next = Try(state, attack); yield return true;
                     if (next == null) continue;
+                    if (next.HasPendingChoice) yield break;
                     double v = evaluate(next);
                     if (v > choose) { choose = v; top = next; }
                 }

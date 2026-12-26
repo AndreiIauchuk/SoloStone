@@ -86,7 +86,7 @@ namespace SabberStoneCore.Model.Zones
                 DrawReplacementRules.DeliverBacklog(owner.Controller);
             }
         }
-        internal IDisposable BeginCardStateMutation() => new CardStateScope(this, true);
+        public IDisposable BeginCardStateMutation() => new CardStateScope(this, true);
         internal IDisposable DeferCardStateEntry() => new CardStateScope(this, false);
         internal void QueueCardStateEntry(IPlayable card, int space = -1)
         {

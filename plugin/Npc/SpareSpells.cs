@@ -31,6 +31,8 @@ internal sealed class SpareSpells
     {
         var full = new Replay(); foreach (var _ in Play(full, root, Line.Actions, -1)) yield return true;
         if (full.End == null) yield break;
+        // False while the line still carries the score of a longer one, without the card that stayed in hand.
+        bool current = true;
         for (int at = Line.Actions.Count - 1; at >= 0; at--) {
             if (Line.Actions[at].Type != PlayerTaskType.PLAY_CARD) continue;
             // An earlier spell may be there to draw out a Secret that would stop a later one.
@@ -45,7 +47,7 @@ internal sealed class SpareSpells
             var shorter = new TurnLine { State = without.End, Actions = without.Actions, Completed = true, EndTurnAction = Line.EndTurnAction,
                 Value = Line.Value, Preference = Line.Preference, Survival = Line.Survival, Resistance = Line.Resistance,
                 FaceDamage = Line.FaceDamage, UnusedResources = Line.UnusedResources };
-            if (kept && DeckPlanEvaluator.SameExceptCard(full.End, without.End, card)) { Line = shorter; full = without; continue; }
+            if (kept && DeckPlanEvaluator.SameExceptCard(full.End, without.End, card)) { Line = shorter; full = without; current = false; continue; }
             double gain = evaluate(without.End) - evaluate(full.End);
             if (gain <= 0) continue;
             for (int i = 1; i < Samples && gain > 0; i++) {
@@ -55,7 +57,15 @@ internal sealed class SpareSpells
                 gain = a.End == null || b.End == null ? 0 : gain + evaluate(b.End) - evaluate(a.End);
             }
             if (gain <= 0) continue;
-            bool scored = false; foreach (bool done in score(shorter)) { scored = done; yield return true; }
+            bool scored = false;
+            if (!current) {
+                // A copy, because running out of budget would leave it half scored.
+                var again = new TurnLine { State = full.End, Actions = Line.Actions, Completed = true, EndTurnAction = Line.EndTurnAction, Preference = Line.Preference };
+                foreach (bool done in score(again)) { scored = done; yield return true; }
+                if (!scored) yield break;
+                Line = again; current = true; scored = false;
+            }
+            foreach (bool done in score(shorter)) { scored = done; yield return true; }
             if (scored && TurnLine.Rank(new[] { Line, shorter }).First() == shorter) { Line = shorter; full = without; }
         }
     }

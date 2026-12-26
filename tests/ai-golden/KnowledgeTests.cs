@@ -117,6 +117,14 @@ public static class KnowledgeTests
         Check(two == null || two.All(w => w.Length == 2 && w.Distinct().Count() == 2
             && two.Any(other => other.SequenceEqual(w.Reverse()))), "multi-Secret order omitted");
     }
+    // Mana Bind does nothing while its owner's hand is full, so a resolved spell says nothing about it.
+    public static void TestResolvedSpellRulesOutOnlyCounters()
+    {
+        var method = typeof(FairBotState).GetMethod("StopsAnySpell", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        bool RuledOut(string id) => (bool)method.Invoke(null, new object[] { id });
+        Check(new[] { "EX1_287", "CORE_EX1_287" }.All(RuledOut), "Counterspell");
+        Check(!RuledOut("UNG_024"), "Mana Bind");
+    }
     // Mortal Coil had resolved, yet the bot still paid to draw out a Counterspell.
     public static void TestResolvedSpellRulesOutCounterspell()
     {

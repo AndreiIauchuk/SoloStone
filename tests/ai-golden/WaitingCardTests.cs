@@ -70,6 +70,20 @@ public static class WaitingCardTests
         Check(Plays(g, "EX1_558", Control), "a full Truesilver Champion is what the card waited for");
     });
 
+    // Extra mana stops at the maximum of 10: it pays for a second card, never for one that costs 11 or more.
+    public static void TestExtraManaDoesNotPayForACardAboveTheMaximum()
+    {
+        double Gain(params int[] costs)
+        {
+            var g = Fixture(CardClass.DRUID, CardClass.PALADIN);
+            foreach (int cost in costs) Entity.FromCard(g.Player1, Cards.FromId("CS2_182"), zone: g.Player1.HandZone)[GameTag.COST] = cost;
+            var own = View(g).Facts.Own;
+            return (double)typeof(DeckPlanEvaluator).GetMethod("TemporaryMana", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(new DeckPlanEvaluator(Midrange), new object[] { own, own.Hand, 2, false });
+        }
+        Check(Gain(6, 5) > 0, "11 mana plays both cards: " + Gain(6, 5));
+        Check(Gain(11) == 0 && Gain(12) == 0, "one card for 11 or 12: " + Gain(11) + " " + Gain(12));
+    }
     public static void TestTheCoinWaitsForABetterPlay() =>
         Check(!Plays(Position(CardClass.SHAMAN, CardClass.PALADIN, 2, 1, 1, 4, ShamanHand), "GAME_005", Midrange), "The Coin for a hero power, with 3-mana minions next turn");
     public static void TestTheCoinBringsOutAThreeManaMinion()

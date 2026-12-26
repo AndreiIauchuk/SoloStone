@@ -438,6 +438,9 @@ public sealed class GoldenDecisionJob : IGoldenDecisionJob, INpcThinkingCandidat
     {
         if (IsDone) return Result;
         if (validation != null) return Result; // Reserve continues through the runner's normal frame slices.
+        // A proven win stays one when the search has to stop, with the steps already left out of it.
+        if (pilot.WinInHand(view)) { var rest = pilot.Reuse(view); interrupted = pilot.CachedInterrupted; Complete(rest, 1000000, SearchStop.Terminal, null); return Result; }
+        if (PlannerWon) { Complete(trim?.Line ?? planner.Result.Line, 1000000, SearchStop.Terminal, null); return Result; }
         if (planner?.Settled == true) { var done = planner.StopSearch(); Complete(done.Line, done.Value, done.Stop, done.Candidates); return Result; }
         parallel?.Stop();
         var line = Lethal.Outcome == LethalOutcome.Found ? Lethal.Line : pilot.Reuse(view);

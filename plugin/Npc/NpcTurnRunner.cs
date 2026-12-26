@@ -582,7 +582,11 @@ public sealed class NpcTurnRunner
                         if (waiting.Waiting || scheduler.RemainingNodes == 0 && waiting.BackgroundRunning) break;
                     }
                     // Completing a proven lethal is bookkeeping, even after planner allocation is exhausted.
-                    if ((lethalScheduler != null || job is INpcBackgroundSearch) && job.LethalResult == "found" && !job.IsDone) job.StepNode();
+                    if ((lethalScheduler != null || job is INpcBackgroundSearch) && job.LethalResult == "found" && !job.IsDone) {
+                        job.StepNode();
+                        // Leaving needless steps out of the win takes several; the clock check above still ends it.
+                        if (!job.IsDone) { if (!synchronous && clock() - start >= slice) break; continue; }
+                    }
                     var status = job.IsDone ? NodeStepResult.Done : scheduler.Step(1);
                     if (job is INpcBackgroundSearch background && background.BackgroundClock) lethalNodes = background.BackgroundNodes + (lethalScheduler?.Nodes ?? 0);
                     if (job.IsDone)

@@ -116,8 +116,10 @@ public sealed partial class DeckPlanEvaluator
         // best[m]: the most that m mana can add to the board from this hand.
         var best = new double[Math.Max(next, after) + extra + 1];
         for (int m = Math.Max(0, own.HeroPower?.Cost ?? int.MaxValue); m < best.Length; m++) best[m] = HeroPowerGain;
+        // Extra mana never goes above the maximum, so it pays for more cards but not for a more expensive one.
+        int dearest = Math.Max(10, own.BaseMana);
         for (int i = 0; i < hand.Count; i++) {
-            var card = hand[i]; if (card.Unknown || card.Cost <= 0 || card.Cost >= best.Length) continue;
+            var card = hand[i]; if (card.Unknown || card.Cost <= 0 || card.Cost > dearest || card.Cost >= best.Length) continue;
             double gain = card.Type == CardType.MINION ? (Board(card) + PrintedDeath(card.CardId)) * k.OwnBoard - HandCard(card) * k.Hand : 0;
             if (gain <= 0) continue;
             for (int m = best.Length - 1; m >= card.Cost; m--) best[m] = Math.Max(best[m], best[m - card.Cost] + gain);

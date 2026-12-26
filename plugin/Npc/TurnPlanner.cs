@@ -1051,7 +1051,7 @@ public sealed class TurnPlannerJob : INodeJob
     // nothing, unless the world that stopped it leaves us worse off than the root. Worlds after that one are untested.
     private TurnLine ExtendWithFinalHit(TurnLine best)
     {
-        if (best == null || best.UnverifiedWin || root.Facts.OpponentSecretCount == 0 || Math.Abs(best.Value) >= 999000) return best;
+        if (best == null || best.UnverifiedWin || root.Facts.OpponentSecretCount == 0 || best.Value >= 999000) return best;
         string Steps(IEnumerable<BotAction> actions) => string.Join(";", actions.Select(a => a.ToString()).OrderBy(a => a, StringComparer.Ordinal));
         string steps = Steps(best.Actions);
         double floor = root.Evaluate(evaluator);

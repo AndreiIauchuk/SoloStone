@@ -78,6 +78,26 @@ public static class SpareSpellTests
         g = Position(CardClass.ROGUE, CardClass.PALADIN, 12, 15); Board(g, true, "EX1_095"); conceal = Hand(g, "EX1_128");
         Check(Trim(g, Act(conceal)).Contains(conceal.Id), "Conceal draws a card");
     }
+    // The deck keeps its size, but every card in it is another one.
+    public static void TestKeepsASpellThatReplacesTheDeck()
+    {
+        var g = Position(CardClass.WARRIOR, CardClass.MAGE, 12, 15); var explore = Hand(g, "UNG_922");
+        Check(!DeckPlanEvaluator.ChangesNothing(View(g), View(g).Actions.First(a => a.Source == explore.Id)), "Explore Un'Goro changes the deck");
+    }
+    // Conceal is left out first. The line without it must be scored again, with Conceal in hand, before Sap is compared.
+    public static void TestALineIsScoredAgainAfterASpellIsLeftOut()
+    {
+        var g = Position(CardClass.ROGUE, CardClass.PALADIN, 12, 15); var sap = Hand(g, "EX1_581"); var conceal = Hand(g, "EX1_128"); var enemy = Minion(g, false, "CS2_182", 4, 5);
+        var root = View(g); var line = new TurnLine(); var state = root;
+        foreach (var step in new[] { Act(sap, enemy), Act(conceal) }) { var action = step(state); line.Actions.Add(action); state = state.Apply(action); }
+        line.State = state;
+        double Value(FairBotState s) => s.Facts.Own.Hand.Count + (s.Facts.Opponent.Board.Count == 0 ? 1.5 : 0);
+        System.Collections.Generic.IEnumerable<bool> Score(TurnLine l) { l.Value = Value(l.State); yield return true; }
+        line.Value = Value(state);
+        // At first sight every spell looks better in hand; the score decides.
+        var pass = new SpareSpells(root, line, s => s.Facts.Own.Hand.Count, Score); while (pass.Step()) {}
+        Check(pass.Line.Actions.Select(a => a.Source).SequenceEqual(new[] { sap.Id }), "Sap stays, Conceal goes: " + string.Join(";", pass.Line.Actions));
+    }
     // The Quest stays in play under the id it had in hand.
     public static void TestKeepsAQuest()
     {

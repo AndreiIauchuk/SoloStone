@@ -1116,11 +1116,13 @@ public sealed class FairBotState
         secretWorldPriorMass = priorMass;
         return secretWorlds = worlds;
     }
-    // A Secret that goes off on any spell the opponent casts (Counterspell). One that also needs a target is not ruled out.
+    // A Secret that goes off on any spell the opponent casts (Counterspell). One that also needs a target is not ruled out, nor one
+    // whose effect can fail unseen: Mana Bind stays in play while its owner's hand is full. Only a counter interrupts the cast at once.
     private static bool StopsAnySpell(string id)
     {
         var trigger = Cards.FromId(id).Power?.Trigger;
-        return trigger != null && trigger.Type == SabberStoneCore.Enums.TriggerType.CAST_SPELL && trigger.Condition == null;
+        return trigger != null && trigger.Type == SabberStoneCore.Enums.TriggerType.CAST_SPELL
+            && trigger.Condition == null && trigger.OwnerCondition == null && trigger.FastExecution;
     }
     private static readonly Lazy<EngineCard[]> ClassicSecrets = new Lazy<EngineCard[]>(() => Cards.All
         .Where(card => card.IsSecret && IsClassicSecret(card)).OrderBy(card => card.Id, StringComparer.Ordinal).ToArray());
@@ -1368,11 +1370,33 @@ public sealed class FairBotState
 #if ENGINE_SOURCE
         var clone = game.CloneExact();
         var own = clone.Player1.PlayerId == owner ? clone.Player1 : clone.Player2;
-        foreach (var other in own.HandZone.Where(c => c.Id != drawn[0] && drawn.Contains(c.Id)).ToArray()) { own.HandZone.Remove(other); own.SetasideZone.Add(other); }
+        // The simulated draw may have named these cards already: their own auras, triggers and cost changes go first.
+        foreach (var card in own.HandZone.Where(c => drawn.Contains(c.Id)).ToArray()) Mask(clone, own, card);
+        using (own.HandZone.BeginCardStateMutation())
+            foreach (var other in own.HandZone.Where(c => c.Id != drawn[0] && drawn.Contains(c.Id)).ToArray()) { own.HandZone.Remove(other); own.SetasideZone.Add(other); }
         ReplaceUnknown(clone, own, own.HandZone.Single(c => c.Id == drawn[0]), cardId);
+        // Replacing a card in hand does not run its hand entry, so its own cost rules and the auras on the hand start here.
+        var placed = own.HandZone.Single(c => c.Id == drawn[0]);
+        placed.Power?.Trigger?.Activate(placed, SabberStoneCore.Enums.TriggerActivation.HAND);
+        if (placed.Power?.Aura is SabberStoneCore.Auras.AdaptiveCostEffect adaptive) adaptive.Activate((Playable)placed);
+        else if (placed.Power?.Aura is SabberStoneCore.Auras.HandAdjacencyCostAura adjacency) adjacency.Activate(placed);
+        own.HandZone.Auras.ForEach(a => a.EntityAdded(placed));
+        clone.AuraUpdate();
         return InheritReporter(new FairBotState(clone, owner, style, RewindKeep, opponentSecretCount, ownDeckKnowledge, materializeOwnDeckTriggers, opponentSecretSlots));
 #else
         throw new NotSupportedException("Naming a drawn card requires the source engine.");
+#endif
+    }
+    // The own deck as a player sees it: a draw takes an unknown card, and a search for one kind of card finds none.
+    internal FairBotState WithHiddenDeck()
+    {
+#if ENGINE_SOURCE
+        var clone = game.CloneExact();
+        var own = clone.Player1.PlayerId == owner ? clone.Player1 : clone.Player2;
+        foreach (var card in own.DeckZone.ToArray()) Mask(clone, own, card);
+        return InheritReporter(new FairBotState(clone, owner, style, RewindKeep, opponentSecretCount, ownDeckKnowledge, materializeOwnDeckTriggers, opponentSecretSlots));
+#else
+        throw new NotSupportedException("Hiding the own deck requires the source engine.");
 #endif
     }
     internal CardClass ReplyClass => Bot.Opponent.BaseClass;

@@ -11,10 +11,10 @@ using static ReplyTests;
 // bot ended the turn with 6 mana and an unused Life Tap.
 public static class WinningDrawTests
 {
-    private static Game Position(int soulfires, out IEntity power, int life)
+    private static Game Position(int soulfires, out IEntity power, int life, int demons = 0)
     {
         // The opening draws take four Yetis, so exactly these twelve cards are left and known.
-        var cards = Enumerable.Range(0, 16).Select(i => Cards.FromId(i >= 7 && i < 7 + soulfires ? "EX1_308" : "CS2_182")).ToList();
+        var cards = Enumerable.Range(0, 16).Select(i => Cards.FromId(i >= 7 && i < 7 + soulfires ? "EX1_308" : i >= 7 && i < 7 + soulfires + demons ? "CS2_065" : "CS2_182")).ToList();
         var other = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList();
         var g = new Game(new GameConfig { Player1HeroClass = CardClass.WARLOCK, Player2HeroClass = CardClass.PALADIN, Player1Deck = cards,
             Player2Deck = other, StartPlayer = 1, Shuffle = false, SkipMulligan = true, History = true, Logging = false, RandomSeed = 7 });
@@ -54,6 +54,43 @@ public static class WinningDrawTests
     {
         Plan(2, 6, out bool taps);
         Check(!taps, "the tap costs more survival than one win in six is worth");
+    }
+    // Each card in the deck is as likely as any other for a plain draw, but Sense Demons can never draw a Soulfire.
+    public static void TestATutorIsNotCreditedWithCardsItCannotDraw()
+    {
+        foreach (bool tutor in new[] { false, true }) {
+            var g = Position(2, out var power, 9, 2); ((Playable)power).IsExhausted = tutor;
+            if (tutor) Entity.FromCard(g.Player1, Cards.FromId("EX1_317"), zone: g.Player1.HandZone);
+            var root = View(g); var end = root.Actions.First(a => a.Type == PlayerTaskType.END_TURN);
+            var play = root.Actions.First(a => a.Source == (tutor ? g.Player1.HandZone[0].Id : power.Id));
+            Check(root.Apply(play).DrawnSince(root).Length == (tutor ? 2 : 1), "fixture premise: the play draws");
+            System.Collections.Generic.IEnumerable<bool> Safe(TurnLine l) { l.Survival = 1; yield return true; }
+            var draws = new WinningDraws(root, new TurnLine { Actions = new System.Collections.Generic.List<BotAction> { end }, Survival = 1, EndTurnAction = end }, Safe);
+            while (draws.Step()) {}
+            Check(draws.Line == null == tutor, (tutor ? "Sense Demons" : "Life Tap") + ": " + (draws.Line == null ? "ends the turn" : string.Join(";", draws.Line)));
+        }
+    }
+    // The simulated draw names a card before the question "what if it were another one" replaces it.
+    public static void TestAReplacedDrawHasItsOwnCost()
+    {
+        int Cost(string drawn, string named, string board = null)
+        {
+            var g = Position(0, out var power, 20);
+            foreach (var c in g.Player1.DeckZone.ToArray()) { g.Player1.DeckZone.Remove(c); g.Player1.SetasideZone.Add(c); Entity.FromCard(g.Player1, Cards.FromId(drawn), zone: g.Player1.DeckZone); }
+            if (board != null) Board(g, true, board);
+            for (int i = 0; i < 2; i++) Entity.FromCard(g.Player1, Cards.FromId("CS2_231"), zone: g.Player1.HandZone);
+            g.AuraUpdate();
+            var before = View(g); var after = before.Apply(before.Actions.First(a => a.Source == power.Id));
+            var ids = after.DrawnSince(before); Check(ids.Length == 1, "fixture premise: one card drawn");
+            var state = after.WithDrawnCard(named, ids); state = state.WithArtificialSeed(1);
+            var card = state.Facts.Own.Hand.Single(c => c.EntityId == ids[0]); Check(card.CardId == named, "the named card: " + card.CardId);
+            return card.Cost;
+        }
+        int giant = Cards.FromId("EX1_105").Cost, yeti = Cards.FromId("CS2_182").Cost, fireball = Cards.FromId("CS2_029").Cost;
+        Check(Cost("CS2_182", "EX1_105") == giant - 2, "Mountain Giant costs 1 less for each other card: " + Cost("CS2_182", "EX1_105"));
+        Check(Cost("EX1_105", "CS2_182") == yeti, "a Yeti keeps nothing of the Giant it replaces: " + Cost("EX1_105", "CS2_182"));
+        Check(Cost("CS2_182", "CS2_029", "EX1_608") == fireball - 1, "Sorcerer's Apprentice: " + Cost("CS2_182", "CS2_029", "EX1_608"));
+        Check(Cost("CS2_029", "CS2_182", "EX1_608") == yeti, "a minion after a cheaper spell: " + Cost("CS2_029", "CS2_182", "EX1_608"));
     }
     public static void TestDrawIsWeighedAgainstItsRisk()
     {

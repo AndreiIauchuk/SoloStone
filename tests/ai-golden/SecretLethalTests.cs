@@ -50,14 +50,35 @@ public static class SecretLethalTests
         var g = Position("EX1_594", 2, "CS2_179"); g.Player1.Hero.Damage = 25; Board(g, false, "CS2_162", true); Board(g, false, "CS2_120", true);
         CheckPlan(g, false, "EX1_594", "EX1_594", "CS2_029", "CS2_029");
     }
+    // A turn that some reply punishes has a score far below zero, which was read as a finished game.
+    public static void TestLastHitIsAddedInDangerToo()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var decks = new[] { new PopulationDeck("mage", CardClass.MAGE, new[] { "EX1_295", "EX1_295", "EX1_289", "EX1_287", "CS2_029", "CS2_029" }) };
+        NpcWorldHooks.ClassicPopulation = () => decks;
+        try {
+            var job = new TurnPlannerJob(View(ExactLethalWithABigBoard()), InfiniteStatsTests.Elite(), Aggressive, 71, InfiniteStatsTests.Elite().Budget.PlanNodes, null); Run(job);
+            var beam = (TurnBeam)typeof(TurnPlannerJob).GetField("beam", hidden).GetValue(job);
+            int Added(TurnLine win, double value, double? survival)
+            {
+                var best = new TurnLine { Actions = win.Actions.Take(win.Actions.Count - 1).ToList(), Value = value, Survival = survival };
+                return ((TurnLine)typeof(TurnPlannerJob).GetMethod("ExtendWithFinalHit", hidden).Invoke(job, new object[] { best })).Actions.Count - best.Actions.Count;
+            }
+            var stopped = beam.ScoredLeaves.Where(n => n.UnverifiedWin && n.Actions.Count > 0 && Added(n, 0, null) == 1).ToArray();
+            Check(stopped.Length > 0, "fixture premise: the last hit is added to a safe turn");
+            Check(stopped.All(n => Added(n, -999965, .07) == 1), "the last hit is added to a turn in danger");
+            Check(stopped.All(n => Added(n, 1000000, null) == 0), "a won turn stays as it is");
+        } finally { NpcWorldHooks.ClassicPopulation = null; }
+    }
     // The whole turn: 4 + 3 + 5 + 2 damage against 14 health.
-    public static void TestExactLethalWithABigBoardKeepsItsLastHit()
+    public static void TestExactLethalWithABigBoardKeepsItsLastHit() => CheckAllAttack(ExactLethalWithABigBoard());
+    private static Game ExactLethalWithABigBoard()
     {
         var g = Position("EX1_289", 14, "CS2_182", "CS2_124", "EX1_399", "CS2_171");
         foreach (var m in g.Player1.BoardZone) if (m.Card.Id == "EX1_399") m.AttackDamage = 5; else if (m.Card.Id == "CS2_171") m.AttackDamage = 2;
         Board(g, true, "CS2_182"); Board(g, true, "CS2_187");
         foreach (var id in new[] { "EX1_534", "EX1_617", "EX1_538", "CS2_119" }) Entity.FromCard(g.Player1, Cards.FromId(id), zone: g.Player1.HandZone);
         for (int i = 0; i < 7; i++) Entity.FromCard(g.Player2, Cards.FromId("CS2_182"), zone: g.Player2.HandZone);
-        CheckAllAttack(g);
+        return g;
     }
 }

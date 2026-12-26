@@ -15,7 +15,7 @@ public static class MissedHitTests
         g.Player1.BaseMana = 10; g.Player1.UsedMana = 0; g.Player2.BaseMana = 9;
         g.Player1.Hero.Damage = 15; g.Player2.Hero.Damage = 9;
         Board(g, true, "EX1_008", true); Board(g, true, "EX1_284", true); Board(g, true, "EX1_tk11", true); Board(g, true, "EX1_284", true);
-        Board(g, false, "EX1_110").Damage = 2; Board(g, false, "EX1_573"); Board(g, false, "EX1_573t"); Board(g, false, "EX1_573t");
+        var cairne = Board(g, false, "EX1_110"); cairne.HasTaunt = false; cairne.AttackDamage = 4; cairne.BaseHealth = 5; cairne.Damage = 2; Board(g, false, "EX1_573"); Board(g, false, "EX1_573t"); Board(g, false, "EX1_573t");
         foreach (var id in new[] { "EX1_067", "CS2_042", "CS2_045", "EX1_258", "EX1_238" }) Entity.FromCard(g.Player1, Cards.FromId(id), zone: g.Player1.HandZone);
         return g;
     }
@@ -35,6 +35,7 @@ public static class MissedHitTests
                 }
             }
             Check(ended, "the turn never ends: " + text);
+            Check(!state.Facts.Opponent.Board.Any(c => c.Taunt), "fixture premise: no Taunt is left in the way: " + text);
             var missed = state.Actions.Where(a => a.Type == PlayerTaskType.MINION_ATTACK && a.Target == g.Player2.Hero.Id).ToArray();
             Check(missed.Length == 0, "the turn ends with a free hit left: " + string.Join(",", missed.Select(a => a.ToString())) + " after " + text);
         }

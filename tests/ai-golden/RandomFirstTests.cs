@@ -71,6 +71,18 @@ public static class RandomFirstTests
         var shot = Hand(g, "EX1_617");
         CheckOrder(g, false, raptor.Id, shot.Id);
     }
+    // A Discover played before the attacks opens a choice, and the attacks behind it would be lost.
+    public static void TestAPlayThatOpensAChoiceStaysBehindTheAttacks()
+    {
+        var g = Fixture(CardClass.MAGE, CardClass.PALADIN); var wisp = Board(g, true, "CS2_231", true); Board(g, false, "CS2_182");
+        var missiles = Hand(g, "EX1_277"); var discover = Hand(g, "UNG_941"); var root = View(g); int hero = g.Player2.Hero.Id;
+        var attack = root.Actions.First(a => a.Source == wisp.Id && a.Target == hero); var state = root.Apply(attack);
+        var roll = state.Actions.First(a => a.Source == missiles.Id); state = state.Apply(roll);
+        var play = state.Actions.First(a => a.Source == discover.Id); Check(state.Apply(play).HasPendingChoice, "fixture premise: a choice opens");
+        var line = new[] { attack, roll, play }; Check(RollOrder.Applies(root.Facts, line), "fixture premise: the order is compared");
+        var order = new RollOrder(root, line, s => s.Facts.Opponent.EffectiveLife); while (order.Step()) {}
+        Check(ReferenceEquals(order.Line, line), "the order changed to " + string.Join(";", order.Line));
+    }
     // Nothing random: the searched order stays, and no attack is chosen again.
     public static void TestLineWithoutARollKeepsItsOrder()
     {
