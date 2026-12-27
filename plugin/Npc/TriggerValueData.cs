@@ -201,7 +201,7 @@ RLK_824|OwnMinion|NoEffect|0|
 RLK_827|HeroAttack|Priced|0.5|0,0,0,0,0,0,0,0,0,0,-1,-6,-4,0,0,0,0,0,0,0
 RLK_913|SelfAttack|Partial|0.333|1,3,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 RLK_924|OwnMinion|Priced|0.556|0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-RLK_970|OwnMinion|Error|0|
+RLK_970|OwnMinion|Priced|1|0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 SCH_126|OwnMinion|Priced|1|0,1,1.444,1.444,-0.111,0,0.111,0,0,0,0,0,0,0,0,0,0,0,0,0
 SCH_135|SelfAttack|Partial|0.333|0,0,3,0,0,0,0,0,0,0,-1,-6,-4,0,0,0,0,0,0,0
 SCH_276|SelfAttack|NoEffect|0|

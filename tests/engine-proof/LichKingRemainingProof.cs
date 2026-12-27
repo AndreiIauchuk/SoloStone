@@ -38,6 +38,7 @@ internal static class LichKingRemainingProof
         Bonelord();
         DevourerAndTroll();
         SuppliesAndDiscount();
+        Rancher();
         Console.WriteLine("PASS Lich King remaining selected native effects");
     }
 
@@ -209,6 +210,20 @@ internal static class LichKingRemainingProof
         before=p.Opponent.Hero.Health;
         Kill(game,troll);
         Check(p.Opponent.Hero.Health==before-6,"Scourge Troll doubles granted deathrattle");
+    }
+
+    // The minion that is being played is in no zone yet when the trigger is checked.
+    private static void Rancher()
+    {
+        var game=Fixture();var p=game.Player1;
+        var rancher=(Minion)Play(game,p,"RLK_970");
+        Check(rancher.AttackDamage==rancher.Card[GameTag.ATK]&&rancher.Health==rancher.Card[GameTag.HEALTH],"Hawkstrider Rancher does not buff itself");
+        var summoned=Summon(p,"CS2_182");
+        Check(summoned.AttackDamage==4&&summoned.Health==5,"Hawkstrider Rancher ignores a summoned minion");
+        var yeti=(Minion)Play(game,p,"CS2_182");
+        Check(yeti.AttackDamage==5&&yeti.Health==6,"Hawkstrider Rancher gives a played minion +1/+1");
+        Kill(game,yeti);
+        Check(p.BoardZone.Count(m=>m.Card.Id=="RLK_970t")==1,"the played minion leaves a Hawkstrider behind");
     }
 
     private static void SuppliesAndDiscount()

@@ -69,7 +69,7 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
    R(r,85642,"RLK_955e",card=>Enchant(card,Effects.Attack_N(2),Effects.Health_N(2)));
    R(r,85651,"RLK_957",card=>Death(card,new CustomTask((g,c,s,t,k)=>{var ally=Pick(g,c.BoardZone.Interactable.Where(m=>Alive(m)&&m.Card.IsRace(Race.UNDEAD)));if(ally!=null)Buff(g,s,ally,"RLK_957e");})));
    R(r,86558,"RLK_957e",card=>Enchant(card,Effects.Attack_N(2),Effects.Health_N(1)));
-   R(r,87301,"RLK_970",card=>Triggered(card,TriggerType.PLAY_MINION,TriggerSource.MINIONS_EXCEPT_SELF,new CustomTask((g,c,s,t,k)=>{var played=t as Minion??g.CurrentEventData?.EventSource as Minion;if(Alive(played))Buff(g,s,played,"RLK_970e");})));
+   R(r,87301,"RLK_970",card=>Triggered(card,TriggerType.PLAY_MINION,TriggerSource.MINIONS,new CustomTask((g,c,s,t,k)=>{var played=t as Minion??g.CurrentEventData?.EventSource as Minion;if(Alive(played))Buff(g,s,played,"RLK_970e");})));
    R(r,87302,"RLK_970e",card=>card.Power=new Power{Enchant=new Enchant(Effects.Attack_N(1),Effects.Health_N(1)),DeathrattleTask=new SummonTask("RLK_970t")});
    R(r,87303,"RLK_970t");
    R(r,90325,"NX2_032",card=>Death(card,new CustomTask((g,c,s,t,k)=>{int amount=c.RemainingMana;if(amount<=0)return;Generic.SpendMana(c,(IPlayable)s,amount);if(!c.BoardZone.IsFull)new SummonTask("RLK_018t",Math.Min(amount,c.BoardZone.FreeSpace)).Process(g,c,s,t,k);})));
