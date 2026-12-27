@@ -27,5 +27,10 @@ namespace SabberStoneCore.Actions
             : source.Controller.CurrentSpellPower;
         public static int Amount(IPlayable source, int amount) => DamageArithmetic.Double(DamageArithmetic.Add(amount, Bonus(source)),
             source.Controller.ControllerAuraEffects[GameTag.SPELLPOWER_DOUBLE]);
+
+        internal static int SifDisplay(IPlayable p) =>
+            1 + p.Game.HistoryFacts.Query.Casts()
+                .Where(f => f.ControllerId == p.Controller.Id && f.Outcome == HistoryCastOutcome.Completed && f.SpellSchool > 0)
+                .Select(f => f.SpellSchool).Distinct().Count();
     }
 }

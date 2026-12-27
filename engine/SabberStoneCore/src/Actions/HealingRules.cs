@@ -55,7 +55,7 @@ namespace SabberStoneCore.Actions
             var recipients = targets.Where(t => t != null).ToArray();
             if (recipients.Length == 0) return;
             var owner = modifiers ?? source.Controller;
-            var grants = owner.AppliedEnchantments?.Where(e => e.Card.Id == "CATA_301e").ToArray()
+            var grants = owner.AppliedEnchantments?.Where(e => e.Card.Id == "CATA_301e" || e.Card.Id == "YOG_300e").ToArray()
                 ?? Array.Empty<Enchantment>();
             bool converted = owner.RestoreToDamage || grants.Length > 0;
             // Snapshot and consume before any recipient reactions; prevented/full-health attempts still consume.

@@ -323,7 +323,6 @@ namespace SabberStoneCore.Model.Entities
 		{
 
             using var historyActivation = Game.Facts.Activation(this,activation,source,out var historyCast);
-			if (activation == PowerActivation.POWER && Game.LegacyChoiceResolution && (source ?? this).Card.Id == "TRL_343") return;
 			if (ChooseOne)
 			{
 				if (Actions.Generic.UsesChooseBoth(this)
@@ -333,10 +332,11 @@ namespace SabberStoneCore.Model.Entities
 				    && !Card.Id.Equals("AT_042")	// OG_044c, using choose one 0 option
 					&& !Card.Id.Equals("UNG_101")	// UNG_101t3
 					&& !Card.Id.Equals("ICC_051")	// ICC_051t3
-					&& !Card.Id.Equals("ICC_047"))	// using choose one 0 option
+					&& !Card.Id.Equals("ICC_047") && Card.Id != "YOG_529")	// using choose one 0 option
 				{
-					ChooseOnePlayables[0].ActivateTask(activation, target, chooseOne, this, fromDeath);
-					ChooseOnePlayables[1].ActivateTask(activation, target, chooseOne, this, fromDeath);
+					IPlayable[] options = Loader.ChooseOneOptions.CombinedOrder(Card, ChooseOnePlayables);
+					options[0].ActivateTask(activation, target, chooseOne, this, fromDeath);
+					options[1].ActivateTask(activation, target, chooseOne, this, fromDeath);
 					return;
 				}
 

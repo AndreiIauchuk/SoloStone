@@ -181,18 +181,12 @@ internal static class BtReviewProof
 
     private static void PoolsAndTransforms()
     {
-        foreach (bool legacy in new[] { true, false })
-        {
-            var replay = new Game(new GameConfig { FormatType = FormatType.FT_WILD, PoolFormat = GenerationFormat.Wild,
-                LegacyPoolReplay = legacy, UnversionedRandomPoolReplay = !legacy });
-            var pool = Cards.RandomPool(replay);
-            var dh = pool.ClassAndNeutral(CardClass.DEMONHUNTER).Where(c => c.Class == CardClass.DEMONHUNTER).ToArray();
-            Check(pool.Legacy && dh.Length == 110 && dh.Any(c => c.Id == "BT_175") && !dh.Any(c => c.Id == "BT_922"),
-                "both legacy replay modes retain pre-wave Demon Hunter membership");
-        }
         var game = NewGame(CardClass.SHAMAN);
+        var pool = Cards.RandomPool(game, PoolDestination.Hand);
         Check(Cards.RandomPool(game, PoolDestination.Hand).ClassOnly(CardClass.DEMONHUNTER)
             .Any(c => c.Id == "BT_922"), "modern Wild still generates Umberwing");
+        Check(!Cards.RandomPool(game, PoolDestination.Hand).ClassOnly(CardClass.DEMONHUNTER)
+            .Any(c => c.Id == "BAR_891"), "modern Wild stays closed to Fury until Wave 12 admission");
         var p = game.Player1;
         var soldier = Entity.FromCard(p, Cards.FromId("CATA_565t"));
         HeraldRules.ConfigureSummon(soldier, 2);

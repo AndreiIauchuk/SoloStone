@@ -21,13 +21,7 @@ public static class ReplyModel
         IEnumerable<string> publiclyPlayed = null, int replyNodes = -1, int samples = -1) => new ReplyJob(leaf, profile, seed, evaluator, publiclyPlayed, replyNodes, samples);
     internal static (FairBotState Actual, FairBotState Policy) SampleRoots(FairBotState ended, HandSample sample,
         int seed, bool keepDeckOrder, bool searchPolicy = false)
-    {
-        var determinized = ended.Determinize(sample.Cards, seed);
-        var actual = determinized.ForReply(keepDeckOrder: keepDeckOrder);
-        var policy = searchPolicy && ended.HasOwnSecrets
-            ? determinized.ForReply(sampleSecrets: true, keepDeckOrder: keepDeckOrder) : null;
-        return (actual, policy);
-    }
+        => ended.SampleReplyRoots(sample.Cards, seed, keepDeckOrder, searchPolicy);
     internal static double Blend(IEnumerable<KeyValuePair<double, double>> outcomes, double beta)
     {
         var sorted = outcomes.OrderBy(p => p.Key).ToArray(); double mass = sorted.Sum(p => p.Value);
@@ -170,7 +164,7 @@ public sealed class ReplyJob : INodeJob
                     return;
                 }
                 double actualScore = GoldenAblation.LegacyEval ? -actualReply.Evaluate()
-                    : evaluator.ReplyValue(actualReply.Facts, facts, actualReply.ForReplyHand(facts));
+                    : evaluator.ReplyValue(actualReply.Facts, facts, actualReply.ForReplyHand(facts), actualReply.ForReplySecrets(facts));
                 var line = actualWitness.ToArray(); actualLine = null;
                 sampleRoot = actualRoot;
                 ScoreSample(actualScore, line, actualReply);
@@ -186,7 +180,7 @@ public sealed class ReplyJob : INodeJob
                 actualRoot = roots.Policy != null ? roots.Actual : null;
                 sampleRoot = roots.Policy ?? roots.Actual;
                 beam = GoldenAblation.LegacyEval ? new TurnBeam(sampleRoot, s => s.Evaluate(), replyNodes, ReplyModel.BeamWidth, true)
-                    : new TurnBeam(sampleRoot, s => -evaluator.ReplyValue(s.Facts, facts, s.ForReplyHand(facts)), replyNodes, ReplyModel.BeamWidth, true,
+                    : new TurnBeam(sampleRoot, s => -evaluator.ReplyValue(s.Facts, facts, s.ForReplyHand(facts), s.ForReplySecrets(facts)), replyNodes, ReplyModel.BeamWidth, true,
                         prune: profile.Budget.Brain != null && profile.Budget.Brain.Prune);
                 beam.SettleFallback = profile.Fixes.On("settle-fallback");
                 return;
@@ -218,7 +212,7 @@ public sealed class ReplyJob : INodeJob
         // contribute only to Survival; independent holdouts measure random danger without the optimized roll.
         sampleValue = Math.Abs(score) >= 999000
             ? state != null && !GoldenAblation.LegacyEval
-                ? evaluator.ReplyValue(state.Facts, facts, state.ForReplyHand(facts), terminal: false)
+                ? evaluator.ReplyValue(state.Facts, facts, state.ForReplyHand(facts), state.ForReplySecrets(facts), terminal: false)
                 : uncertainValue
             : score;
         if (score <= -999000 && line != null && line.Count > 0) {

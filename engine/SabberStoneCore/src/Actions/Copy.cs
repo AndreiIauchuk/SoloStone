@@ -208,7 +208,11 @@ namespace SabberStoneCore.Actions
 				copiedEntity.NativeTags.Add(GameTag.DISPLAYED_CREATOR, creator.Id);
 			}
 
-            if (sourceZone == Zone.PLAY && targetZone == Zone.PLAY) OldGodRules.CopyState(source,copiedEntity);
+            if (sourceZone == Zone.PLAY && targetZone == Zone.PLAY)
+            {
+                OldGodRules.CopyState(source,copiedEntity);
+                TitanRules.CopyState(source as Minion,copiedEntity as Minion);
+            }
             ObjectiveRules.CopyComposition(source, copiedEntity);
             if (copyEnchantments) PayloadRules.CopyState(source, copiedEntity, targetZone == Zone.HAND);
             else if ((sourceZone == Zone.GRAVEYARD || resummonHeraldFactor > 0) && targetZone == Zone.PLAY)

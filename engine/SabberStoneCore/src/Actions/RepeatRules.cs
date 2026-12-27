@@ -14,8 +14,10 @@ namespace SabberStoneCore.Actions
         internal const GameTag Remaining = (GameTag)32100, PrimaryDone = (GameTag)32101,
             TargetDefinition = (GameTag)32102, ChooseBoth = (GameTag)32108, Payload = (GameTag)32103, Charge = (GameTag)32104;
         public const GameTag OneCost = (GameTag)32105, OtherClass = (GameTag)32106;
+        public const GameTag ArcaneSpell = (GameTag)32128;
+        public const GameTag RommathUsed = (GameTag)32129;
         public const GameTag PlayedCost = (GameTag)32107;
-        public static bool IsInternalTag(GameTag tag) => (int)tag >= 32100 && (int)tag <= 32123;
+        public static bool IsInternalTag(GameTag tag) => (int)tag >= 32100 && (int)tag <= 32129;
 
         private const GameTag PowerSource = (GameTag)32112, PowerRemaining = (GameTag)32113,
             PowerTarget = (GameTag)32114, PowerTargetDefinition = (GameTag)32115, PowerChoice = (GameTag)32116,
@@ -111,7 +113,7 @@ namespace SabberStoneCore.Actions
             return card.Controller.BoardZone.FirstOrDefault(m => !m.IsSilenced && !m.IsDormant && !m.ToBeDestroyed &&
                 (m.Card.Id == "TIME_852t1" && card.Card[GameTag.SPELL_SCHOOL] == 1
                     && card.Controller.BoardZone.Any(dragon => dragon != m && dragon.Card.IsRace(Race.DRAGON) && !dragon.IsDormant && !dragon.ToBeDestroyed)
-                || Sources.TryGetValue(m.Card.AssetId,out var kind) && (kind == OneCost && cost == 1 || kind == OtherClass && other)))?.Id ?? 0;
+                || Sources.TryGetValue(m.Card.AssetId,out var kind) && (kind == OneCost && cost == 1 || kind == OtherClass && other || kind == ArcaneSpell && card.Card[GameTag.SPELL_SCHOOL] == 1)))?.Id ?? 0;
         }
 
         // A live repeat source grants a cast at the witnessed target, including a victim

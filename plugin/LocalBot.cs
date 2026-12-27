@@ -81,7 +81,7 @@ public static class LocalBot
             return DamageScore(target, enemy, 1) - 8;
         }
 #if ENGINE_SOURCE
-        if (task is ActivateOldGodTask) return 30;
+        if (task is ActivateOldGodTask || task is ActivateTitanTask) return 30;
         if (task.PlayerTaskType == PlayerTaskType.ACTIVATE_LOCATION)
         {
             if (id == "TLC_446t1") return 45.0 - task.ActionTarget.Cost;
@@ -104,7 +104,7 @@ public static class LocalBot
             return 16.0 + (long)boardObject.Durability * 4;
 #endif
         if (task.PlayerTaskType != PlayerTaskType.PLAY_CARD) return -1000;
-        if (id == "CS2_089") return HealScore(bot, target, enemy, 6);
+        if (id == "CS2_089" || id == "VAN_CS2_089") return HealScore(bot, target ?? bot.Hero, target != null && enemy, target == null ? 8 : 6);
         if (id == "EX1_354") return HealScore(bot, target, enemy, 8, 18);
         if (id == "CS2_094") return enemy ? DamageScore(target, true, 3) + 12 : -11000;
         if (id == "CS2_087") return !enemy && target is Minion ? 24.0 + target.AttackDamage : -11000;

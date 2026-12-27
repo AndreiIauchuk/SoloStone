@@ -11,71 +11,189 @@ using MiniJSON;
 // One BOARD_ACTOR_INVARIANT episode = a stretch of drained samples where a board actor differs from the engine. A bare
 // failed/recovered pair cannot tell a 3 s animation lag from a fault that stayed: every episode ends in exactly one of
 // recovered, ended-unrecovered (match over or replaced first) or, while it lasts, persisting. No Unity types.
+// An episode's Seconds measures whole-board drained settlement (episode start -> confirming drained sample). Actor
+// absence is tracked separately: absence faults (':missing'/':hidden') may resolve while presentation is still busy,
+// and a later busy animation cascade must not inflate them. ActorSeconds is additive and never replaces Seconds.
 internal sealed class BoardActorFaultEvent
 {
     internal string Status, Match, Faults;
     internal int Frames;
     internal float Seconds;
+    // Total time within this episode when at least one flagged actor was missing or hidden.
+    internal float ActorSeconds;
+
+    internal string Format(int frame) =>
+        "BOARD_ACTOR_INVARIANT match=" + Match + " frame=" + frame + " status=" + Status + " episodeFrames=" + Frames
+        + " episodeSeconds=" + Seconds.ToString("0.0", CultureInfo.InvariantCulture)
+        + " actorAbsenceSeconds=" + ActorSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " differences=" + Faults;
 }
 internal sealed class BoardActorFaultTracker
 {
     internal const float PersistSeconds = 5f;
-    private string match, faults;
+    private const string BoardActorMark = ":boardActor:";
+    private string faults, lastLiveFaults;
     private int sinceFrame;
     private float sinceTime;
     private bool persistLogged;
+    private bool absenceOpen;
+    private float absenceSinceTime, actorSeconds;
+    private string currentMatch;
     internal int Episodes, Recovered, Unrecovered, Persisting, Changes;
-    internal float LongestRecoveredSeconds;
+    internal float LongestRecoveredSeconds, LongestActorAbsenceSeconds;
     internal bool Active => faults != null;
 
     // Called with every view sample. `drained` = no client queue blocker (only then is a board difference a verdict);
-    // `matchOver` = terminal engine or no longer in gameplay. Returns the line to log now, if any.
-    internal BoardActorFaultEvent Observe(string matchId, bool drained, bool matchOver, string current, int frame, float time)
+    // `matchOver` = terminal engine or no longer in gameplay. `liveActor`, when given, reports the live actor state the
+    // client shows right now for (playerId, entityId) — consulted only while presentation is busy, where the drained
+    // fault string is stale. A match transition can produce an event for each match.
+    internal (BoardActorFaultEvent Ended, BoardActorFaultEvent Sample) Observe(
+        string matchId, bool drained, bool matchOver, string current, int frame, float time,
+        Func<int, int, TestControlProtocol.BoardActorState> liveActor = null)
     {
-        if (faults != null && (matchOver || matchId != match))
+        bool matchChanged = matchId != currentMatch;
+        BoardActorFaultEvent ended = null;
+        if (faults != null && (matchOver || matchChanged))
         {
-            var ended = Event("ended-unrecovered", frame, time);
-            Unrecovered++; faults = null; match = null;
-            return ended;
+            UpdateAbsence(null, time);
+            ended = Event("ended-unrecovered", frame, time);
+            Unrecovered++; faults = null; lastLiveFaults = null;
         }
-        if (matchOver) return null;
+        if (matchChanged) { currentMatch = matchId; ResetScoreboard(); }
+        return (ended, matchOver ? null : ObserveSample(drained, current, frame, time, liveActor));
+    }
+
+    private BoardActorFaultEvent ObserveSample(bool drained, string current, int frame, float time,
+        Func<int, int, TestControlProtocol.BoardActorState> liveActor)
+    {
         if (!drained)
         {
-            if (faults == null || persistLogged || time - sinceTime < PersistSeconds) return null;
+            if (faults == null) return null;
+            string live;
+            if (liveActor != null)
+            {
+                live = VisibleFaults(liveActor);
+                lastLiveFaults = live;
+                UpdateAbsence(live, time);
+            }
+            else live = lastLiveFaults;
+            if (live == null || persistLogged || time - sinceTime < PersistSeconds) return null;
             persistLogged = true; Persisting++;
-            return Event("persisting", frame, time);
+            var persisting = Event("persisting", frame, time);
+            if (live != faults) persisting.Faults = live; // actors seen live: stop re-emitting resolved faults
+            return persisting;
         }
         current = string.IsNullOrEmpty(current) ? null : current;
         if (current == faults)
         {
+            lastLiveFaults = current;
+            if (faults != null) UpdateAbsence(current, time);
             if (faults == null || persistLogged || time - sinceTime < PersistSeconds) return null;
             persistLogged = true; Persisting++;
             return Event("persisting", frame, time);
         }
         if (faults == null)
         {
-            faults = current; match = matchId; sinceFrame = frame; sinceTime = time; persistLogged = false; Episodes++;
+            faults = current; lastLiveFaults = current; sinceFrame = frame; sinceTime = time; persistLogged = false;
+            actorSeconds = 0f;
+            UpdateAbsence(current, time); Episodes++;
             return Event("failed", frame, time);
         }
         if (current == null)
         {
+            UpdateAbsence(null, time);
             var recovered = Event("recovered", frame, time);
-            Recovered++; LongestRecoveredSeconds = Math.Max(LongestRecoveredSeconds, recovered.Seconds);
-            faults = null; match = null;
+            Recovered++;
+            LongestRecoveredSeconds = Math.Max(LongestRecoveredSeconds, recovered.Seconds);
+            faults = null; lastLiveFaults = null;
             return recovered;
         }
         // A different fault set inside the same episode: not a second failure and not a recovery.
-        faults = current; Changes++;
+        faults = current; lastLiveFaults = current; Changes++;
+        UpdateAbsence(current, time);
         return Event("changed", frame, time);
     }
+    private void ResetScoreboard()
+    {
+        Episodes = Recovered = Unrecovered = Persisting = Changes = 0;
+        LongestRecoveredSeconds = LongestActorAbsenceSeconds = 0f;
+    }
+    private void UpdateAbsence(string live, float time)
+    {
+        bool absent = live != null && live.Split('|').Any(IsAbsence);
+        if (absent == absenceOpen) return;
+        if (absent) absenceSinceTime = time;
+        else
+        {
+            actorSeconds += time - absenceSinceTime;
+            LongestActorAbsenceSeconds = Math.Max(LongestActorAbsenceSeconds, actorSeconds);
+        }
+        absenceOpen = absent;
+    }
+    private IEnumerable<string> Faults() => (faults ?? "").Split('|');
+    private static bool IsAbsence(string fault) =>
+        fault.EndsWith(":missing", StringComparison.Ordinal) || fault.EndsWith(":hidden", StringComparison.Ordinal);
+    // The faults that still describe reality: any board-actor mismatch now satisfied by the live visible actor is dropped.
+    private string VisibleFaults(Func<int, int, TestControlProtocol.BoardActorState> liveActor)
+    {
+        string live = string.Join("|", Faults().Where(fault =>
+        {
+            var part = FaultParts(fault);
+            return part.id == 0 || !ResolvedLive(liveActor(part.player, part.id), part.detail);
+        }));
+        return live.Length == 0 ? null : live;
+    }
+    private static (int player, int id, string detail) FaultParts(string fault)
+    {
+        if (fault == null || !fault.StartsWith("player", StringComparison.Ordinal)) return (-1, 0, null);
+        int mark = fault.IndexOf(BoardActorMark, 6, StringComparison.Ordinal);
+        if (mark <= 6 || !int.TryParse(fault.Substring(6, mark - 6), NumberStyles.None, CultureInfo.InvariantCulture, out int player))
+            return (-1, 0, null);
+        int start = mark + BoardActorMark.Length;
+        int end = fault.IndexOf(':', start);
+        if (end < 0 || !int.TryParse(fault.Substring(start, end - start), NumberStyles.None, CultureInfo.InvariantCulture, out int id) || id == 0)
+            return (-1, 0, null);
+        return (player, id, fault.Substring(end + 1));
+    }
+    private static bool ResolvedLive(TestControlProtocol.BoardActorState actor, string detail)
+    {
+        if (actor == null || !actor.Visible) return false;
+        if (detail == "missing" || detail == "hidden") return true;
+        if (detail.StartsWith("card:", StringComparison.Ordinal))
+            return ExpectedAfter(detail, out string expected) && actor.CardId == expected;
+        if (detail.StartsWith("position:", StringComparison.Ordinal))
+            return ExpectedIntAfter(detail, out int expected) && actor.Position == expected;
+        if (detail.StartsWith("attack:", StringComparison.Ordinal))
+            return ExpectedIntAfter(detail, out int expected) && actor.Attack == expected;
+        if (detail.StartsWith("health:", StringComparison.Ordinal))
+            return ExpectedIntAfter(detail, out int expected) && actor.Health == expected;
+        return false;
+    }
+    private static bool ExpectedAfter(string detail, out string expected)
+    {
+        int colon = detail.IndexOf(':');
+        int sep = colon < 0 ? -1 : detail.IndexOf("!=", colon + 1, StringComparison.Ordinal);
+        if (sep < 0) { expected = null; return false; }
+        expected = detail.Substring(sep + 2);
+        return true;
+    }
+    private static bool ExpectedIntAfter(string detail, out int expected)
+    {
+        expected = 0;
+        return ExpectedAfter(detail, out string raw)
+            && int.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out expected);
+    }
     private BoardActorFaultEvent Event(string status, int frame, float time) => new BoardActorFaultEvent {
-        Status = status, Match = match, Faults = faults, Frames = frame - sinceFrame, Seconds = time - sinceTime };
+        Status = status, Match = currentMatch, Faults = faults, Frames = frame - sinceFrame, Seconds = time - sinceTime,
+        ActorSeconds = ActorAbsenceSeconds(time) };
+    private float ActorAbsenceSeconds(float time) => actorSeconds + (absenceOpen ? time - absenceSinceTime : 0f);
     // Whole-match totals for the state/report: unrecovered must be zero in a healthy playtest.
     internal string Summary(int frame, float time) =>
         "episodes=" + Episodes + " recovered=" + Recovered + " changed=" + Changes + " unrecovered=" + Unrecovered
         + " persisting=" + Persisting + " longestRecoveredSeconds=" + LongestRecoveredSeconds.ToString("0.0", CultureInfo.InvariantCulture)
+        + " longestActorAbsenceSeconds=" + LongestActorAbsenceSeconds.ToString("0.0", CultureInfo.InvariantCulture)
         + (faults == null ? " active=false" : " active=true activeFrames=" + (frame - sinceFrame) + " activeSeconds="
-            + (time - sinceTime).ToString("0.0", CultureInfo.InvariantCulture));
+            + (time - sinceTime).ToString("0.0", CultureInfo.InvariantCulture)
+            + " actorAbsenceSeconds=" + ActorAbsenceSeconds(time).ToString("0.0", CultureInfo.InvariantCulture));
 }
 
 // No Unity/client types: the test-control suite compiles its request validation (tests/test-control/extract_protocol.py),
@@ -104,6 +222,7 @@ internal static class TestControlProtocol
         internal string CardId;
         internal int Position, Attack, Health;
         internal bool Present, Live, Shown;
+        internal bool Visible => Present && Live && Shown;
     }
 
     internal static IEnumerable<string> BoardDifferences(int player, int id, BoardActorState expected, BoardActorState actual)
@@ -229,7 +348,7 @@ internal sealed class ControlRequest
         || Command == "craft-token-grant" || Command == "collection-jump" || Command == "gold-grant" || Command == "shop-quantity-type"
         || Command == "clipboard-set" || Command == "collection-paste-check" || Command == "cash-in-rank"
 #if !SOLOSTONE_RELEASE
-        || Command == "sandbox-stage"
+        || Command == "sandbox-stage" || Command == "adventure-stage" || Command == "shop-scroll"
 #endif
         ;
     // Human emotes the native emote menu offers (EmoteType names); test-control plays them through the native option.
@@ -248,6 +367,10 @@ internal sealed class ControlRequest
             case "hello": extras = "runId token"; Text("runId"); Text("token"); break;
             case "state": case "export-card-db": case "shop-catalog": case "export-cardbacks": case "export-coins": case "npc-cardbacks": case "cosmetics-state":
             case "achievements-state": case "save-catalog": case "pet-database": case "ladder-season-status": extras = ""; break;
+#if !SOLOSTONE_RELEASE
+            case "shop-perf": extras = "reset"; if (Has("reset")) Integer("reset", 0, 1); break;
+            case "shop-scroll": extras = "percent snap"; Integer("percent", 0, 100); if (Has("snap")) Integer("snap", 0, 1); break;
+#endif
             // Lab builds only: cash in the active format's season (the same atomic transaction the Options plank runs).
             case "cash-in-rank":
                 extras = "format";
@@ -311,6 +434,32 @@ internal sealed class ControlRequest
             // scenario is DebugScenario key=value lines (plugin/Npc/DebugScenario.cs); the full grammar is parsed on the
             // main thread against the live card db, so the wire check only bounds shape and size.
             case "sandbox-stage": extras = "matchId scenario"; Text("matchId"); ScenarioText(); break;
+            case "adventure-stage":
+                extras = "mode difficulty action chapter hero heroPower starterDeck signatureTreasure round boss bossHealth tavern unlockAll seed passives addCards removeSlots enchantSlots nextBossBonusMana nextBossExtraDraws tavernId vip matchSeed grantFeats";
+                if (Has("action") && Text("action") is not ("stage" or "retire" or "clear-chapter" or "unlock-all" or "reset"))
+                    throw new FormatException("Invalid adventure action");
+                if (Has("difficulty") && Text("difficulty") is not ("normal" or "heroic"))
+                    throw new FormatException("Invalid adventure difficulty");
+                foreach (string key in new[] { "mode", "chapter", "hero", "heroPower", "starterDeck", "signatureTreasure", "boss", "tavernId" })
+                    if (Has(key) && Text(key, 64).Any(c => !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+                        || c >= '0' && c <= '9' || c == '_' || c == '-')))
+                        throw new FormatException("Invalid adventure ID: " + key);
+                if (Has("round")) Integer("round", 1, 12);
+                if (Has("bossHealth")) Integer("bossHealth", 1, 500);
+                if (Has("tavern")) Integer("tavern", 0, 1);
+                if (Has("unlockAll")) Integer("unlockAll", 0, 1);
+                if (Has("seed")) Integer("seed");
+                if (Has("nextBossBonusMana")) Integer("nextBossBonusMana", 0, 10);
+                if (Has("nextBossExtraDraws")) Integer("nextBossExtraDraws", 0, 10);
+                if (Has("vip")) Integer("vip", 0, 1);
+                if (Has("matchSeed")) Integer("matchSeed", 1, int.MaxValue);
+                if (Has("grantFeats")) Integer("grantFeats", 0, 1);
+                if (Has("passives")) AdventureCardList("passives");
+                if (Has("addCards")) AdventureCardList("addCards");
+                if (Has("removeSlots")) AdventureSlotList("removeSlots");
+                if (Has("enchantSlots")) AdventureEnchantList("enchantSlots");
+                if (Has("action") && Text("action") == "clear-chapter") Text("chapter", 64);
+                break;
 #endif
             case "entity-drag":
                 extras = "matchId optionsId entityId target position click opposing"; Text("matchId"); Integer("optionsId", 0); Integer("entityId", 1);
@@ -470,6 +619,42 @@ internal sealed class ControlRequest
         }
     }
 
+    private static bool IsAdventureToken(string value) =>
+        value.Length > 0 && value.Length <= 64 && value.All(c =>
+            c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-');
+    private void AdventureCardList(string key)
+    {
+        string raw = Text(key, 512);
+        string[] parts = raw.Split(',');
+        if (parts.Length > 16 || parts.Any(p => !IsAdventureToken(p)))
+            throw new FormatException("Invalid adventure card list: " + key);
+    }
+    private void AdventureSlotList(string key)
+    {
+        string raw = Text(key, 256);
+        string[] parts = raw.Split(',');
+        if (parts.Length > 32) throw new FormatException("Invalid adventure slot list: " + key);
+        foreach (string p in parts)
+            if (!int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out int slotId) || slotId < 1 || slotId > 999)
+                throw new FormatException("Invalid adventure slot ID: " + key);
+    }
+    private void AdventureEnchantList(string key)
+    {
+        string raw = Text(key, 1024);
+        string[] parts = raw.Split(',');
+        if (parts.Length > 32) throw new FormatException("Invalid adventure enchantment list: " + key);
+        foreach (string p in parts)
+        {
+            int sep = p.IndexOf(':');
+            if (sep <= 0 || sep == p.Length - 1 || p.IndexOf(':', sep + 1) >= 0)
+                throw new FormatException("Invalid adventure enchantment token: " + key);
+            string slotPart = p.Substring(0, sep);
+            string cardPart = p.Substring(sep + 1);
+            if (!int.TryParse(slotPart, NumberStyles.None, CultureInfo.InvariantCulture, out int slotId)
+                || slotId < 1 || slotId > 999 || !IsAdventureToken(cardPart))
+                throw new FormatException("Invalid adventure enchantment token: " + key);
+        }
+    }
     private void ScenarioText()
     {
         string text = Text("scenario", SandboxScenarioLimit);
@@ -710,6 +895,7 @@ internal sealed class ControlTransport : IDisposable
 internal sealed class UiElement
 {
     internal string Id, Type, Label, Path, Denied, HitBy, Diag;
+    internal bool AdventureCaption;
     // Why the element is not yet stable (tween / rect / new), so a permanently moving screen can be diagnosed live.
     internal string Unstable;
     // Owning dialog text (header and body): a generic YES/OK button inherits its dialog's purpose for the denylist.
@@ -848,11 +1034,13 @@ internal static class UiRules
         "home.store", "shop.buy", "shop.ack", "shop.back", "shop.page.close", "shop.quantity.cancel", "dialog.confirm", "dialog.cancel",
         "shop.kit.use", "shop.kit.full", // #57 deck kit question (NativeShopKitText)
         "shop.amount.more", "shop.amount.less", "shop.amount.type", // Pack quantity stepper and its count (NativeShopAmountText)
-        "shop.tab.standard", "shop.tab.wild", "shop.tab.classic", "shop.tab.cosmetics", // Categories (NativeShopTabs.Ids), then their sub-tabs.
+        "shop.tab.standard", "shop.tab.wild", "shop.tab.classic", "shop.tab.cosmetics", "shop.tab.hero_skins", // Categories (NativeShopTabs.Ids), then their sub-tabs.
         "shop.tab.standard_packs", "shop.tab.standard_aggro", "shop.tab.standard_tempo", "shop.tab.standard_midrange", "shop.tab.standard_control", "shop.tab.standard_combo",
         "shop.tab.wild_packs", "shop.tab.wild_aggro", "shop.tab.wild_tempo", "shop.tab.wild_midrange", "shop.tab.wild_control", "shop.tab.wild_combo",
-        "shop.tab.classic_packs", "shop.tab.classic_decks", "shop.tab.hero_skins", "shop.tab.card_backs",
-        "shop.tab.coin_list", "shop.tab.pet_list", "shop.tab.board_list", "shop.tab.theme_list"
+        "shop.tab.classic_packs", "shop.tab.classic_decks", "shop.tab.card_backs",
+        "shop.tab.coin_list", "shop.tab.pet_list", "shop.tab.board_list", "shop.tab.theme_list",
+        "shop.tab.skins_mage_priest", "shop.tab.skins_warlock_shaman", "shop.tab.skins_druid_hunter",
+        "shop.tab.skins_paladin_rogue", "shop.tab.skins_warrior_dk", "shop.tab.skins_demon_hunter"
     };
     // Products: exactly the reserved local PMT ranges (packs, card backs, hero skins, recipes, decks) in canonical form.
     internal static bool IsLocalShopId(string id) => id != null && (LocalShopIds.Contains(id)
@@ -1052,10 +1240,16 @@ internal static class UiRules
                 || NativeHelpText.IsDialogButtonId(element.Id);
             // A pack actor's printed card text is not a commerce action (e.g. a card with "Gift" in its name).
             bool packCard = element.Pack?.ContainsKey("cardId") == true && element.Id?.StartsWith("packs.card:", StringComparison.Ordinal) == true;
+            bool adventureCaption = snapshot.Scene == "ADVENTURE" && (element.AdventureCaption
+                || element.Id?.StartsWith("adventure.book.chapter.", StringComparison.Ordinal) == true
+                    && element.Label != null && Regex.IsMatch(element.Label, @"\AGLUE_ADVENTURE_STORE_CHAPTERNUMERAL_[A-Z0-9]+_CHAPTER[0-9]+\z")
+                || element.Id is "adventure.book.back" or "adventure.crawl.back" or "adventure.chooser.back" or "adventure.hero.back" or "adventure.bonus.back"
+                    && string.Equals(element.Label, "Exit", StringComparison.OrdinalIgnoreCase));
             element.Denied = packCard ? Deny(element.Type, null, element.Id, null)
                 : gear ? Deny(null, null, element.Id, element.Label) ?? Deny(null, null, element.Id, element.Context)
                 : Deny(element.Type, reviewed && !localGoldControl ? null : element.Path, element.Id,
-                    welcome && element.Id == NativeWelcomeText.ScrollDoneId ? WelcomeScrollLabel(element.Label) : element.Label, localGoldControl)
+                    adventureCaption ? null : welcome && element.Id == NativeWelcomeText.ScrollDoneId
+                        ? WelcomeScrollLabel(element.Label) : element.Label, localGoldControl)
                 ?? (welcome || reviewedDialog ? null : Deny(null, null, element.Id, element.Context, localGoldControl));
             if (element.Label != null && element.Label.Length > MaxLabel) element.Label = element.Label.Substring(0, MaxLabel);
         }

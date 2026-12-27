@@ -57,9 +57,7 @@ namespace SabberStoneCore.Actions
             bool hasDirect = malacrassCard != null && players.Any(p => p.DeckCards.Any(card => card.IsSameCardAs(malacrassCard)) || p.HandZone.Any(card => card.Card.IsSameCardAs(malacrassCard)));
             bool hasGenerator = players.Any(p => p.DeckCards.Any(card => card.Power != null));
             if (!hasDirect
-                && (game.LegacyPoolReplay
-                    || game.UnversionedRandomPoolReplay
-                    || !hasGenerator
+                && (!hasGenerator
                     || !(game.PoolFormat == Config.GenerationFormat.Wild
                         && Loader.WildCatalog.PoolMembers(game.OfflinePools).Any(member => member.CardId == malacrass))))
                 return;
@@ -85,7 +83,10 @@ namespace SabberStoneCore.Actions
         private static GameTag OpeningSlot(int index) => (GameTag)(60000 + index);
         internal static void CaptureOpening(Game game)
         {
-            if (!CardSets.Client.Sets.TheFinsBeyondTime.RequiresOpening(game)) return;
+            if (!CardSets.Client.Sets.TheFinsBeyondTime.RequiresOpening(game) &&
+                !game.Player1.DeckCards.Concat(game.Player2.DeckCards).Any(c => c.Id == "TTN_718") &&
+                (game.OfflinePools == null || (!game.OfflinePools.Standard.Any(c=>c.CardId=="TTN_718") &&
+                    !(game.PoolFormat==SabberStoneCore.Config.GenerationFormat.Wild&&game.OfflinePools.Past.Any(c=>c.CardId=="TTN_718"))))) return;
             foreach (var owner in new[] { game.Player1, game.Player2 })
             {
                 owner[OpeningCount] = owner.HandZone.Count;

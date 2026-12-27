@@ -186,7 +186,7 @@ namespace SabberStoneCore.Actions
             }
         }
 
-        private static void RetireHiddenHandCard(IPlayable half)
+        internal static void RetireHiddenHandCard(IPlayable half)
         {
             var controller = half.Controller;
             half[ShatterRules.PrivateHandOwner] = controller.PlayerId;

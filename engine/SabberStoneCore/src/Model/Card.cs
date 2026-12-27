@@ -931,6 +931,9 @@ namespace SabberStoneCore.Model
 		/// <returns><c>true</c> if the proposed target is valid, <c>false</c> otherwise.</returns>
 		public bool TargetingRequirements(in Controller c, in ICharacter target)
 		{
+			if (Type == CardType.SPELL && target is Hero && Actions.LichKingTargetRules.BlocksHero(c))
+                return false;
+
 			if (target is Minion dormant && dormant.Untouchable)
 				return false;
 

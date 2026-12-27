@@ -23,7 +23,7 @@ namespace SabberStoneCore.Actions
             Link = (GameTag)32303, Generation = (GameTag)32304, Value = (GameTag)32305,
             Recipient = (GameTag)32306, Stored = (GameTag)32307;
         public const GameTag CopySourceController = (GameTag)32308, HeldCopyPlayed = (GameTag)32309,
-            Tracking = (GameTag)32310, OriginPlayer = (GameTag)32320;
+            Tracking = (GameTag)32310, OriginPlayer = (GameTag)32320, HeroPhaseSuccessor = (GameTag)32321;
         public const int WeaponSpell = 18055;
         public static int WeaponSpellDbfId(IPlayable weapon)
         {
@@ -58,7 +58,7 @@ namespace SabberStoneCore.Actions
         {
             foreach (var entry in Entries(c, GeneratedDecision)) Remove(entry);
         }
-        public static bool IsInternalTag(GameTag tag) => (int)tag >= 32300 && (int)tag <= 32320 || (int)tag >= CopyPlayHistory.TagBase;
+        public static bool IsInternalTag(GameTag tag) => (int)tag >= 32300 && (int)tag <= 32321 || (int)tag >= CopyPlayHistory.TagBase;
         internal static void ReplaceCoin(IPlayable card)
         {
             var replacement = CoinDefinition(card.Controller, card.Card);
@@ -94,7 +94,6 @@ namespace SabberStoneCore.Actions
                 if (card.Id == "JAIL_430" || card.Id == "JAIL_432" || card.Id == "JAIL_433" || card.Id == "JAIL_434") tracking |= 2;
                 if (tracking == 3) break;
                 foreach (string id in card.Entourage) pending.Push(Cards.FromId(id));
-                if (game.LegacyPoolReplay) continue;
                 var declaration = OfflinePoolDeclarations.Cards.FirstOrDefault(source => source.CardId == card.Id);
                 if (declaration == null) continue;
                 // Same over-approximating reachability walk as TheFinsBeyondTime.RequiresOpening: conditional ban
@@ -147,7 +146,8 @@ namespace SabberStoneCore.Actions
             { [Horror] = 23, ["MEND_046t"] = 23, ["TIME_704t"] = 23, ["BE_055t"] = 23, ["EDR_454t"] = 20,
               ["CATA_563e2"] = 23, ["CATA_897e3"] = 19, ["EDR_494e"] = 19, ["EDR_259e1"] = 19, ["TLC_841e"] = 19,
               ["CATA_567e"] = 19, ["EDR_491e"] = 19, ["BE_731e"] = 19, ["BE_044e"] = 23,
-              ["GIL_614e2"] = 19, ["ICC_314t1e"] = 19, [MerchantDiscard] = 19, [Shadow] = 19, ["DALA_BOSS_59t3"] = 19 };
+              ["GIL_614e2"] = 19, ["ICC_314t1e"] = 19, [MerchantDiscard] = 19, [Shadow] = 19, ["DALA_BOSS_59t3"] = 19,
+              ["TTN_717t2"] = 19, ["TTN_717t3"] = 19, ["RLK_538e"] = 19, ["RLK_540e"] = 19 };
         /// <summary>
         /// Entity an enchantment's tag 2 projects to the client when its engine tag 2 means something else (Feed Me!'s
         /// tag 2 is the meal's Attack, Overcast's a dbfId the engine keeps). Set at creation so first snapshots carry it.
@@ -157,19 +157,19 @@ namespace SabberStoneCore.Actions
         // Overcast, Hoarded Gemstone, Feed Me! (reference passed at creation) and the four grants whose engine tag 2 is a dbfId or a
         // never-written value: Ascended and Assembled name a stored copy of the card, the two Deathrattle grants name their donor minion.
         private static readonly HashSet<string> ReferenceTagCards = new HashSet<string>(StringComparer.Ordinal) {
-            "CATA_563e2", "CATA_897e3", "EDR_494e", "CATA_567e", "EDR_491e", "BE_731e", "BE_044e" };
+            "CATA_563e2", "CATA_897e3", "EDR_494e", "CATA_567e", "EDR_491e", "BE_731e", "BE_044e", "RLK_538e" };
         // Engine-defined cards whose client builder resolves tag 2 as an entity (dbf builder 19/20/23) but that do not (yet)
         // send one: their tag 2 holds a dbfId or a stat, so it is never sent. All are Wild-only legacy cards outside the offline
         // pool catalog (the native test fails when one appears there). tests/native-match/entity-text-builders.tsv
         // must list exactly these plus the declared hosts.
         private static readonly HashSet<string> MaskedEntityBuilderCards = new HashSet<string>(StringComparer.Ordinal) {
             "BOT_243e", "BT_126e", "BT_212e", "DRG_031e", "DRG_308e", "KAR_041e", "LOE_019e", "LOOT_161e",
-            "LOOT_520e", "SCH_162e", "TRL_409e", "BOTA_231e", "GILA_411e" };
+            "LOOT_520e", "SCH_162e", "TRL_409e", "BOTA_231e", "GILA_411e", "TTN_754e" };
         /// <summary>
         /// References to originals that can leave storage or move out of public view. Name them only while the viewer can see the entity.
         /// </summary>
         public static bool NamesPublicEntity(Card card) => card?.Id is "EDR_491e" or "BE_731e" or "GIL_614e2" or "ICC_314t1e"
-            or MerchantDiscard or Shadow or "DALA_BOSS_59t3";
+            or MerchantDiscard or Shadow or "DALA_BOSS_59t3" or "TTN_717t2" or "TTN_717t3" or "RLK_538e";
         public static bool MasksReference(Card card) => card != null && MaskedEntityBuilderCards.Contains(card.Id);
         public static IReadOnlyCollection<string> MaskedEntityBuilderCardIds => MaskedEntityBuilderCards;
         public static bool ReferencesEntity(Card card, GameTag tag) =>

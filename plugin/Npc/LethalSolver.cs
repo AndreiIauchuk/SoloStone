@@ -339,7 +339,7 @@ public sealed class LethalJob : INodeJob
         }
         if (action.Type == PlayerTaskType.HERO_POWER) return 3;
 #if ENGINE_SOURCE
-        if (action.Type == PlayerTaskType.ACTIVATE_LOCATION) return 3;
+        if (action.Type == PlayerTaskType.ACTIVATE_LOCATION || action.Type == PlayerTaskType.ACTIVATE_TITAN) return 3;
 #endif
         return 4;
     }

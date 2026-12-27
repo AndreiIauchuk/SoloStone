@@ -6,7 +6,7 @@ using SabberStoneCore.Enums;
 namespace SabberStoneCore.Model
 {
     public enum HistoryHealthChangeReason { Damage, Heal, Payment, Set, Replacement }
-    public enum HistoryPaymentKind { Play, HeroPower, Trade, Prepare, Other }
+    public enum HistoryPaymentKind { Play, HeroPower, Trade, Prepare, Other, Forge }
     public enum HistoryAttackOrigin { Player, Forced }
 
     // Separate from the existing transient quest DamageResolvedFact.

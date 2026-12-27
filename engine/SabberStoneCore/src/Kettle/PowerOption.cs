@@ -130,6 +130,10 @@ namespace SabberStoneCore.Kettle
 				});
 			}
 
+            foreach (PlayerTask forge in list.Where(p => p.PlayerTaskType == PlayerTaskType.FORGE_CARD))
+                result.PowerOptionList.Add(new PowerOption { OptionType = OptionType.POWER,
+                    MainOption = new PowerSubOption { EntityId = forge.Source.Id, PowerKeyword = (int)GameTag.FORGE, Targets = new List<int>() } });
+
             foreach (PlayerTask prepare in list.Where(p => p.PlayerTaskType == PlayerTaskType.PREPARE_CARD))
                 result.PowerOptionList.Add(new PowerOption { OptionType = OptionType.POWER,
                     MainOption = new PowerSubOption { EntityId = prepare.Source.Id, PowerKeyword = (int)GameTag.PREPARE } });
@@ -180,8 +184,7 @@ namespace SabberStoneCore.Kettle
 						Targets = targets.Any() ? targets.Select(p => p.ActionTarget.Id).Distinct().ToList() : null
 					}
 				};
-				if (!game.LegacyChoiceResolution)
-					AddBranches(mainOption, game.IdEntityDic[group.Key], group);
+				AddBranches(mainOption, game.IdEntityDic[group.Key], group);
 				result.PowerOptionList.Add(mainOption);
 			}
 
@@ -191,6 +194,19 @@ namespace SabberStoneCore.Kettle
                         PowerKeyword = Actions.QuestRules.IsRift(group.First().Source) ? 4089 : 0,
                         Targets = group.Where(task => task.ActionTarget != null).Select(task => task.ActionTarget.Id).Distinct().ToList() } });
 
+            foreach (var group in list.OfType<ActivateTitanTask>().GroupBy(t => t.Source.Id))
+            {
+                var option = new PowerOption { OptionType = OptionType.POWER,
+                    MainOption = new PowerSubOption { EntityId = group.Key } };
+                foreach (var ability in group.GroupBy(t => t.ChooseOne).OrderBy(g => g.Key))
+                {
+                    var actor = Actions.TitanRules.Actor((Minion)ability.First().Source,ability.Key);
+                    if (actor == null) continue;
+                    option.SubOptions.Add(new PowerSubOption { EntityId = actor.Id,
+                        Targets = ability.Where(t => t.ActionTarget != null).Select(t => t.ActionTarget.Id).Distinct().ToList() });
+                }
+                if (option.SubOptions.Count > 0) result.PowerOptionList.Add(option);
+            }
             foreach (var activation in list.OfType<ActivateOldGodTask>())
                 result.PowerOptionList.Add(new PowerOption { OptionType = OptionType.POWER,
                     MainOption = new PowerSubOption { EntityId = activation.Source.Id } });
@@ -203,8 +219,7 @@ namespace SabberStoneCore.Kettle
 				.GroupBy(p => p.ChooseOne).ToDictionary(group => group.Key, group => group);
 			// Retail shows every Choose One branch while at least one is playable; an unplayable branch
 			// stays on the wire carrying its PlayError instead of disappearing (build-37.2 Morbid Swarm).
-			if (branchTasks.Count > 0 && !source.Game.LegacyChoiceResolution && !source.Game.LegacyTwoBranchReplay
-				&& !Actions.EitherSideRules.Supports(source.Card)
+			if (branchTasks.Count > 0 && !Actions.EitherSideRules.Supports(source.Card)
 				&& source.ChooseOnePlayables != null && !Actions.Generic.UsesChooseBoth(source))
 			{
 				for (int i = 0; i < source.ChooseOnePlayables.Length; i++)

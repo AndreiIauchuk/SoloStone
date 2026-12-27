@@ -986,6 +986,51 @@ static partial class Program
         huntSkins.Engine().RestoreBackup(huntSkinsRollback.BackupId);
         Check(File.ReadAllText(huntSkinsPath)==ProfileXml(28) && huntSkins.Engine().Rollback().Outcome==RollbackOutcome.Done,
             "the original V28 backup allows rollback");
+
+        // V30 (#721) updates 20 Arena legendary packages; a V29 build's ArenaRun.Validate() rejects those packages on
+        // load, so a V30 save must stop every rollback to V29.
+        var arenaGroups=NewFixture(temp,profile:ProfileXml(29),saveSchema:29);
+        Check(Update(arenaGroups,"2.1.0",30).Outcome==UpdateOutcome.Swapped,"swap from V29 to Arena legendary groups V30");
+        string arenaGroupsCode=arenaGroups.Code, arenaGroupsPath=Path.Combine(arenaGroups.Saves,"profile.xml");
+        string arenaGroupsSave=ProfileXml(30).Replace("</LocalProfileData>",
+            "<ArenaRun><RulesVersion>3</RulesVersion><Hero>HERO_02</Hero><Picks><ArenaPick><Card>CATA_570</Card>"
+            +"<PackageCards><string>CORE_GIL_531</string><string>JAIL_802</string><string>JAIL_806</string></PackageCards>"
+            +"</ArenaPick></Picks></ArenaRun></LocalProfileData>");
+        File.WriteAllText(arenaGroupsPath,arenaGroupsSave);
+        var arenaGroupsTimeout=arenaGroups.Engine().ReportHealth(HealthOutcome.RetryLater,"First start timed out.");
+        Check(!arenaGroupsTimeout.Restored && arenaGroups.Engine().JournalActive && arenaGroups.Code==arenaGroupsCode && File.ReadAllText(arenaGroupsPath)==arenaGroupsSave,
+            "a V30 Arena legendary groups save blocks automatic rollback to V29");
+        var arenaGroupsRollback=arenaGroups.Engine().Rollback();
+        Check(arenaGroupsRollback.Outcome==RollbackOutcome.SaveSchemaTooNew && arenaGroupsRollback.OffersBackup
+            && new Backups(arenaGroups.Root).Verified(arenaGroupsRollback.BackupId).SaveSchema==29
+            && arenaGroups.Code==arenaGroupsCode && File.ReadAllText(arenaGroupsPath)==arenaGroupsSave,
+            "manual rollback offers the V29 backup and leaves the V30 Arena legendary groups save intact");
+        arenaGroups.Engine().RestoreBackup(arenaGroupsRollback.BackupId);
+        Check(File.ReadAllText(arenaGroupsPath)==ProfileXml(29) && arenaGroups.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "the original V29 backup allows rollback");
+
+        // V31 attaches Dalaran Heist, Tombs of Terror, Dungeon Run boss, and Co-op feats/skins/card backs and run
+        // tie/debug markers; a V30 build rejects those hero skin IDs and ledgers, so a V31 save must stop every rollback to V30.
+        var advFeats=NewFixture(temp,profile:ProfileXml(30),saveSchema:30);
+        Check(Update(advFeats,"2.2.0",31).Outcome==UpdateOutcome.Swapped,"swap from V30 to adventure feats V31");
+        string advFeatsCode=advFeats.Code, advFeatsPath=Path.Combine(advFeats.Saves,"profile.xml");
+        string advFeatsSave=ProfileXml(31).Replace("</LocalProfileData>",
+            "<DalaranHeistFeatUnlocks><LocalDalaranHeistFeatUnlock><Id>dalaran-heist-clear-mage</Id>"
+            +"<UnlockedUtc>2026-12-23T00:00:00.0000000Z</UnlockedUtc><Shown>true</Shown></LocalDalaranHeistFeatUnlock></DalaranHeistFeatUnlocks>"
+            +"<OwnedHeroSkins><string>DALA_Rakanishu</string></OwnedHeroSkins>"
+            +"<FavoriteHeroSkins><LocalHeroFavorite><Class>HERO_08</Class><HeroCardId>DALA_Rakanishu</HeroCardId></LocalHeroFavorite></FavoriteHeroSkins></LocalProfileData>");
+        File.WriteAllText(advFeatsPath,advFeatsSave);
+        var advFeatsTimeout=advFeats.Engine().ReportHealth(HealthOutcome.RetryLater,"First start timed out.");
+        Check(!advFeatsTimeout.Restored && advFeats.Engine().JournalActive && advFeats.Code==advFeatsCode && File.ReadAllText(advFeatsPath)==advFeatsSave,
+            "a V31 adventure feats save blocks automatic rollback to V30");
+        var advFeatsRollback=advFeats.Engine().Rollback();
+        Check(advFeatsRollback.Outcome==RollbackOutcome.SaveSchemaTooNew && advFeatsRollback.OffersBackup
+            && new Backups(advFeats.Root).Verified(advFeatsRollback.BackupId).SaveSchema==30
+            && advFeats.Code==advFeatsCode && File.ReadAllText(advFeatsPath)==advFeatsSave,
+            "manual rollback offers the V30 backup and leaves the V31 adventure feats save intact");
+        advFeats.Engine().RestoreBackup(advFeatsRollback.BackupId);
+        Check(File.ReadAllText(advFeatsPath)==ProfileXml(30) && advFeats.Engine().Rollback().Outcome==RollbackOutcome.Done,
+            "the original V30 backup allows rollback");
         // The same number on both sides is what lets a rollback through: two releases sharing V21 roll back over each other's save.
         var sameNumber=NewFixture(temp,profile:ProfileXml(21),saveSchema:21);
         Check(Update(sameNumber,"2.0.0",21).Outcome==UpdateOutcome.Swapped,"swap between two V21 releases");

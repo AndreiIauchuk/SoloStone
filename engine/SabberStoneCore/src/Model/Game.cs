@@ -126,12 +126,6 @@ namespace SabberStoneCore.Model
 		public OfflinePoolManifest OfflinePools { get; private set; }
 
 		internal void RestoreOfflinePools(OfflinePoolManifest manifest) => OfflinePools = manifest;
-		internal bool LegacyPoolReplay => _gameConfig.LegacyPoolReplay;
-		internal bool UnversionedRandomPoolReplay => _gameConfig.UnversionedRandomPoolReplay;
-		internal bool LegacyChoiceResolution => _gameConfig.LegacyChoiceResolution;
-		internal bool LegacyMulliganOrder => _gameConfig.LegacyMulliganOrder;
-		internal bool LegacyTwoBranchReplay => _gameConfig.LegacyTransformedOptionTags;
-        internal bool HistoricalCardReplay => LegacyPoolReplay || UnversionedRandomPoolReplay;
         internal bool MonsterHunt => IsMonsterHuntHero(_gameConfig.Player1HeroCard) || IsMonsterHuntHero(_gameConfig.Player2HeroCard);
 
         private static bool IsMonsterHuntHero(Card card) => card?.Id.StartsWith("GILA_", StringComparison.Ordinal) == true;
@@ -140,45 +134,6 @@ namespace SabberStoneCore.Model
             _gameConfig.Coop ? CardSets.Client.Adventures.NefarianRises.NefarianBoss.Printing(card)
                 : Loader.ClassicMatchCatalog.Resolve(this, card);
 
-        internal Card CardForHistoricalReplay(Card card)
-        {
-            if (!HistoricalCardReplay) return card;
-            // These are pre-update definitions used by the legacy-format replay records.
-            int? cost = card.Id switch
-            {
-                "EX1_085" => 3,
-                "CS2_094" or "EX1_619" => 4,
-                "EX1_005" => 5,
-                "EX1_002" => 6,
-                _ => null
-            };
-            (int Attack, int Health)? stats = card.Id switch
-            {
-                "EX1_007" => (1, 3),
-                "EX1_093" => (2, 3),
-                "EX1_284" => (4, 4),
-                "EX1_002" => (4, 5),
-                _ => null
-            };
-            bool clearRace = card.Id is "CS2_221" or "CS2_231" or "EX1_001" or "EX1_002" or "EX1_012" or "EX1_016" or "EX1_059"
-                or "EX1_093" or "EX1_097" or "EX1_350" or "EX1_382" or "EX1_405" or "EX1_591" or "EX1_595" or "NEW1_020" or "tt_004";
-            if ((cost == null && stats == null && !clearRace) || !ReferenceEquals(card, Cards.FromId(card.Id))) return card;
-            var historical = card.Clone();
-            if (cost.HasValue) historical.SetPrintedCost(cost.Value);
-            if (stats is { } printed) historical.SetPrintedStats(printed.Attack, printed.Health);
-            if (clearRace)
-            {
-                historical.SetPrintedRaces(Race.INVALID);
-                historical.Tags.Remove(GameTag.CARDRACE);
-            }
-            if (card.Id is "EX1_002" or "EX1_005")
-            {
-                historical.Tags.Remove(GameTag.TRADEABLE);
-                historical.Tags.Remove((GameTag)1743);
-                historical.Tags.Remove((GameTag)2589);
-            }
-            return historical;
-        }
 		/// <summary>The match's random pool policy (see <see cref="GameConfig.PoolFormat"/>).</summary>
 		public GenerationFormat PoolFormat => _gameConfig.EffectivePoolFormat;
 
@@ -467,8 +422,8 @@ namespace SabberStoneCore.Model
 		private Game(Game game, bool logging, bool resetRandomSeed, bool history, long? derivedSeed = null, bool detached = false) : base(null, game)
 		{
             if (!detached) game.Resolution.RequireQuiescent();
-			//IdEntityDic = new Dictionary<int, IPlayable>(game.IdEntityDic.Count);
-			IdEntityDic = new EntityList(game.IdEntityDic.Count);
+			// Cover every occupied ID, with a few extra slots for the next simulated action.
+			IdEntityDic = new EntityList(game.IdEntityDic.UsedLength + 8);
 			Game = this;
 
 			if (logging)
@@ -664,6 +619,10 @@ namespace SabberStoneCore.Model
             }
             if (Model.Rewind.TimeResetRules.TryExecuteTemporalLoop(this, gameTask))
                 return true;
+            if (gameTask is ForgeCardTask forge && (forge.Game != this || forge.DecisionId != _optionsDecisionId)) return false;
+            if (gameTask is ActivateTitanTask titanActivation &&
+                (titanActivation.Game != this || titanActivation.DecisionId != _optionsDecisionId ||
+                 !TitanRules.CanUse(titanActivation.Controller,titanActivation.Source as Minion,titanActivation.ChooseOne,titanActivation.ActionTarget))) return false;
             if (gameTask is ActivateOldGodTask godActivation &&
                 (godActivation.Game != this || godActivation.DecisionId != _optionsDecisionId ||
                  !(godActivation.Source is Minion god) || !OldGodRules.CanActivate(godActivation.Controller, god))) return false;
@@ -926,6 +885,7 @@ namespace SabberStoneCore.Model
 
 			// Run modes: mana crystals before the first turn, and loadout cards set aside to resolve with Start of Game.
 			ApplyStartingMana(Player1, _gameConfig.Player1StartingMana);
+			ApplyExtraOpeningDraws(_gameConfig.Player1ExtraOpeningDraws);
 			ApplyStartingMana(Player2, _gameConfig.Player2StartingMana);
 			StartOfGameRules.AddLoadout(Player1, _gameConfig.Player1Loadout, passiveSlots, slottedCards);
             if (slotIds != null || passiveSlots != null)
@@ -1040,6 +1000,7 @@ namespace SabberStoneCore.Model
 		public void BeginFirst()
 		{
 			Log(LogLevel.VERBOSE, BlockType.PLAY, "Game", !Logging ? "" : $"Begin First.");
+            Actions.TitansAnomalyRules.BeforeOpening(this);
 
 			// set next step
 			NextStep = Step.BEGIN_SHUFFLE;
@@ -1075,7 +1036,20 @@ namespace SabberStoneCore.Model
 		private static void ApplyStartingMana(Controller player, int mana)
 		{
 			if (mana < 0 || mana > Controller.MaxResources) throw new ArgumentOutOfRangeException(nameof(mana), "Starting mana must be 0..10.");
-			if (mana > 0) player.BaseMana = mana;
+			if (mana > 0)
+			{
+				int oldMaximum = player.BaseMana;
+				player.BaseMana = mana;
+				if (player.BaseMana > oldMaximum)
+					Actions.RankedSpellRules.OnMaxManaChanged(player);
+			}
+		}
+
+		// Opening cards a run mode deals a player after Mulligan resolves (Tea Time's "draw 2 extra cards
+		// for the next boss only"); validated like starting mana so a bad run config fails fast.
+		private static void ApplyExtraOpeningDraws(int draws)
+		{
+			if (draws < 0 || draws > 10) throw new ArgumentOutOfRangeException(nameof(draws), "Extra opening draws must be 0..10.");
 		}
 
 		private bool IsTavernEncounter => _players.Any(p => AdventureTavernRules.IsHost(p.Hero?.Card));
@@ -1099,7 +1073,9 @@ namespace SabberStoneCore.Model
 				{
 					// Reserve normal slots before drawing. Questlines can lack QUEST, and a
 					// Sidequest may have IsQuest for effect processing. Preserve deck order within each group.
-					int slots = (p == FirstPlayer ? 3 : 4) + (p == Player1 ? _gameConfig.Player1ExtraOpeningDraws : 0);
+					// Mulligan always deals the normal cardinality; bonus opening draws are delivered after
+					// Mulligan resolves (MainBegin), so the choice never includes them.
+					int slots = p == FirstPlayer ? 3 : 4;
 					var reserved = p.DeckZone.Where(q => q is Spell && q.Card[GameTag.SIDEQUEST] == 0
 						&& (q.Card[GameTag.QUEST] != 0 || q.Card[QuestRules.QuestlineTag] != 0)
                         && !StartOfGameRules.Excluded(q))
@@ -1181,6 +1157,34 @@ namespace SabberStoneCore.Model
 			//Generic.DrawCard(FirstPlayer.Opponent, Cards.FromId("GAME_005"));
 
 			TurnQueueRules.CaptureMulliganHand(this);
+			// Run modes deal bonus opening cards (Tea Time's "draw 2 extra cards for the next boss only")
+			// after Mulligan resolves, with the ordinary draw machinery inside its own history block, so
+			// Cast-When-Drawn, hand-full burn, fatigue and native wire packets project cleanly. Respect
+			// Start-of-Game opening exclusions so cards with pending Start-of-Game draw callbacks are never
+			// pulled early, and stop setup immediately if lethal fatigue completes the game.
+			if (!IsTavernEncounter && !BossRules.DrawsNothing(Player1)
+				&& !_gameConfig.Player1SkipOpeningDraws && _gameConfig.Player1ExtraOpeningDraws > 0)
+			{
+				ApplyExtraOpeningDraws(_gameConfig.Player1ExtraOpeningDraws);
+				if (History)
+					PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, Id, "", -1, 0, effectIndex: -1));
+				for (int i = 0; i < _gameConfig.Player1ExtraOpeningDraws && State != State.COMPLETE; i++)
+				{
+					if (Player1.DeckZone.IsEmpty) Generic.Draw(Player1);
+					else if (StartOfGameRules.OpeningBlocked(Player1)) break;
+					else Generic.Draw(Player1, StartOfGameRules.PickForDeal(Player1));
+					if (Player1.Hero.IsDead || Player2.Hero.IsDead) DeathProcessingAndAuraUpdate();
+				}
+				if (History)
+					PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
+				if (State == State.COMPLETE)
+				{
+					NextStep = Step.FINAL_GAMEOVER;
+					return;
+				}
+			}
+
+			Actions.TitansAnomalyRules.Activate(this);
 			StartOfGameRules.Resolve(this);
 			AddStartingHand(Player1);
 			AddStartingHand(Player2);
@@ -1302,7 +1306,12 @@ namespace SabberStoneCore.Model
 		/// decision (PendingStart == 2) is answered.
 		/// </summary>
 		public void FinishMainStartTriggers()
-		{
+        {
+            if (Actions.LichKingGuessRules.OpenNext(CurrentPlayer))
+            {
+                this[Objectives.ObjectiveState.PendingStart] = 2;
+                return;
+            }
 			if (History)
 				PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, CurrentPlayer.Id, "", 8, 0, effectIndex: -1));
 
@@ -1470,6 +1479,8 @@ namespace SabberStoneCore.Model
 				OneTurnEffects.Clear();
 			}
 
+			if (HasPendingDeaths()) DeathProcessingAndAuraUpdate();
+
 			// After a player ends their turn (just before the next player's Start of
 			// Turn Phase), un-Freeze all characters they control that are Frozen, 
 			// don't have summoning sickness (or do have Charge) and have not attacked
@@ -1633,12 +1644,14 @@ namespace SabberStoneCore.Model
 		/// </summary>
 		public void GraveYard()
 		{
+			MarkMinionsWithNoHealth();
+			CreateDeaths();
+		}
+
+		private void CreateDeaths()
+		{
             using var resolution = Resolution.Enter(ResolutionKind.DeathCreation);
-            // A later trigger can consume/transform a pending victim before death creation.
-            DeadMinions.RemoveAll(minion => minion.Zone != minion.Controller.BoardZone);
-            // Retail: damage alone leaves a minion mortally wounded only until this step; one lifted above 0 Health by a heal,
-            // a Health buff or an aura survives. A Deathrattle heal comes after this step and cannot undo the death.
-            DeadMinions.RemoveAll(minion => { bool rescued = minion.RescuedFromDamageWound; minion.SettleDamageWound(); return rescued; });
+            foreach (Minion minion in DeadMinions) minion.SettleDamageWound();
             Actions.DeathContextRules.CaptureBatch(this);
             Actions.PayloadRules.CaptureDeaths(this);
 			if (ClearWeapons != null)
@@ -1746,6 +1759,7 @@ namespace SabberStoneCore.Model
             CardSets.Client.Sets.Isiset.Refresh(this);
             Actions.DormantRules.CheckConditions(this);
             Actions.CombatRules.RefreshIgnoreTaunt(this);
+            Actions.TitanRules.Refresh(this);
             RefreshHistoryDisplays();
         }
 
@@ -1815,12 +1829,22 @@ namespace SabberStoneCore.Model
 		{
             using var resolution = Resolution.Enter(ResolutionKind.Cleanup);
             using var deathContext = Actions.DeathContextRules.EnterDeaths(this);
-			//Inter-Phase steps
-			
-			AuraUpdate();
-			SummonResolutionStep();
-			MarkMinionsWithNoHealth();
+			do
+			{
+				AuraUpdate();
+				SummonResolutionStep();
+				ResolveDeathPhases();
+				if (Actions.LifecycleRules.ContinueDeaths(this)) DeathProcessingAndAuraUpdate();
 
+				AuraUpdate();
+				// Each deferred summon runs its own cleanup. An aura change can also leave new deaths.
+				Actions.Generic.ResolveDeferredSummons(this);
+			} while (!CycleBudgetExhausted && HasPendingDeaths());
+		}
+
+		private void ResolveDeathPhases()
+		{
+			MarkMinionsWithNoHealth();
 			TaskQueue.StartEvent();
 			do
 			{
@@ -1830,7 +1854,7 @@ namespace SabberStoneCore.Model
 					? Auras.Where(aura => aura.Owner.Zone?.Type == Enums.Zone.PLAY
 						|| aura.Owner == Player1.Hero.Weapon || aura.Owner == Player2.Hero.Weapon).ToArray()
 					: Array.Empty<IAura>();
-				GraveYard();	// Death Creation Step
+				CreateDeaths();
 				// Flush only owners that left play; live auras keep their normal update timing.
 				var removedAuras = playAuras.Where(aura => (aura.Owner is Weapon
 					? aura.Owner != aura.Owner.Controller.Hero.Weapon
@@ -1856,25 +1880,34 @@ namespace SabberStoneCore.Model
 				MarkMinionsWithNoHealth();
 			} while (DeadMinions.Count != 0 || DeadBoardObjects.Count != 0);
 			TaskQueue.EndEvent();
-            if (Actions.LifecycleRules.ContinueDeaths(this)) DeathProcessingAndAuraUpdate();
-
-			AuraUpdate();	// Aura Update (Other) step(Not implemented)
-            Actions.Generic.ResolveDeferredSummons(this);
 		}
 
 		private void MarkMinionsWithNoHealth()
 		{
-			// Copies can enter with lethal damage and receive new stats later in the same effect (#595).
-			// Check final Health for damaged minions here so explicit destruction, damage wounds, and synthetic
-			// zero-BaseHealth test fixtures retain their existing handling.
+			// A pending victim may have left play. Clear any stale off-board destruction mark before
+			// rebuilding from both boards so a bounced minion cannot die on replay, while on-board
+			// lethal Health or explicit destruction marks are always reconciled into DeadMinions.
+			foreach (Minion pending in DeadMinions)
+				if (pending.Zone != pending.Controller.BoardZone)
+					pending.ToBeDestroyed = false;
+			DeadMinions.Clear();
 			foreach (Controller player in _players)
-				for (int i = 0; i < player.BoardZone.Count; i++)
+				foreach (Minion minion in player.BoardZone)
 				{
-					Minion minion = player.BoardZone[i];
-					if (minion.Damage > 0 && minion.Health <= 0 && !minion.ToBeDestroyed)
+					if (minion.IsDormant) continue;
+					if (minion.RescuedFromDamageWound)
+						minion.SettleDamageWound();
+					if (minion.ToBeDestroyed)
+						DeadMinions.Add(minion);
+					// Permanent slots ignore stat-based death. Explicitly marked permanents can still be removed.
+					else if (!minion.Untouchable && minion.Health <= 0)
 						minion.ToBeDestroyed = true;
 				}
 		}
+
+		private bool HasPendingDeaths() =>
+			DeadMinions.Count != 0 || DeadBoardObjects.Count != 0 || ClearWeapons != null
+			|| Player1.BoardZone.AnyInteractable(m => m.IsDead) || Player2.BoardZone.AnyInteractable(m => m.IsDead);
 
 		/// <summary>
 		/// Death Phases plus Summon Resolution passes that one outermost cleanup may run, nested cleanups included.
@@ -2126,9 +2159,7 @@ namespace SabberStoneCore.Model
 			set
 			{
 				// Lethal can finish the game inside a step. Keep that step from scheduling another turn.
-				// Replays using historical card or choice rules retain their recorded post-lethal steps before the limit.
-				if (State == State.COMPLETE && value != Step.FINAL_WRAPUP && value != Step.FINAL_GAMEOVER
-					&& (!(HistoricalCardReplay || LegacyChoiceResolution) || Turn >= MaxTurns || CoopRules.IsCoop(this))) return;
+				if (State == State.COMPLETE && value != Step.FINAL_WRAPUP && value != Step.FINAL_GAMEOVER) return;
 				this[GameTag.NEXT_STEP] = (int)value;
 				GamesEventManager.NextStepEvent(this, value);
 			}

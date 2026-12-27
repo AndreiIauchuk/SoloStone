@@ -418,6 +418,9 @@ var hooks = new[] {
     ("Gameplay", "OnBoardLoaded", "ClientBridge", "RetryBoardLoad"),
     ("ThinkEmoteManager", "Update", "ClientBridge", "AllowIdleThinkEmotes"),
     ("Actor", "UpdatePortraitTexture", "NativeCreationPortrait", "UseFirstDragonPortrait"),
+    ("ChoiceCardMgr", "DisplaySubOptions", "NativeChooseOneLayout", "UseCentredSlot"),
+    ("HistoryCard", "LoadTile", "NativeChoiceHistoryTile", "RestoreOptionPortrait"),
+    ("HistoryCard", "LoadTile", "NativeChoiceHistoryTile", "UsePlayedCardTile"),
     ("GameEntity", "NotifyOfMulliganInitialized", "NativeNpcPresence", "LoadEnemyEmoteHandler"),
     ("RemoteActionHandler", "CanReceiveEnemyEmote", "NativeNpcPresence", "CanReceiveEnemyEmote"),
     ("Player", "UpdateName", "NativeNpcPresence", "UpdateOpponentName"),
@@ -579,6 +582,7 @@ var hooks = new[] {
     // parameter is checked against its original below, a prefix's ref bool __result against the original's return type.
     ("GameMgr", "FindGameWithHero", "NativeRunModes", "FindGameWithHero"),
     ("GameMgr", "FindGame", "NativeRunModes", "FindGame"),
+    ("GameMgr", "GetPostGameSceneMode", "NativeRunModes", "ReturnToAdventure"),
     ("AbsDeckPickerTrayDisplay", "OnPlayGameButtonReleased", "NativeRunModes", "PickerPlayReleased"),
     ("EndGameScreen", "Show", "NativeRunModes", "EndScreenShowing"),
     ("EndGameScreen", "Show", "NativeRunModes", "EndScreenShown"),
@@ -613,6 +617,7 @@ var hooks = new[] {
     ("AdventureUtils", "IsAnomalyModeAvailable", "NativeRunModes", "AnomalyAvailable"),
     ("EndGameScreen", "ShouldMakeUtilRequests", "NativeRunModes", "NoUtilRequests"),
     ("AdventureUtils", "DisplayFirstChapterFreePopup", "NativeRunModes", "SuppressFreeChapterPopup"),
+    ("PopupDisplayManager", "ShowAnyOutstandingPopups", "NativeRunModes", "CompleteBookOutstandingPopups"),
     // Solo Brawls native Adventure shell (plugin/NativeAdventureShell.cs).
     ("AdventureScene", "Awake", "NativeAdventureShell", "BeforeAdventureSceneAwake"),
     ("AdventureDef", "Init", "NativeAdventureShell", "AfterAdventureDefInit"),
@@ -741,6 +746,8 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
             new[] { "Dbf`1<CardHeroDbfRecord>" }, "Void", signatures),
         ("AdventureProgressMgr", "HasDefeatedScenario") => MethodSignature(gameMetadata, typeName, methodName,
             new[] { "Int32", "Boolean&" }, "Boolean", signatures),
+        ("PopupDisplayManager", "ShowAnyOutstandingPopups") => MethodSignature(gameMetadata, typeName, methodName,
+            new[] { "Action" }, "Void", signatures),
         _ => Method(gameMetadata, typeName, methodName)
     };
     var patch = Method(pluginMetadata, patchType, patchName);
@@ -772,7 +779,7 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
         }
         else if (name == "__state")
         {
-            expected = patchName == "BeforeOpen" ? "Int32&"
+            expected = patchName == "BeforeOpen" || patchName == "UseCentredSlot" ? "Int32&"
                 : patchName == "StandardMode" ? "ValueTuple`2<Boolean,Boolean>&" : "Boolean&";
             if ((parameter.Attributes & ParameterAttributes.Out) == 0)
                 failures.Add(patchName + ": __state must be an out parameter owned by this invocation");
@@ -1989,6 +1996,7 @@ foreach (var contract in new[] {
     ("SceneMgr", "IsSceneLoaded", Array.Empty<string>(), "Boolean"),
     ("SceneMgr", "IsTransitionNowOrPending", Array.Empty<string>(), "Boolean"),
     ("PopupDisplayManager", "get_RewardPopups", Array.Empty<string>(), "RewardPopups"),
+    ("PopupDisplayManager", "ShowAnyOutstandingPopups", new[] { "Action" }, "Void"),
     ("RewardData", "LoadRewardObject", new[] { "DelOnRewardLoaded" }, "Void"),
     ("DelOnRewardLoaded", "Invoke", new[] { "Reward", "Object" }, "Void"),
     ("RewardPopups", "DisplayRewardObject", new[] { "Reward", "DelOnShownWithPunch" }, "Boolean"),

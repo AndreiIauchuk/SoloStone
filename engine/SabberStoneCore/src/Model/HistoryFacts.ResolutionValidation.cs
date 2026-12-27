@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.Serialization;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Model
 {
@@ -117,6 +118,9 @@ namespace SabberStoneCore.Model
         private void ValidateResolutionLinks(Game game,HistoryFact[] records)
         {
             void Require(bool value) { if(!value) throw new SerializationException("Invalid history resolution links."); }
+            bool SameAttacker(AttackStartedFact declared, CombatStartedFact combat) => declared.AttackerId == combat.AttackerId
+                || declared.AttackerType == CardType.HERO && game.IdEntityDic.TryGetValue(declared.AttackerId, out var entity)
+                    && entity is Hero hero && Actions.HeroSwapRules.HasPhaseSuccessor(hero, combat.AttackerId);
             bool PaymentDelta(HeroHealthChangedFact change, ManaSpentFact paid) => paid.Health > 0
                 && (change.ControllerId == paid.ControllerId
                     ? (long)change.OldHealth - change.NewHealth == paid.Health
@@ -152,7 +156,7 @@ namespace SabberStoneCore.Model
                     Require(health.Sequence>1 && records[health.Sequence-2] is DamageResolvedHistoryFact damage && damage.HealthDamage>0);
                 if(f is AttackStartedFact start) { Require(start.AttackId==start.Sequence);attacks.Add(start.AttackId,start); }
                 if(f is CombatStartedFact combat) Require(attacks.TryGetValue(combat.AttackId,out var declared) && declared.Sequence<combat.Sequence
-                    && declared.AttackerId==combat.AttackerId && declared.ControllerId==combat.ControllerId && declared.AttackerType==combat.AttackerType
+                    && SameAttacker(declared,combat) && declared.ControllerId==combat.ControllerId && declared.AttackerType==combat.AttackerType
                     && declared.Turn==combat.Turn && declared.ActiveControllerId==combat.ActiveControllerId && combats.TryAdd(combat.AttackId,combat));
                 if(f is AttackFinishedFact end)
                     Require(attacks.TryGetValue(end.AttackId,out var begun) && finished.Add(end.AttackId) && begun.Sequence<end.Sequence
@@ -251,6 +255,7 @@ namespace SabberStoneCore.Model
                             HistoryPlayerActionKind.HeroPower=>source is Entities.HeroPower,
                             HistoryPlayerActionKind.ActivateLocation=>source is Entities.BoardObject or Entities.Minion,
                             HistoryPlayerActionKind.ActivateOldGod=>source is Entities.Minion,
+                            HistoryPlayerActionKind.ActivateTitan=>source is Entities.Minion,
                             _=>source is Entities.IPlayable });
                     }
                     if(action.Kind==HistoryPlayerActionKind.PlayCard)
@@ -258,11 +263,11 @@ namespace SabberStoneCore.Model
                             && actionPlay.EntityId==action.SourceId && actionPlay.ControllerId==action.ControllerId && actionPlays.Add(action.RelatedPlayId)
                             && action.Sequence>1 && records[action.Sequence-2] is ManaSpentFact playPayment
                             && playPayment.RelatedPlayId==action.RelatedPlayId && playPayment.ActionKind==HistoryPaymentKind.Play);
-                    else if(action.Kind is HistoryPlayerActionKind.HeroPower or HistoryPlayerActionKind.TradeCard or HistoryPlayerActionKind.PrepareCard)
+                    else if(action.Kind is HistoryPlayerActionKind.HeroPower or HistoryPlayerActionKind.TradeCard or HistoryPlayerActionKind.PrepareCard or HistoryPlayerActionKind.ForgeCard)
                         Require(action.Sequence>1 && records[action.Sequence-2] is ManaSpentFact actionPayment
                             && actionPayment.EntityId==action.SourceId && actionPayment.ControllerId==action.ControllerId
                             && actionPayment.ActionKind==(action.Kind==HistoryPlayerActionKind.HeroPower ? HistoryPaymentKind.HeroPower
-                                : action.Kind==HistoryPlayerActionKind.TradeCard ? HistoryPaymentKind.Trade : HistoryPaymentKind.Prepare));
+                                : action.Kind==HistoryPlayerActionKind.TradeCard ? HistoryPaymentKind.Trade : action.Kind==HistoryPlayerActionKind.ForgeCard ? HistoryPaymentKind.Forge : HistoryPaymentKind.Prepare));
                     else if(action.Kind is HistoryPlayerActionKind.MinionAttack or HistoryPlayerActionKind.HeroAttack)
                         Require(action.Sequence<records.Length && records[action.Sequence] is AttackStartedFact acceptedAttack
                             && acceptedAttack.AttackerId==action.SourceId && acceptedAttack.ControllerId==action.ControllerId

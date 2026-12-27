@@ -651,6 +651,15 @@ internal static class ScholomanceNeutralAProof
 
     private static bool IsIllusion(Minion m) => PayloadRules.Entries(m, IllusionKey).Any();
 
+    // Random 5-Cost Wild pools can summon Taunt siblings, end-of-turn Taunt tokens, or Stealth bodies;
+    // clear attack blockers so the proof tests the Illusion rule instead of the seed's pool roll.
+    private static void ClearAttackBlockers(Controller owner, Minion target)
+    {
+        foreach (var blocker in owner.BoardZone.Where(m => m.Id != target.Id && m.HasTaunt).ToArray())
+            blocker.HasTaunt = false;
+        if (target.HasStealth) target.HasStealth = false;
+    }
+
     private static void JandiceBarov()
     {
         var game = NewGame(33);
@@ -666,16 +675,18 @@ internal static class ScholomanceNeutralAProof
             "both summoned minions wear the same public take-damage enchantment");
         Check(summoned.All(m => !m.AppliedEnchantments.Any(e => e.Card.Id == "SCH_351a" || e.Card.Id == "SCH_351b")),
             "no distinct choice marker enchantment leaks the pick");
-        var pickedId = p1.Choice.Choices.First();
-        DiscoverRealProof.Answer(game, pickedId, p1);
-        var picked = (Minion)g(p1).IdEntityDic[pickedId];
+        var choices = p1.Choice.Choices.Select(id => (Minion)g(p1).IdEntityDic[id]).ToArray();
+        var picked = choices.FirstOrDefault(minion => !minion.Card.Stealth);
+        Check(picked != null, "one summoned minion can be attacked: " + string.Join(", ", choices.Select(minion => minion.Card.Id)));
+        DiscoverRealProof.Answer(game, picked.Id, p1);
         Check(IsIllusion(picked), "the picked minion carries the private Illusion state");
-        var real = summoned.Single(m => m.Id != pickedId);
+        var real = summoned.Single(m => m.Id != picked.Id);
         Check(!IsIllusion(real), "the other minion is real");
 
         // One damage kills the Illusion; the real minion survives.
         var attacker = Summon(p2, "SCH_145"); // a 0-mana 1/1 Demon attacker for the next turn.
         End(game);
+        ClearAttackBlockers(p1, picked);
         Core2026Proof.Attack(game, attacker, picked);
         game.DeathProcessingAndAuraUpdate();
         Check(picked.Zone != p1.BoardZone, "the Illusion dies to 1 damage");
@@ -726,6 +737,7 @@ internal static class ScholomanceNeutralAProof
         var picked = (Minion)g(p1).IdEntityDic[pickedId];
         picked.HasDivineShield = true;
         End(game);
+        ClearAttackBlockers(p1, picked);
         Check(picked[GameTag.DIVINE_SHIELD] == 1, "the Illusion is shielded");
         var attacker = Summon(p2, "SCH_145");
         var attacker2 = Summon(p2, "SCH_145");
@@ -754,6 +766,7 @@ internal static class ScholomanceNeutralAProof
         Check(!IsIllusion(picked), "the private Illusion state is cleared with it");
         var poke = Summon(p2, "SCH_145"); // 1/1 attacker: 1 damage must not kill a >1 HP silenced minion
         if (picked.Health <= 1) picked.BaseHealth = 4;
+        ClearAttackBlockers(p1, picked);
         Core2026Proof.Attack(game, poke, picked);
         game.DeathProcessingAndAuraUpdate();
         Check(picked.Zone == p1.BoardZone, "a silenced Illusion is just a minion: further damage does not destroy it");

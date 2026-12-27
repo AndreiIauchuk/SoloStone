@@ -22,10 +22,11 @@ namespace SabberStoneCore.Actions
         internal const GameTag PreventHeroDamage = (GameTag)31371;
         internal const GameTag AttackEntryDepth = (GameTag)31373;
         public const GameTag DoubleHeroDamage = (GameTag)31374;
+        public const GameTag SecretTriggeredCount = (GameTag)31375;
         // Unnamed client tag. The card data puts it on Fyrakk the Blazing, Captain Crowley, Tortolla, The Great Dracorex, Razidir and
         // some spells and locations; its meaning is unknown and it is not fire immunity, so no rule reads it. Silence still clears it.
         public const GameTag Tag4128 = (GameTag)4128;
-        public static bool IsInternalTag(GameTag tag) => (int)tag >= 31360 && (int)tag <= (int)DoubleHeroDamage;
+        public static bool IsInternalTag(GameTag tag) => (int)tag >= 31360 && (int)tag <= (int)SecretTriggeredCount;
 
         private static readonly CardDefinitionSet NoOutgoingAttackDamage = new CardDefinitionSet();
         private static readonly CardDefinitionSet BrawlWinners = new CardDefinitionSet();
@@ -129,6 +130,10 @@ namespace SabberStoneCore.Actions
 
         // Bolf redirects the remaining hit in PREDAMAGE. Leave its amount intact, regardless of the minions' play order.
         // Otherwise Animated Armor caps the whole hit, including the portion absorbed by Armor.
+        internal static int CapMinionDamage(Minion target, int damage)
+            => damage > 2 && target.Controller.BoardZone.AnyInteractable(m => m.Card.Id == "TTN_858"
+                && !m.IsSilenced && !m.IsDead && !m.ToBeDestroyed) ? 2 : damage;
+
         internal static int CapHeroDamage(Hero target, int damage)
         {
             if (target == null || damage <= 0) return damage;
@@ -154,10 +159,33 @@ namespace SabberStoneCore.Actions
 
         internal static Minion[] CleaveTargets(ICharacter source, ICharacter target)
         {
-            bool cleaves = source[Cleave] != 0 || source is Hero hero && hero.Weapon != null && hero.Weapon[Cleave] != 0;
+            bool cleaves = source[Cleave] != 0 || source is Minion m && m.Card.Id == "TTN_471" || source is Hero hero && hero.Weapon != null && hero.Weapon[Cleave] != 0;
             if (!(target is Minion defender) || !cleaves || source[GameTag.SILENCED] > 0)
                 return Array.Empty<Minion>();
             return defender.GetAdjacentMinions();
+        }
+
+        internal static int TarMultiplier(Game game) =>
+            (game.Player1.AppliedEnchantments?.Count(e => e.Card.Id == "TTN_726e") ?? 0)
+            + (game.Player2.AppliedEnchantments?.Count(e => e.Card.Id == "TTN_726e") ?? 0);
+
+        internal static void OnHeroArmorGained(Hero hero, int amount)
+        {
+            if (amount <= 0) return;
+            var owner = hero.Controller;
+            var enchantments = owner.AppliedEnchantments;
+            if (enchantments == null || enchantments.Count == 0) return;
+            foreach (var e in enchantments.Where(e => e.Card.Id == "TTN_811e").ToArray())
+                Generic.AddEnchantmentBlock(hero.Game, Cards.FromId("TTN_811e1"), e, hero, amount);
+        }
+
+        internal static Action<Controller> CounteredChooseOneSpell;
+
+        internal static void OnMagnetized(Game game, Minion source, Minion host)
+        {
+            foreach (var inventor in source.Controller.BoardZone.Interactable
+                .Where(m => m.Card.Id == "TTN_732" && !m.IsSilenced && !m.IsDead && !m.ToBeDestroyed).ToArray())
+                Generic.AddEnchantmentBlock(game, Cards.FromId("TTN_732e"), inventor, host);
         }
     }
 }

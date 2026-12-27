@@ -8,7 +8,7 @@ using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Actions
 {
-    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck, DeckMinions, DeckSpells }
+    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck, DeckMinions, DeckSpells, DeckMechs }
     public enum DiscoverEntityAction { Select, Draw, PutOnTop, CopyToHand, CopyToCast }
     public enum RejectedOfferAction { Keep, Bottom, Destroy }
 
@@ -97,11 +97,19 @@ namespace SabberStoneCore.Actions
                 listener.Power.PowerTask.Process(c.Game, c, listener, chosen);
         }
 
-        private static bool IsMap(Enchantment e) => e.Card.Id == "TLC_515e" || e.Card.Id == "TLC_464e";
+        private static bool IsMap(Enchantment e) => e.Card.Id == "TLC_515e" || e.Card.Id == "TLC_464e" || e.Card.Id == "TTN_317e";
         private static Enchantment[] Maps(Controller c) => c.AppliedEnchantments?.Where(IsMap).ToArray() ?? Array.Empty<Enchantment>();
         private static int ResidenceId(IPlayable p, Zone zone) => checked((int)p.Game.HistoryFacts.Query.Residences(p.Id, zone).LastOrDefault().EntrySequence);
         private static IPlayable[] Retained(IEntity watch) => new[] { watch[RetainedFirst], watch[RetainedSecond] }
             .Where(id => id != 0).Select(id => watch.Game.IdEntityDic[id]).ToArray();
+
+        internal static void RetainLightning(IEntity source,IPlayable chosen)
+        {
+            var c=chosen.Controller;
+            var watch=Enchantment.GetInstance(c,(IPlayable)source,c,Cards.FromId("TTN_317e"));
+            watch[WatchedEntity]=chosen.Id;watch[WatchedDefinition]=chosen.Card.AssetId;
+            watch[WatchedTurn]=c.Game.Turn;watch[Residence]=ResidenceId(chosen,Zone.HAND);
+        }
 
         internal static void RetainMap(IEntity source, Choice choice, int selected, IPlayable chosen)
         {
@@ -208,7 +216,7 @@ namespace SabberStoneCore.Actions
                     ?? Array.Empty<Enchantment>()) watch.Remove();
         }
 
-        private static bool IsDeck(DiscoverEntitySource source) => source is DiscoverEntitySource.Deck or DiscoverEntitySource.DeckSpells or
+        private static bool IsDeck(DiscoverEntitySource source) => source is DiscoverEntitySource.Deck or DiscoverEntitySource.DeckSpells or DiscoverEntitySource.DeckMechs or
             DiscoverEntitySource.DeckMinions or DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck;
 
         internal static IPlayable[] Sample(Controller chooser, DiscoverEntitySource source, int count)
@@ -216,6 +224,7 @@ namespace SabberStoneCore.Actions
             IEnumerable<IPlayable> pool = source switch {
                 DiscoverEntitySource.Deck => chooser.DeckZone,
                 DiscoverEntitySource.DeckSpells => chooser.DeckZone.OfType<Spell>(),
+                DiscoverEntitySource.DeckMechs => chooser.DeckZone.OfType<Minion>().Where(m=>m.IsRace(Race.MECHANICAL)),
                 DiscoverEntitySource.DeckMinions => chooser.DeckZone.Where(p => p is Minion),
                 DiscoverEntitySource.EnemyDeckMinions => chooser.Opponent.DeckZone.Where(p => p is Minion),
                 DiscoverEntitySource.EnemyDeck => chooser.Opponent.DeckZone,
@@ -259,7 +268,7 @@ namespace SabberStoneCore.Actions
                     candidates.Add((decoy.Card, 0, false, null));
                 if (candidates.Count < count)
                 {
-                    if (!fallback.HasValue || game.LegacyPoolReplay || !CardSets.Client.OfflinePoolDeclarations.Cards.Any(d =>
+                    if (!fallback.HasValue || !CardSets.Client.OfflinePoolDeclarations.Cards.Any(d =>
                         d.DbfId == (recipeDbfId ?? source.Card.AssetId) && d.Pools.Any(p => p.Filter == fallback.Value)))
                         throw new InvalidOperationException("Guess fallback requires a declared offline pool.");
                     var names = new HashSet<string>(candidates.Select(p => p.Card.Name).Concat(handNames), StringComparer.Ordinal);
@@ -315,6 +324,7 @@ namespace SabberStoneCore.Actions
             return origin switch {
                 DiscoverEntitySource.Deck => real.Zone == chooser.DeckZone,
                 DiscoverEntitySource.DeckSpells => real.Zone == chooser.DeckZone && real is Spell,
+                DiscoverEntitySource.DeckMechs => real.Zone == chooser.DeckZone && real is Minion m && m.IsRace(Race.MECHANICAL),
                 DiscoverEntitySource.DeckMinions => real.Zone == chooser.DeckZone && real is Minion,
                 DiscoverEntitySource.EnemyDeckMinions => real.Zone == chooser.Opponent.DeckZone && real is Minion,
                 DiscoverEntitySource.EnemyDeck => real.Zone == chooser.Opponent.DeckZone,

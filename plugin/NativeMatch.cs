@@ -481,6 +481,9 @@ public sealed class NativeMatch
 
     internal int ProofOptionKeyword(BotAction action) => action.Type == PlayerTaskType.TRADE_CARD ? 1720
         : action.Type == PlayerTaskType.PREPARE_CARD ? 4354
+#if ENGINE_SOURCE
+        : action.Type == PlayerTaskType.FORGE_CARD ? (int)GameTag.FORGE
+#endif
         : IsOpposingBoardPlay(action) ? DisguisedPowerKeyword
         : 0;
 #endif
@@ -1703,7 +1706,30 @@ public sealed class NativeMatch
     }
 
     // Test control only (debug instant win): the NPC concedes now on any turn, recorded as its own concession.
-    internal void ConcedeNpcForTest() => EndForTest(Game?.Player2, npc: true);
+    internal void ConcedeNpcForTest()
+    {
+#if ENGINE_SOURCE
+        if (SabberStoneCore.Actions.CoopRules.IsCoop(Game))
+        {
+            if (Game == null) throw new InvalidOperationException("Match has not started.");
+            if (Game.State == State.COMPLETE) throw new InvalidOperationException("Match is already complete.");
+            int bossId = Game[GameTag.TAG_SCRIPT_DATA_ENT_1];
+            if (!Game.IdEntityDic.TryGetValue(bossId, out var bossEntity) || bossEntity is not Minion boss)
+                throw new InvalidOperationException("Co-op boss minion not found.");
+            StopNpc();
+            CancelHandover();
+            Game.PowerHistory.Last.Clear();
+            boss.ToBeDestroyed = true;
+            Game.DeathProcessingAndAuraUpdate();
+            if (Game[GameTag.NEXT_STEP] == (int)Step.FINAL_WRAPUP) Game.FinalWrapUp();
+            if (Game[GameTag.NEXT_STEP] == (int)Step.FINAL_GAMEOVER) Game.FinalGameOver();
+            NpcConcededForTest = Game.State == State.COMPLETE;
+            SendHistory(Game.PowerHistory.Last);
+            return;
+        }
+#endif
+        EndForTest(Game?.Player2, npc: true);
+    }
 
     // Test control only (debug instant loss): the human loses now as a plain loss. The engine's concede task ends the game,
     // but nothing records a concession (HumanConceded, LocalLadder.MarkConcede), so it settles like a lost game.
@@ -2630,6 +2656,14 @@ public sealed class NativeMatch
         int source = option.MainOption.EntityId;
         bool eitherSide = IsEitherSideHandCard(source);
 #if STANDARD_PROOF || ENGINE_SOURCE
+#if ENGINE_SOURCE
+        if (option.MainOption.PowerKeyword == (int)GameTag.FORGE)
+        {
+            if (target != 0 || sub != -1 || position != 0 || option.SubOptions.Count != 0 || option.MainOption.Targets.Count != 0)
+                throw new ArgumentException("Forge option has unexpected parameters.");
+            return options.PlayerTaskList.Single(task => task.PlayerTaskType == PlayerTaskType.FORGE_CARD && SourceId(task) == source);
+        }
+#endif
         if (option.MainOption.PowerKeyword == 4354)
         {
             if (target != 0 || sub != -1 || position != 0 || option.SubOptions.Count != 0 || option.MainOption.Targets.Count != 0)
@@ -2651,6 +2685,17 @@ public sealed class NativeMatch
             throw new ArgumentException("Unsupported option keyword.");
 #endif
 #if ENGINE_SOURCE
+        if (options.PlayerTaskList.Any(task => task is ActivateTitanTask && SourceId(task) == source))
+        {
+            if (position != 0 || sub < 0 || !Game.GetPendingDecisions().Any(d =>
+                d.Id == humanDecisionId && d.ControllerId == HumanSeat.Id))
+                throw new ArgumentException("Titan activation parameters or decision are stale.");
+            int actorId = option.SubOptions[sub].EntityId;
+            return options.PlayerTaskList.OfType<ActivateTitanTask>().Single(task =>
+                task.Source.Id == source && SabberStoneCore.Actions.TitanRules.Actor((Minion)task.Source,task.ChooseOne)?.Id == actorId
+                && (task.ActionTarget?.Id ?? 0) == target
+                && SabberStoneCore.Actions.TitanRules.CanUse(HumanSeat,(Minion)task.Source,task.ChooseOne,task.ActionTarget));
+        }
         if (options.PlayerTaskList.Any(task => task is ActivateOldGodTask && SourceId(task) == source))
         {
             if (target != 0 || position != 0 || sub != -1 ||
@@ -2692,6 +2737,9 @@ public sealed class NativeMatch
             task.PlayerTaskType != PlayerTaskType.END_TURN &&
 #if STANDARD_PROOF || ENGINE_SOURCE
             task.PlayerTaskType != PlayerTaskType.TRADE_CARD && task.PlayerTaskType != PlayerTaskType.PREPARE_CARD &&
+#if ENGINE_SOURCE
+            task.PlayerTaskType != PlayerTaskType.FORGE_CARD &&
+#endif
 #endif
             SourceId(task) == source &&
 #if ENGINE_SOURCE
@@ -3357,6 +3405,7 @@ public sealed class NativeMatch
                ?? tasks.FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.HERO_POWER && t.Target?.Id == enemyHero)
                ?? tasks.FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.HERO_POWER)
 #if ENGINE_SOURCE
+               ?? tasks.OfType<ActivateTitanTask>().FirstOrDefault()
                ?? tasks.OfType<ActivateOldGodTask>().FirstOrDefault()
 #endif
                ?? tasks.Single(t => t.PlayerTaskType == PlayerTaskType.END_TURN);
@@ -3788,6 +3837,9 @@ public sealed class NativeMatch
 #if STANDARD_PROOF || ENGINE_SOURCE
                     && (option.MainOption.PowerKeyword == 0 || option.MainOption.PowerKeyword == 4089)
                     && t.PlayerTaskType != PlayerTaskType.TRADE_CARD && t.PlayerTaskType != PlayerTaskType.PREPARE_CARD
+#if ENGINE_SOURCE
+                    && t.PlayerTaskType != PlayerTaskType.FORGE_CARD
+#endif
 #endif
                 )
 #if ENGINE_SOURCE
@@ -3798,7 +3850,7 @@ public sealed class NativeMatch
         }
 #if ENGINE_SOURCE
         humanPlacementBoardHadLocations = Game.Player1.BoardZone.HasLocations || Game.Player2.BoardZone.HasLocations;
-        if (tasks.Any(task => task is ActivateLocationTask || task is ActivateOldGodTask))
+        if (tasks.Any(task => task is ActivateLocationTask || task is ActivateOldGodTask || task is ActivateTitanTask))
             humanDecisionId = Game.GetPendingDecisions().Single(decision =>
                 decision.Kind == SabberStoneCore.Model.Decisions.DecisionKind.Options && decision.ControllerId == HumanSeat.Id).Id;
 #endif
@@ -4171,6 +4223,7 @@ public sealed class NativeMatch
                 AddSecretActivationReveal(packet, trigger.Source);
 #if STANDARD_PROOF || ENGINE_SOURCE
             int prepareMana = 0;
+            bool forging = false;
             if (entry is PowerHistoryBlockStart tradeStart && tradeStart.BlockType == BlockType.DECK_ACTION)
             {
                 bool prepare = index + 1 < entries.Count
@@ -4183,14 +4236,18 @@ public sealed class NativeMatch
                     // Composed cards can be Tradeable even when their registry template is not.
                     int tradeable = traded != null && traded.Tags.TryGetValue(GameTag.TRADEABLE, out int captured)
                         ? captured : DefinitionTag(traded?.Name, GameTag.TRADEABLE, 0);
+                    int forge = traded != null && traded.Tags.TryGetValue(GameTag.FORGE, out int capturedForge)
+                        ? capturedForge : DefinitionTag(traded?.Name, GameTag.FORGE, 0);
+                    forging = tradeable != 1 && forge == 1;
+                    if (tradeable != 1 && !forging) throw new InvalidOperationException("Unexpected deck-action source.");
 #else
                     int tradeable = Game.IdEntityDic.TryGetValue(tradeStart.Source, out var traded) ? traded.Card[GameTag.TRADEABLE] : 0;
-#endif
                     if (tradeable != 1) throw new InvalidOperationException("Unexpected deck-action source.");
+#endif
                 }
-                // Prepare retains hidden hand identity; only Trade has a forced reveal.
+                // Prepare and Forge keep the card in hand; only Trade has a forced reveal.
                 if (prepare) prepareMana = PrepareManaSpent(entries, index, tradeStart.Source);
-                tradeSource = prepare ? 0 : tradeStart.Source;
+                tradeSource = prepare || forging ? 0 : tradeStart.Source;
                 tradeHidden = false;
             }
             PowerHistoryData native;
@@ -4306,6 +4363,15 @@ public sealed class NativeMatch
                 AppendHandFullEntityPosition(packet, native, entries, index);
 #endif
                 TrackVisibility(native);
+#if ENGINE_SOURCE
+                // The client files a Choose One play under the chosen option, so this reveal would list the played card itself among
+                // the cards it affected.
+                if (native.HasShowEntity && IsPublicExitReveal(entries, index) && visualBlockSources.Count > 0
+                    && visualBlockSources.Peek() == native.ShowEntity.Entity && LookupCard(native.ShowEntity.Name)?.ChooseOne == true)
+                    packet.List.Add(new PowerHistoryData { MetaData = new PegasusGame.PowerHistoryMetaData {
+                        Type = HistoryMeta.Type.HISTORY_REMOVE_ENTITIES, Data = 0, Info = new List<int> { native.ShowEntity.Entity }
+                    } });
+#endif
                 if (firstPowerTransfer && native.HasTagChange)
                     AppendTransferredPowerIdentity(packet, native.TagChange.Entity);
                 if (native.CreateGame != null || native.ResetGame != null) {
@@ -6889,8 +6955,7 @@ public sealed class NativeMatch
                 ObservePowerController(tag.EntityId, tag.Value);
             // Engine-only discard evidence is consumed by pet projection, never native controller state.
             if (tag.Tag == GameTag.LAST_CARD_DISCARDED) return null;
-            // Native HERALD_COLOSSAL_AMOUNT semantics are unqualified; never publish our internal count.
-            if ((int)tag.Tag == 4327) return null;
+            // Retail replays (builds 253216/254477) publish tag 4327 as the player entity's running Herald count (#746); no longer blocked.
             if (IsDecisionInternalTag(tag.Tag)) return null;
 #if ENGINE_SOURCE
             // A subsequently revealed deck source must not be linked to an earlier hidden deck position.
@@ -7003,10 +7068,10 @@ public sealed class NativeMatch
                 }
             };
 #if ENGINE_SOURCE
-            // Dark Wispers' native FX slots are in the opposite order from its choices.
+            // The native FX slots of Dark Wispers and of Classic and Wild Ancient of War are in the opposite order from their choices.
             // PLAY still names the selected choice in the client's history.
             if (start.BlockType == BlockType.POWER && start.Index is 0 or 1
-                && IdentityAt(identityPosition, start.Source, true, true, definitionOnly: true)?.Name == "GVG_041")
+                && IdentityAt(identityPosition, start.Source, true, true, definitionOnly: true)?.Name is "GVG_041" or "EX1_178" or "VAN_EX1_178")
                 native.PowerStart.SubOption = 1 - start.Index;
             if (start.EffectIndex.HasValue) native.PowerStart.EffectIndex = start.EffectIndex.Value;
             if (start.TriggerKeyword.HasValue) native.PowerStart.TriggerKeyword = start.TriggerKeyword.Value;
@@ -8736,12 +8801,12 @@ public sealed class NativeMatch
             : Game.IdEntityDic.TryGetValue(id, out var replaced) ? replaced[SabberStoneCore.Actions.CardStateBoundary.ReplacedHiddenZone] : 0;
         if (zone == EngineZone.SETASIDE && (replacedZone == (int)EngineZone.DECK
             || replacedZone == (int)EngineZone.HAND && controller == BotPlayerId)) return true;
-        if (zone == EngineZone.SETASIDE && controller == BotPlayerId
+        if ((zone == EngineZone.SETASIDE || zone == EngineZone.REMOVEDFROMGAME) && controller == BotPlayerId
             && (privateChoiceOffers.Contains(id)
                 || TagValue(tags, SabberStoneCore.Actions.Generic.PrivateDecisionOfferTag) == BotPlayerId)) return true;
         int privateOffer = resetEntities != null ? TagValue(tags, SabberStoneCore.Actions.Generic.PrivateDecisionOfferTag)
             : Game.IdEntityDic.TryGetValue(id, out var offered) ? offered[SabberStoneCore.Actions.Generic.PrivateDecisionOfferTag] : 0;
-        if (privateOffer == BotPlayerId && zone == EngineZone.SETASIDE) return true;
+        if (privateOffer == BotPlayerId && (zone == EngineZone.SETASIDE || zone == EngineZone.REMOVEDFROMGAME)) return true;
         if (privateOffer == HumanPlayerId && (zone == EngineZone.SETASIDE || zone == EngineZone.INVALID))
             for (var next = HumanSeat.Choice?.NextChoice; next != null; next = next.NextChoice)
                 if (next.Choices.Contains(id)) return true;
@@ -8958,7 +9023,7 @@ public sealed class NativeMatch
             || SabberStoneCore.Actions.PayloadRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.AuraSpellRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.HealingRules.IsInternalTag(tag) || SabberStoneCore.Actions.ShatterRules.IsInternalTag(tag) || SabberStoneCore.Actions.HandProgressRules.IsInternalTag(tag)
-            || SabberStoneCore.Actions.CthunRules.IsInternalTag(tag) || SabberStoneCore.Actions.OldGodRules.IsInternalTag(tag)
+            || SabberStoneCore.Actions.CthunRules.IsInternalTag(tag) || SabberStoneCore.Actions.OldGodRules.IsInternalTag(tag) || SabberStoneCore.Actions.TitanRules.IsInternalTag(tag) || SabberStoneCore.Actions.TitansAnomalyRules.IsInternalTag(tag) || SabberStoneCore.Actions.PlagueRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.CardClassRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.AutonomousTurnRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.DiscoverRealRules.IsInternalTag(tag) || tag == SabberStoneCore.Actions.CannonRules.FiresThisGame;
@@ -8971,7 +9036,7 @@ public sealed class NativeMatch
     {
         var result = tags == null
             ? new List<NativeTag>()
-            : tags.Where(pair => pair.Key != GameTag.LAST_CARD_DISCARDED && (int)pair.Key != 4327 && !IsDecisionInternalTag(pair.Key)).Select(pair => new NativeTag { Name = (int)pair.Key, Value = pair.Value }).ToList();
+            : tags.Where(pair => pair.Key != GameTag.LAST_CARD_DISCARDED && !IsDecisionInternalTag(pair.Key)).Select(pair => new NativeTag { Name = (int)pair.Key, Value = pair.Value }).ToList();
         // Retail TagVisualConfiguration reads GHOSTLY (hand spell 128/200), not keyword reference 3630.
         var temporary = result.FirstOrDefault(tag => tag.Name == (int)TemporaryCardTag);
         if (temporary != null)

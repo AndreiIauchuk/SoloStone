@@ -7,7 +7,7 @@ using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Model
 {
-    public enum HandProgressMode { OwnerSpells, OwnerTurnEnds }
+    public enum HandProgressMode { OwnerSpells, OwnerTurnEnds, OwnerDeaths }
 }
 
 namespace SabberStoneCore.Actions
@@ -84,6 +84,19 @@ namespace SabberStoneCore.Actions
                     card[LastEnd] = controller.Game.Turn + 1;
                     Advance(card);
                 }
+        }
+
+        /// <summary>Infuse ticks on a friendly minion's actual recorded death, before its Deathrattle
+        /// can draw or generate cards. A fresh hand residence starts at the full printed counter.</summary>
+        internal static void CaptureFriendlyDeath(Controller controller)
+        {
+            if (controller == null) return;
+            var held = controller.HandZone.Where(c => c.Card.HandProgress?.Mode == HandProgressMode.OwnerDeaths)
+                .Select(c => (c.Id, Generation: c[Residence])).ToArray();
+            foreach (var entry in held)
+                if (controller.Game.IdEntityDic.TryGetValue(entry.Id, out var card) && card.Controller == controller &&
+                    InHand(card) && card[Residence] == entry.Generation && card.Card.HandProgress?.Mode == HandProgressMode.OwnerDeaths)
+                    Advance(card);
         }
 
         private static void Advance(IPlayable card)

@@ -174,6 +174,15 @@ internal sealed partial class OwnDeckLedger
         // Snapshot-only callers can recover visible cards; absent observations stay unknown.
         foreach (var actor in player.HandZone.Concat(player.BoardZone.Slots).Concat(player.GraveyardZone))
             Remember(actor.Id, actor.Card.Id);
+        // Scythe's consumed identities are shown to their own controller. Freeze the actual private
+        // deck departures, so sampling never substitutes an unrelated minion for a known Bound Soul.
+        foreach (var soul in SabberStoneCore.CardSets.Client.Sets.Wild.SouleatersScythe.Souls(player))
+        {
+            Remember(soul.Id, soul.Card.Id);
+            var departure = deckMoves[soul.Id].LastOrDefault(f => !f.Entered);
+            if (departure != null && !frozen.ContainsKey(departure.Sequence))
+                frozen.Add(departure.Sequence, soul.Card.Id);
+        }
         foreach (int id in player.Choice?.Choices ?? new List<int>())
         {
             var offer = game.IdEntityDic[id];

@@ -226,7 +226,7 @@ namespace SabberStoneCore.Model.Entities
             invisible |= Actions.BonusEffects.HideGrant(card, creator);
             if (invisible) tags[GameTag.ENCHANTMENT_INVISIBLE] = 1;
 
-            bool follow = card.Id == "CAP_002e" || card.Id == "CAP_101e" || card.Id == "CAP_402e" || card.Id == "CAP_802e1";
+            bool follow = Actions.FollowRules.IsGrantCard(card.Id);
             if (follow) Actions.CardStateBoundary.EnrollAttachments(target);
 
 			var instance = new Enchantment(in controller, in card, in tags, in id)
@@ -379,7 +379,7 @@ namespace SabberStoneCore.Model.Entities
 			controller.Game.Log(LogLevel.VERBOSE, BlockType.ACTION, "Enchantment",
 				!controller.Game.Logging ? "" : $"Enchantment {card} created by {creator} is added to {target}.");
 
-			if (num1 > 0)
+			if (num1 > 0 || num1 == 0 && num2 > 0 && Actions.BonusEffects.IsSparkbotAttachment(card))
 			{
 				tags[GameTag.TAG_SCRIPT_DATA_NUM_1] = num1;
 				if (num2 > 0)
@@ -414,6 +414,21 @@ namespace SabberStoneCore.Model.Entities
 
         internal void RebindTarget(IEntity target) { Target = target; }
 
+        internal void MoveHeroAttachment(Hero hero)
+        {
+            var previous = (Hero)Target;
+            var targetTrigger = ActivatedTrigger?.TriggerSource == TriggerSource.ENCHANTMENT_TARGET ? ActivatedTrigger : null;
+            var attachedAura = OngoingEffect is Aura { Type: AuraType.ATTACHED } aura ? aura : null;
+            targetTrigger?.Remove();
+            attachedAura?.DeApply(previous);
+            previous.AppliedEnchantments.Remove(this);
+            (hero.AppliedEnchantments ??= new List<Enchantment>()).Add(this);
+            Target = hero;
+            this[GameTag.ATTACHED] = hero.Id;
+            targetTrigger?.Activate(this, targetTrigger.TriggerActivation);
+            attachedAura?.EntityAdded(hero);
+        }
+
         internal void RebindController(Controller receiver, bool refreshAuras = true)
         {
             var trigger = ActivatedTrigger;
@@ -428,6 +443,21 @@ namespace SabberStoneCore.Model.Entities
             Zone = receiver.BoardZone;
             trigger?.Activate(this, trigger.TriggerActivation);
             if (aura != null) Power.Aura?.Activate(this);
+        }
+
+        internal void SuspendEffects()
+        {
+            ActivatedTrigger?.Remove();
+            if (OngoingEffect == null) return;
+            _rebindingController = true;
+            try { OngoingEffect.Remove(); Game.AuraUpdate(); }
+            finally { _rebindingController = false; }
+        }
+
+        internal void ResumeEffects()
+        {
+            if (ActivatedTrigger == null) Power?.Trigger?.Activate(this);
+            if (OngoingEffect == null) Power?.Aura?.Activate(this);
         }
 
 		public void Remove()

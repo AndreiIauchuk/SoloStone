@@ -20,6 +20,19 @@ namespace SabberStoneCore.Actions
         private static Enchantment[] OpponentHealthGrants(Controller controller) => controller.AppliedEnchantments?
             .Where(e => e.Card.Id == "EDR_489e1").ToArray() ?? Array.Empty<Enchantment>();
 
+        private static Enchantment[] ArmorGrants(Controller owner) => owner.AppliedEnchantments?
+            .Where(e=>e.Card.Id=="RLK_659e"&&e.ScriptTag1>0).ToArray()??Array.Empty<Enchantment>();
+
+        public static void GrantMinionArmor(IPlayable source)
+        {
+            var owner=source.Controller;
+            var before=Capture(owner.HandZone.OfType<Playable>());
+            var enchant=Enchantment.GetInstance(owner,source,owner,Cards.FromId("RLK_659e"),3);
+            enchant.CostPaymentAppliedAt=NextPaymentOrder(owner.Game);
+            enchant.ExpireAtEndOfTurn();
+            Publish(before);
+        }
+
         public static void GrantOpponentHealth(IPlayable source)
         {
             var owner = source.Controller;
@@ -286,10 +299,16 @@ namespace SabberStoneCore.Actions
                     if (rule.Reduction > 0)
                         amount = Math.Max(0, amount - rule.Reduction);
                 }
+            // Each drawn Frost Plague taxes the next real hand payment, capped at ten without reducing cards already over ten.
+            if (!(source is HeroPower) && source.Zone == source.Controller.HandZone && amount < 10)
+                amount = Math.Min(10, amount + FrostTaxes(source.Controller).Length);
             // Actual Echo copies keep their floor even when the aura that granted Echo leaves play.
             if (amount == 0 && source.Zone == source.Controller.HandZone && source[GameTag.GHOSTLY] == 1 &&
                 source.Card[GameTag.NON_KEYWORD_ECHO] == 0)
-                return 1;
+                amount = 1;
+            if (source.Zone == source.Controller.HandZone && source is not HeroPower &&
+                source.Game.Player1.BoardZone.Interactable.Concat(source.Game.Player2.BoardZone.Interactable).Any(m=>m.Card.Id=="TTN_924"&&!m.IsSilenced&&!m.IsDead))
+                amount=Math.Max(2,amount);
             return amount;
         }
 
@@ -359,6 +378,8 @@ namespace SabberStoneCore.Actions
                 }
             if (!(source is HeroPower) && source.Zone == payer.HandZone)
                 foreach (var grant in OpponentHealthGrants(payer)) Replace(OpponentHealth, grant.CostPaymentAppliedAt);
+            if (source is Minion && source.Zone == payer.HandZone)
+                foreach (var grant in ArmorGrants(payer)) Replace(CostPaymentKind.Armor, grant.CostPaymentAppliedAt);
             var rules = applied.OrderBy(r => r.Handle).ToArray();
             return new CostQuote(source.Id, payer.Id, Math.Max(0, amount), kind, rules.Select(r => r.Handle).ToArray());
         }
@@ -424,6 +445,13 @@ namespace SabberStoneCore.Actions
             ConsumeRules(payer, quote);
             if (!(source is HeroPower) && source.Zone == payer.HandZone)
             {
+                var taxes=FrostTaxes(payer);
+                if(taxes.Length>0)
+                {
+                    var before=Capture(payer.HandZone.OfType<Playable>());
+                    foreach(var tax in taxes)tax.Remove();
+                    Publish(before);
+                }
                 var grants = OpponentHealthGrants(payer);
                 if (grants.Length > 0)
                 {
@@ -432,8 +460,27 @@ namespace SabberStoneCore.Actions
                     Publish(before);
                 }
             }
+            if (source is Minion && source.Zone == payer.HandZone)
+            {
+                var grants=ArmorGrants(payer);
+                if(grants.Length>0){
+                    var before=Capture(payer.HandZone.OfType<Playable>());
+                    foreach(var grant in grants)if(--grant[GameTag.TAG_SCRIPT_DATA_NUM_1]<=0)grant.Remove();
+                    Publish(before);
+                }
+            }
             if (quote.Kind == OpponentHealth && payer.Opponent.Hero.ToBeDestroyed) payer.Game.GraveYard();
             return true;
+        }
+
+        private static Enchantment[] FrostTaxes(Controller owner) => owner.AppliedEnchantments?
+            .Where(e=>e.Card.Id=="TTN_450e").ToArray() ?? Array.Empty<Enchantment>();
+
+        internal static void GrantFrostTax(Controller owner,IPlayable source)
+        {
+            var before=Capture(owner.HandZone.OfType<Playable>());
+            Generic.AddEnchantmentBlock(owner.Game,Cards.FromId("TTN_450e"),source,owner);
+            Publish(before);
         }
 
         internal static void ConsumeRules(Controller payer, CostQuote quote)

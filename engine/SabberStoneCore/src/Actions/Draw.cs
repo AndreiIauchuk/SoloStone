@@ -51,6 +51,7 @@ namespace SabberStoneCore.Actions
             if (selected != null && selected.Zone != controller.DeckZone)
                 return DrawFrom(controller, selected.Controller, selected);
             if (!PreDrawPhase(controller)) return null;
+            selected = TitansAnomalyRules.AffordableDraw(controller, selected);
             return CompleteDraw(controller, controller.DeckZone.Draw(selected));
         };
 
@@ -87,7 +88,7 @@ namespace SabberStoneCore.Actions
             if (!entered) DrawReplacementRules.Overdrawn(playable);
 
             if (entered && playable.Zone == controller.HandZone && playable is Spell granted
-                && granted.AppliedEnchantments?.Any(e => e.Card.Id == "BE_143t2e") == true)
+                && granted.AppliedEnchantments?.Any(e => e.Card.Id is "BE_143t2e" or "TTN_845e") == true)
             {
                 if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, granted.Id, "", 0, 0));
                 using (var cast = game.Facts.Cast(granted, HistoryCastKind.Drawn))

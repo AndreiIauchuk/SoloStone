@@ -38,6 +38,7 @@ namespace SabberStoneCore.Actions
 
         internal static int DamageCharacter(IPlayable source, ICharacter target, int amount, bool applySpellDmg, int? waveArtificers)
         {
+            target = HeroSwapRules.ResolvePhaseHero(target);
             // Hero powers keep their own bonuses even when a legacy task requests spell scaling.
             if (applySpellDmg && source is Spell)
                 amount = SpellDamageRules.Amount(source, amount);
@@ -54,7 +55,8 @@ namespace SabberStoneCore.Actions
 			=> delegate (Controller c, int amount)
 			{
 				// Patch 29.0: temporary Mana may go above maximum Mana (The Coin at 10/10 gives 11/10).
-				c.TemporaryMana += amount;
+				using (c.Game.History ? c.Game.PowerHistory.Visual(c.Game, Presentation.VisualPhase.Mana, target: c) : null)
+					c.TemporaryMana += amount;
 				return true;
 			};
 
@@ -63,38 +65,42 @@ namespace SabberStoneCore.Actions
 			{
 				int baseMana = c.BaseMana;
 				int total = baseMana + amount;
-				if (fill && amount > 0)
+				using (c.Game.History ? c.Game.PowerHistory.Visual(c.Game, Presentation.VisualPhase.Mana, target: c) : null)
 				{
-					// A filled gain of N raises Mana by N in total: max rises up to the cap, and the part over the cap
-					// refills spent crystals (never Overloaded ones, never temporary Mana above max).
-					int rise = Math.Min(amount, Math.Max(0, c[GameTag.MAXRESOURCES] - baseMana));
-					c.BaseMana = baseMana + rise;
-					if (rise < amount)
+					if (fill && amount > 0)
 					{
-						c.Game.Log(LogLevel.INFO, BlockType.PLAY, "ChangeManaCrystal", !c.Game.Logging ? "" : $"{c.Name} is capped in {c[GameTag.MAXRESOURCES]} mana crystals; the overflow refills spent crystals.");
-						c.UsedMana = Math.Max(0, c.UsedMana - (amount - rise));
+						// A filled gain of N raises Mana by N in total: max rises up to the cap, and the part over the cap
+						// refills spent crystals (never Overloaded ones, never temporary Mana above max).
+						int rise = Math.Min(amount, Math.Max(0, c[GameTag.MAXRESOURCES] - baseMana));
+						c.BaseMana = baseMana + rise;
+						if (rise < amount)
+						{
+							c.Game.Log(LogLevel.INFO, BlockType.PLAY, "ChangeManaCrystal", !c.Game.Logging ? "" : $"{c.Name} is capped in {c[GameTag.MAXRESOURCES]} mana crystals; the overflow refills spent crystals.");
+							c.UsedMana = Math.Max(0, c.UsedMana - (amount - rise));
+						}
+					}
+					else if (total > c[GameTag.MAXRESOURCES])
+					{
+						c.Game.Log(LogLevel.INFO, BlockType.PLAY, "ChangeManaCrystal", !c.Game.Logging ? "" : $"{c.Name} is already capped in {c[GameTag.MAXRESOURCES]} mana crystals.");
+						if (!fill)
+							c.UsedMana += c[GameTag.MAXRESOURCES] - c.BaseMana;
+						c.BaseMana = c[GameTag.MAXRESOURCES];
+
+					}
+					else if (total < 0)
+					{
+						c.Game.Log(LogLevel.INFO, BlockType.PLAY, "ChangeManaCrystal", !c.Game.Logging ? "" : $"{c.Name} is back to minimum of 0 mana crystals.");
+						c.BaseMana = 0;
+					}
+					else
+					{
+						c.BaseMana = total;
+						if (!fill)
+							c.UsedMana += amount;
 					}
 				}
-				else if (total > c[GameTag.MAXRESOURCES])
-				{
-					c.Game.Log(LogLevel.INFO, BlockType.PLAY, "ChangeManaCrystal", !c.Game.Logging ? "" : $"{c.Name} is already capped in {c[GameTag.MAXRESOURCES]} mana crystals.");
-					if (!fill)
-						c.UsedMana += c[GameTag.MAXRESOURCES] - c.BaseMana;
-					c.BaseMana = c[GameTag.MAXRESOURCES];
-
-				}
-				else if (total < 0)
-				{
-					c.Game.Log(LogLevel.INFO, BlockType.PLAY, "ChangeManaCrystal", !c.Game.Logging ? "" : $"{c.Name} is back to minimum of 0 mana crystals.");
-					c.BaseMana = 0;
-				}
-				else
-				{
-					c.BaseMana = total;
-					if (!fill)
-						c.UsedMana += amount;
-				}
 				c.Game.Facts.BaseManaChanged(c,baseMana);
+				if (c.BaseMana > baseMana) RankedSpellRules.OnMaxManaChanged(c);
 
 				return true;
 			};
@@ -339,6 +345,7 @@ namespace SabberStoneCore.Actions
 				// don't activate powers when shuffling cards back into the deck
 				//c.DeckZone.Add(playable, c.DeckZone.Count == 0 ? -1 : Util.Random.Next(c.DeckZone.Count + 1));
 				c.DeckZone.AddAtRandomPosition(playable);
+                PlagueRules.AfterShuffle(c,playable);
 				bool presented = c.Game.History && animateGenerated && c.Game.PowerHistory.GeneratedShuffle(playable, revealGenerated, shufflePrefab, shuffleSourceId);
 
 				if (sender is IPlayable p && c.Game.TriggerManager.HasShuffleIntoDeckTrigger)
@@ -417,6 +424,9 @@ namespace SabberStoneCore.Actions
         internal static void AddEnchantment(in Game g, in Card definition, in IPlayable creator, IEntity target, bool showHandBuff,
             int num1 = -1, int num2 = -1, int entityId = 0, Card capturedCard = null)
 		{
+            // A taught spell can be cast with no legal target, so there is nothing to enchant.
+            if (target == null) return;
+			target = HeroSwapRules.ResolvePhaseHero(target);
 			var enchantmentCard = Loader.ClassicMatchCatalog.Resolve(g, definition);
 			Power power = enchantmentCard.Power;
             using var statGain = StatGainRules.Begin(target, creator, enchantmentCard);
@@ -474,7 +484,10 @@ namespace SabberStoneCore.Actions
 
 			DarkGifts.TrackKeywordGrants(target, enchantmentCard);
 			//	no indicator enchantment entities when History option is off
-			power.Enchant?.ActivateBoundTo(target, num1, num2, costEnchantmentId, enchantmentCard[GameTag.TAG_ONE_TURN_EFFECT] == 1);
+            if (BonusEffects.IsSparkbotAttachment(enchantmentCard) && num1 < 0)
+                BonusEffects.ActivateKeywordGrant(enchantmentCard, target);
+            else
+                power.Enchant?.ActivateBoundTo(target, num1, num2, costEnchantmentId, enchantmentCard[GameTag.TAG_ONE_TURN_EFFECT] == 1);
             if (spellPower && g.History && previousSpellPower != target[GameTag.SPELLPOWER])
                 g.PowerHistory.Add(PowerHistoryBuilder.TagChange(target.Id, GameTag.SPELLPOWER, target[GameTag.SPELLPOWER]));
 		}
@@ -492,6 +505,8 @@ namespace SabberStoneCore.Actions
                 if (newCard == null) return p;
                 // Aya also replaces Coins made in place; resolve before publishing CHANGE_ENTITY.
                 if (p.Zone is HandZone) newCard = PayloadRules.CoinDefinition(p.Controller, newCard);
+                if (p.Zone is HandZone || p.Zone is DeckZone)
+                    newCard = RankedSpellRules.ResolveForMana(p.Controller, newCard);
                 if ((p is BoardObject || newCard.Type == CardType.LOCATION) &&
                     !(p.Zone is HandZone || p.Zone is DeckZone || p.Zone is BoardZone)) return p;
                 // Cross-type board transforms need replacement rules; refuse before changing either entity.
@@ -515,14 +530,14 @@ namespace SabberStoneCore.Actions
 				//	throw new InvalidOperationException($"{p} is not in Hand. ({p.Zone})");
 
                 OldGodRules.Reset(p);
+                TitanRules.Reset(p as Minion);
                 PayloadRules.Clear(p);
                 SwapRules.ChangingDefinition(p);
                 if (p.Card.Shatter != null || newCard.Shatter != null) ShatterRules.ChangingDefinition(p, newCard);
                 if (p.Card.Shatter != null || p.Card.HandProgress != null) CardStateBoundary.ChangingDefinition(p, newCard);
 
                 if (p is Minion modern && DormantRules.HasState(modern) && p.Zone is BoardZone) DormantRules.LeavePlay(modern);
-                // Schema 2 replays use the old reset sequence. Transform-copy supplies its own runtime state.
-                var resetBody = removeEnchantments && dormantCopy == null && !c.Game.LegacyPoolReplay
+                var resetBody = removeEnchantments && dormantCopy == null
                     && p.Zone is BoardZone ? p as Minion : null;
                 var statusChanges = c.Game.History ? resetBody?.CaptureTransformStatus(newCard) : null;
                 bool clearDeathrattle = removeEnchantments && p.HasDeathrattle;
@@ -620,17 +635,18 @@ namespace SabberStoneCore.Actions
                         if (p is Minion retained && retained._modifiedTaunt.HasValue)
                             differTags[GameTag.TAUNT] = retained._modifiedTaunt.Value ? 1 : 0;
 
-						c.Game.PowerHistory.Add(new PowerHistoryChangeEntity()
-						{
-							CardId = newCard.Id,
-							RetiredChooseOneIds = retiredOptions,
-							Entity = new PowerHistoryEntity()
+						using (c.Game.History ? c.Game.PowerHistory.Visual(c.Game, Presentation.VisualPhase.Transform, target: p) : null)
+							c.Game.PowerHistory.Add(new PowerHistoryChangeEntity()
 							{
-								Id = p.Id,
-								Name = "",
-								Tags = differTags
-							}
-						});
+								CardId = newCard.Id,
+								RetiredChooseOneIds = retiredOptions,
+								Entity = new PowerHistoryEntity()
+								{
+									Id = p.Id,
+									Name = "",
+									Tags = differTags
+								}
+							});
 					}
 
 
@@ -683,17 +699,18 @@ namespace SabberStoneCore.Actions
                         if (statusChanges != null)
                             foreach (var status in statusChanges) differTags[status.Key] = status.Value;
 
-						c.Game.PowerHistory.Add(new PowerHistoryChangeEntity()
-						{
-							CardId = newCard.Id,
-							RetiredChooseOneIds = retiredOptions,
-							Entity = new PowerHistoryEntity()
+						using (c.Game.History ? c.Game.PowerHistory.Visual(c.Game, Presentation.VisualPhase.Transform, target: p) : null)
+							c.Game.PowerHistory.Add(new PowerHistoryChangeEntity()
 							{
-								Id = p.Id,
-								Name = "",
-								Tags = differTags
-							}
-						});
+								CardId = newCard.Id,
+								RetiredChooseOneIds = retiredOptions,
+								Entity = new PowerHistoryEntity()
+								{
+									Id = p.Id,
+									Name = "",
+									Tags = differTags
+								}
+							});
 					}
 
 					if (hand != null)
@@ -775,7 +792,6 @@ namespace SabberStoneCore.Actions
                     m.BoardEntryTurn = c.Game.Turn;
                     if (removeEnchantments && dormantCopy == null)
                     {
-                        if (c.Game.LegacyPoolReplay) m.ClearNativeKeywords(clearTransformOverrides: false);
                         m.AttackableByRush = false;
                         c.Game.RushMinions.Remove(m.Id);
                     }
