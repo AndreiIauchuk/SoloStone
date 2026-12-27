@@ -56,9 +56,9 @@ public static class WinningDrawTests
         Check(!taps, "the tap costs more survival than one win in six is worth");
     }
     // Each card in the deck is as likely as any other for a plain draw, but a play that searches the deck draws only what it looks for.
-    private static bool Draws(string tutor, string wanted, int soulfires)
+    private static bool Draws(string tutor, string wanted, int soulfires, int mana = 10)
     {
-        var g = Position(soulfires, out var power, 9, 2, wanted); g.Player1.UsedMana = 0; ((Playable)power).IsExhausted = tutor != null;
+        var g = Position(soulfires, out var power, 9, 2, wanted); g.Player1.UsedMana = 10 - mana; ((Playable)power).IsExhausted = tutor != null;
         if (tutor != null) Entity.FromCard(g.Player1, Cards.FromId(tutor), zone: g.Player1.HandZone);
         var root = View(g); var end = root.Actions.First(a => a.Type == PlayerTaskType.END_TURN); int source = tutor == null ? power.Id : g.Player1.HandZone[0].Id;
         Check(root.Apply(root.Actions.First(a => a.Source == source)).DrawnSince(root).Length > 0, "fixture premise: the play draws: " + tutor);
@@ -75,6 +75,11 @@ public static class WinningDrawTests
         Check(!Draws("TIME_003", "CS2_065", 2), "Portal Vanguard cannot");
     }
     public static void TestATutorIsPlayedForACardItCanDraw() => Check(Draws("EX1_317", "EX1_310", 0), "Sense Demons can draw a Doomguard that attacks for the win");
+    public static void TestADrawnCardKeepsWhatThePlayDidToIt()
+    {
+        Check(Draws("CS2_053", "EX1_241", 0, 3), "Far Sight makes the Lava Burst it draws cost 3 less, so 3 mana are enough for both");
+        Check(!Draws("EDR_234", "CS2_065", 2), "the Soulfires that Emerald Bounty draws cannot be played this turn");
+    }
     // The simulated draw names a card before the question "what if it were another one" replaces it.
     public static void TestAReplacedDrawHasItsOwnCost()
     {

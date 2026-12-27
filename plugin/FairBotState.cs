@@ -1370,17 +1370,21 @@ public sealed class FairBotState
 #if ENGINE_SOURCE
         var clone = game.CloneExact();
         var own = clone.Player1.PlayerId == owner ? clone.Player1 : clone.Player2;
+        // A card that already is this one keeps what the play did to it, such as a lower cost.
+        bool named = own.HandZone.Single(c => c.Id == drawn[0]).Card.Id == cardId;
         // The simulated draw may have named these cards already: their own auras, triggers and cost changes go first.
-        foreach (var card in own.HandZone.Where(c => drawn.Contains(c.Id)).ToArray()) Mask(clone, own, card);
+        foreach (var card in own.HandZone.Where(c => drawn.Contains(c.Id) && !(named && c.Id == drawn[0])).ToArray()) Mask(clone, own, card);
         using (own.HandZone.BeginCardStateMutation())
             foreach (var other in own.HandZone.Where(c => c.Id != drawn[0] && drawn.Contains(c.Id)).ToArray()) { own.HandZone.Remove(other); own.SetasideZone.Add(other); }
-        ReplaceUnknown(clone, own, own.HandZone.Single(c => c.Id == drawn[0]), cardId);
-        // Replacing a card in hand does not run its hand entry, so its own cost rules and the auras on the hand start here.
-        var placed = own.HandZone.Single(c => c.Id == drawn[0]);
-        placed.Power?.Trigger?.Activate(placed, SabberStoneCore.Enums.TriggerActivation.HAND);
-        if (placed.Power?.Aura is SabberStoneCore.Auras.AdaptiveCostEffect adaptive) adaptive.Activate((Playable)placed);
-        else if (placed.Power?.Aura is SabberStoneCore.Auras.HandAdjacencyCostAura adjacency) adjacency.Activate(placed);
-        own.HandZone.Auras.ForEach(a => a.EntityAdded(placed));
+        if (!named) {
+            ReplaceUnknown(clone, own, own.HandZone.Single(c => c.Id == drawn[0]), cardId);
+            // Replacing a card in hand does not run its hand entry, so its own cost rules and the auras on the hand start here.
+            var placed = own.HandZone.Single(c => c.Id == drawn[0]);
+            placed.Power?.Trigger?.Activate(placed, SabberStoneCore.Enums.TriggerActivation.HAND);
+            if (placed.Power?.Aura is SabberStoneCore.Auras.AdaptiveCostEffect adaptive) adaptive.Activate((Playable)placed);
+            else if (placed.Power?.Aura is SabberStoneCore.Auras.HandAdjacencyCostAura adjacency) adjacency.Activate(placed);
+            own.HandZone.Auras.ForEach(a => a.EntityAdded(placed));
+        }
         clone.AuraUpdate();
         return InheritReporter(new FairBotState(clone, owner, style, RewindKeep, opponentSecretCount, ownDeckKnowledge, materializeOwnDeckTriggers, opponentSecretSlots));
 #else
