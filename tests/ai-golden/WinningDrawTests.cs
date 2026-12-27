@@ -11,10 +11,10 @@ using static ReplyTests;
 // bot ended the turn with 6 mana and an unused Life Tap.
 public static class WinningDrawTests
 {
-    private static Game Position(int soulfires, out IEntity power, int life, int demons = 0)
+    private static Game Position(int soulfires, out IEntity power, int life, int extras = 0, string extra = "CS2_065")
     {
         // The opening draws take four Yetis, so exactly these twelve cards are left and known.
-        var cards = Enumerable.Range(0, 16).Select(i => Cards.FromId(i >= 7 && i < 7 + soulfires ? "EX1_308" : i >= 7 && i < 7 + soulfires + demons ? "CS2_065" : "CS2_182")).ToList();
+        var cards = Enumerable.Range(0, 16).Select(i => Cards.FromId(i >= 7 && i < 7 + soulfires ? "EX1_308" : i >= 7 && i < 7 + soulfires + extras ? extra : "CS2_182")).ToList();
         var other = Enumerable.Repeat(Cards.FromId("CS2_182"), 30).ToList();
         var g = new Game(new GameConfig { Player1HeroClass = CardClass.WARLOCK, Player2HeroClass = CardClass.PALADIN, Player1Deck = cards,
             Player2Deck = other, StartPlayer = 1, Shuffle = false, SkipMulligan = true, History = true, Logging = false, RandomSeed = 7 });
@@ -55,21 +55,26 @@ public static class WinningDrawTests
         Plan(2, 6, out bool taps);
         Check(!taps, "the tap costs more survival than one win in six is worth");
     }
-    // Each card in the deck is as likely as any other for a plain draw, but Sense Demons can never draw a Soulfire.
+    // Each card in the deck is as likely as any other for a plain draw, but a play that searches the deck draws only what it looks for.
+    private static bool Draws(string tutor, string wanted, int soulfires)
+    {
+        var g = Position(soulfires, out var power, 9, 2, wanted); g.Player1.UsedMana = 0; ((Playable)power).IsExhausted = tutor != null;
+        if (tutor != null) Entity.FromCard(g.Player1, Cards.FromId(tutor), zone: g.Player1.HandZone);
+        var root = View(g); var end = root.Actions.First(a => a.Type == PlayerTaskType.END_TURN); int source = tutor == null ? power.Id : g.Player1.HandZone[0].Id;
+        Check(root.Apply(root.Actions.First(a => a.Source == source)).DrawnSince(root).Length > 0, "fixture premise: the play draws: " + tutor);
+        System.Collections.Generic.IEnumerable<bool> Safe(TurnLine l) { l.Survival = 1; yield return true; }
+        var draws = new WinningDraws(root, new TurnLine { Actions = new System.Collections.Generic.List<BotAction> { end }, Survival = 1, EndTurnAction = end }, Safe);
+        while (draws.Step()) {}
+        return draws.Line != null;
+    }
     public static void TestATutorIsNotCreditedWithCardsItCannotDraw()
     {
-        foreach (bool tutor in new[] { false, true }) {
-            var g = Position(2, out var power, 9, 2); ((Playable)power).IsExhausted = tutor;
-            if (tutor) Entity.FromCard(g.Player1, Cards.FromId("EX1_317"), zone: g.Player1.HandZone);
-            var root = View(g); var end = root.Actions.First(a => a.Type == PlayerTaskType.END_TURN);
-            var play = root.Actions.First(a => a.Source == (tutor ? g.Player1.HandZone[0].Id : power.Id));
-            Check(root.Apply(play).DrawnSince(root).Length == (tutor ? 2 : 1), "fixture premise: the play draws");
-            System.Collections.Generic.IEnumerable<bool> Safe(TurnLine l) { l.Survival = 1; yield return true; }
-            var draws = new WinningDraws(root, new TurnLine { Actions = new System.Collections.Generic.List<BotAction> { end }, Survival = 1, EndTurnAction = end }, Safe);
-            while (draws.Step()) {}
-            Check(draws.Line == null == tutor, (tutor ? "Sense Demons" : "Life Tap") + ": " + (draws.Line == null ? "ends the turn" : string.Join(";", draws.Line)));
-        }
+        Check(Draws(null, "CS2_065", 2), "Life Tap can draw a Soulfire");
+        Check(!Draws("EX1_317", "CS2_065", 2), "Sense Demons cannot");
+        Check(!Draws("EDR_226", "CS2_237", 2), "Exotic Houndmaster cannot");
+        Check(!Draws("TIME_003", "CS2_065", 2), "Portal Vanguard cannot");
     }
+    public static void TestATutorIsPlayedForACardItCanDraw() => Check(Draws("EX1_317", "EX1_310", 0), "Sense Demons can draw a Doomguard that attacks for the win");
     // The simulated draw names a card before the question "what if it were another one" replaces it.
     public static void TestAReplacedDrawHasItsOwnCost()
     {

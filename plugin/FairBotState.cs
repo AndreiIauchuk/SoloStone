@@ -1387,16 +1387,16 @@ public sealed class FairBotState
         throw new NotSupportedException("Naming a drawn card requires the source engine.");
 #endif
     }
-    // The own deck as a player sees it: a draw takes an unknown card, and a search for one kind of card finds none.
-    internal FairBotState WithHiddenDeck()
+    // What if every card in the own deck were this one? A play that searches the deck draws it only if it is what the play looks for.
+    internal FairBotState WithDeckOf(string cardId)
     {
 #if ENGINE_SOURCE
         var clone = game.CloneExact();
         var own = clone.Player1.PlayerId == owner ? clone.Player1 : clone.Player2;
-        foreach (var card in own.DeckZone.ToArray()) Mask(clone, own, card);
+        foreach (var card in own.DeckZone.ToArray()) { Mask(clone, own, card); ReplaceUnknown(clone, own, clone.IdEntityDic[card.Id], cardId); }
         return InheritReporter(new FairBotState(clone, owner, style, RewindKeep, opponentSecretCount, ownDeckKnowledge, materializeOwnDeckTriggers, opponentSecretSlots));
 #else
-        throw new NotSupportedException("Hiding the own deck requires the source engine.");
+        throw new NotSupportedException("Naming the own deck requires the source engine.");
 #endif
     }
     internal CardClass ReplyClass => Bot.Opponent.BaseClass;
