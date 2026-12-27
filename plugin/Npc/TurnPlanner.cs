@@ -1148,7 +1148,9 @@ public sealed class TurnPlannerJob : INodeJob
             .OrderBy(p => p.Key.ToString(), StringComparer.Ordinal));
         bool settled = !interrupted && best != null && !forced && !comparePass && !root.HasPendingChoice && Result.Value < 999000;
         // Only a line scored by the same replies compares with a shorter one, and only one that ends the turn is final.
-        if (settled && scored.Contains(best) && Result.Line.Last().Type == PlayerTaskType.END_TURN && SpareSpells.Applies(root.Facts, Result.Line))
+        // A boss that should develop keeps its spells: by the usual ranking the one that adds the body could be dropped again.
+        if (settled && !(beam.PreferDevelopment && best.DevelopsBoard) && scored.Contains(best)
+            && Result.Line.Last().Type == PlayerTaskType.END_TURN && SpareSpells.Applies(root.Facts, Result.Line))
             spare = new SpareSpells(root, best, state => state.Evaluate(evaluator), ScoreSpare);
         verdict = settled ? best : null;
         if (settled && spare == null) CompareRolls();

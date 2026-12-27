@@ -1773,6 +1773,8 @@ public sealed class FairBotState
 #if ENGINE_SOURCE
         var clone = game.CloneExact();
         var own = clone.Player1.PlayerId == owner ? clone.Player1 : clone.Player2;
+        // The deck list names ranked spells by their first rank; in hand they have the rank of the current mana.
+        cardId = SabberStoneCore.Actions.RankedSpellRules.ResolveForMana(own, SabberStoneCore.Model.Cards.FromId(cardId)).Id;
         // A card that already is this one keeps what the play did to it, such as a lower cost.
         bool named = own.HandZone.Single(c => c.Id == drawn[0]).Card.Id == cardId;
         // The simulated draw may have named these cards already: their own auras, triggers and cost changes go first.

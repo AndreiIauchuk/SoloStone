@@ -80,6 +80,11 @@ public static class WinningDrawTests
         Check(Draws("CS2_053", "EX1_241", 0, 3), "Far Sight makes the Lava Burst it draws cost 3 less, so 3 mana are enough for both");
         Check(!Draws("EDR_234", "CS2_065", 2), "the Soulfires that Emerald Bounty draws cannot be played this turn");
     }
+    // Ranked spells upgrade in the deck at 5 and 10 mana, while the known deck list still has their first rank.
+    public static void TestADrawnRankedSpellHasItsCurrentRank()
+    {
+        Check(Draws(null, "BAR_319", 0), "Wicked Stab deals 6 damage at 10 mana, enough for the last 4 health");
+    }
     // The simulated draw names a card before the question "what if it were another one" replaces it.
     public static void TestAReplacedDrawHasItsOwnCost()
     {
